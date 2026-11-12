@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Award, Calendar, Check, ChevronDown, Clapperboard, Copy, Download, Eye, Flame, Heart, Image as ImageIcon, Link2, Loader2, Pencil, RotateCcw, Search, Share2, Sparkles, Star, Trash2, Tv, X } from "lucide-react";
+import { Award, Calendar, Check, ChevronDown, Clapperboard, Copy, Download, Eye, Flame, Heart, Image as ImageIcon, Link2, Loader2, Pencil, RotateCcw, Search, Share2, Sparkles, Star, Trash2, Tv, Tv2, Film, X, Settings2, Type, CheckCircle2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toPng } from "html-to-image";
 import axios from "axios";
@@ -47,18 +47,9 @@ type ShareMediaImage = {
 };
 
 type ArtworkTab = "poster" | "backdrop";
-type ShareStatus = "now_watching" | "just_watched" | "recommended" | "favorite" | "rewatch";
-
-const STATUS_OPTIONS = [
-  { id: "now_watching" as ShareStatus, label: "NOW WATCHING", icon: Eye },
-  { id: "just_watched" as ShareStatus, label: "JUST WATCHED", icon: Check },
-  { id: "recommended" as ShareStatus, label: "RECOMMENDED", icon: Star },
-  { id: "favorite" as ShareStatus, label: "MY FAVORITE", icon: Heart },
-  { id: "rewatch" as ShareStatus, label: "REWATCH", icon: RotateCcw },
-];
+type MovieShareTheme = 'minimal' | 'cinematic' | 'poster' | 'backdrop';
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
-
 const tmdbAPIKey = "859afbb4b98e3b467da9c99ac390e950";
 const releaseYearCache = new Map<string, string>();
 
@@ -109,24 +100,6 @@ const normalizeShareImageUrl = (value?: string | null, size = "original") => {
 };
 
 const uniqueUrls = (urls: string[]) => Array.from(new Set(urls.filter(Boolean)));
-
-const fallbackCopy = (text: string) => {
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.style.position = "fixed";
-  textarea.style.top = "-9999px";
-  textarea.style.opacity = "0";
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  try {
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(textarea);
-  }
-};
 
 const preloadImage = (src?: string) =>
   new Promise<void>((resolve) => {
@@ -344,66 +317,754 @@ const LoadingPoster = ({ className = "" }: { className?: string }) => (
   </div>
 );
 
-const ShareSheet = ({
-  payload,
+const useTmdbArtwork = (
+  open: boolean,
+  movieId: number | undefined,
+  mediaType: 'movie' | 'tv',
+  posterPath?: string | null,
+  backdropPath?: string | null,
+) => {
+  const [selectedPoster, setSelectedPoster] = useState('');
+  const [selectedBackdrop, setSelectedBackdrop] = useState('');
+  const [posterVariants, setPosterVariants] = useState<ShareMediaImage[]>([]);
+  const [backdropVariants, setBackdropVariants] = useState<ShareMediaImage[]>([]);
+  const [baseBackdrop, setBaseBackdrop] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedPoster(normalizeShareImageUrl(posterPath));
+    setSelectedBackdrop(normalizeShareImageUrl(backdropPath));
+  }, [open, posterPath, backdropPath]);
+
+  useEffect(() => {
+    if (!open || !movieId) return;
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const [detailsRes, imagesRes] = await Promise.all([
+          requestTmdb(`https://api.themoviedb.org/3/${mediaType}/${movieId}`, { api_key: tmdbAPIKey, language: 'en-US' }),
+          requestTmdb(`https://api.themoviedb.org/3/${mediaType}/${movieId}/images`, { api_key: tmdbAPIKey, include_image_language: 'en,null' }),
+        ]);
+        if (cancelled) return;
+
+        const details = detailsRes.data || {};
+        const images = imagesRes.data || {};
+        const rank = (items: ShareMediaImage[]) =>
+          [...items].sort((a, b) => {
+            const aScore = (a.vote_average || 0) * 100 + (a.vote_count || 0) * 4 + ((a.width || 0) * (a.height || 0)) / 1000000;
+            const bScore = (b.vote_average || 0) * 100 + (b.vote_count || 0) * 4 + ((b.width || 0) * (b.height || 0)) / 1000000;
+            return bScore - aScore;
+          });
+
+        const posters = rank(Array.isArray(images.posters) ? images.posters : []);
+        const backdrops = rank(Array.isArray(images.backdrops) ? images.backdrops : []);
+        const detailsPoster = normalizeShareImageUrl(details.poster_path);
+        const detailsBackdrop = normalizeShareImageUrl(details.backdrop_path);
+
+        setPosterVariants(posters);
+        setBackdropVariants(backdrops);
+        setBaseBackdrop(detailsBackdrop);
+        setSelectedPoster((current) => current || detailsPoster || normalizeShareImageUrl(posterPath));
+        setSelectedBackdrop((current) => current || detailsBackdrop || normalizeShareImageUrl(backdrops[0]?.file_path));
+      } catch {
+        if (!cancelled) setBaseBackdrop('');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, movieId, mediaType, posterPath, backdropPath]);
+
+  const posterChoices = useMemo(
+    () => uniqueUrls([normalizeShareImageUrl(posterPath), ...posterVariants.map((item) => normalizeShareImageUrl(item.file_path))]),
+    [posterPath, posterVariants],
+  );
+  const backdropChoices = useMemo(
+    () => uniqueUrls([baseBackdrop, ...backdropVariants.map((item) => normalizeShareImageUrl(item.file_path))]),
+    [baseBackdrop, backdropVariants],
+  );
+
+  const previewPoster = selectedPoster || posterChoices[0] || '';
+  const previewBackdrop = selectedBackdrop || backdropChoices[0] || previewPoster;
+
+  const randomize = () => {
+    const pick = (items: string[], current: string) => {
+      const pool = items.slice(0, 14).filter((item) => item !== current);
+      return pool.length ? pool[Math.floor(Math.random() * pool.length)] : current || items[0] || '';
+    };
+    setSelectedPoster((current) => pick(posterChoices, current));
+    setSelectedBackdrop((current) => pick(backdropChoices, current));
+  };
+
+  const reset = () => {
+    setSelectedPoster(normalizeShareImageUrl(posterPath) || posterChoices[0] || '');
+    setSelectedBackdrop(normalizeShareImageUrl(backdropPath) || baseBackdrop || backdropChoices[0] || '');
+  };
+
+  return {
+    poster: previewPoster,
+    backdrop: previewBackdrop,
+    setPoster: setSelectedPoster,
+    setBackdrop: setSelectedBackdrop,
+    posterChoices,
+    backdropChoices,
+    randomize,
+    reset,
+    loading,
+  };
+};
+
+const ArtworkPickerModal = ({
+  open,
   onClose,
+  tab,
+  choices,
+  currentUrl,
+  onSelect,
+  onRandomize,
+  onReset,
+  loading,
 }: {
-  payload: SharePayload | null;
+  open: boolean;
   onClose: () => void;
+  tab: ArtworkTab;
+  choices: string[];
+  currentUrl: string;
+  onSelect: (url: string) => void;
+  onRandomize: () => void;
+  onReset: () => void;
+  loading: boolean;
 }) => {
-  const storyCardRef = useRef<HTMLDivElement | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [copying, setCopying] = useState(false);
-  const [generatingCard, setGeneratingCard] = useState(false);
-  const [downloadingImage, setDownloadingImage] = useState(false);
+  if (!open) return null;
+  const isPoster = tab === 'poster';
+
+  return createPortal(
+    <div className="fixed inset-0 z-[10080] flex items-end justify-center bg-black/80 p-0 backdrop-blur-lg sm:items-center sm:p-5" onClick={onClose}>
+      <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} onClick={(event) => event.stopPropagation()} className="flex h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[30px] border border-white/15 bg-zinc-950 shadow-2xl sm:h-[80vh] sm:rounded-[32px]">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-5">
+          <div>
+            <h3 className="text-sm font-black text-white">Choose {isPoster ? 'Poster' : 'Backdrop'}</h3>
+            <p className="text-[10px] text-white/40">{choices.length} TMDB images available</p>
+          </div>
+          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60 hover:text-white"><X className="h-4 w-4" /></button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+          {loading ? (
+            <div className="flex h-full items-center justify-center gap-2 text-xs text-white/50"><Loader2 className="h-4 w-4 animate-spin text-amber-300" />Loading artwork…</div>
+          ) : choices.length ? (
+            <div className={isPoster ? 'grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 md:grid-cols-5' : 'grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3'}>
+              {choices.map((url) => {
+                const selected = currentUrl === url;
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    onClick={() => onSelect(url)}
+                    className={`relative overflow-hidden rounded-xl border bg-zinc-900 transition active:scale-[0.98] ${isPoster ? 'aspect-[2/3]' : 'aspect-video'} ${selected ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-white/10 hover:border-white/30'}`}
+                  >
+                    <img src={url.replace('/original/', isPoster ? '/w342/' : '/w500/')} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    {selected && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-black"><Check className="h-3.5 w-3.5 stroke-[3]" /></span>}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center text-center"><ImageIcon className="mb-2 h-8 w-8 text-white/20" /><p className="text-xs font-medium text-white/60">No additional images found</p></div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 border-t border-white/10 px-3 py-3 sm:px-5">
+          <button type="button" onClick={onReset} className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-[10px] font-bold text-white/55"><RotateCcw className="h-3.5 w-3.5" />Reset</button>
+          <button type="button" onClick={onRandomize} className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3 text-[10px] font-black text-amber-300"><Sparkles className="h-3.5 w-3.5" />Randomize</button>
+          <button type="button" onClick={onClose} className="ml-auto h-9 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 text-[10px] font-black text-black">Done</button>
+        </div>
+      </motion.div>
+    </div>,
+    document.body,
+  );
+};
+
+const UserRatingShareSheet = ({
+  open,
+  onClose,
+  movieId,
+  title,
+  posterPath,
+  backdropPath,
+  genres,
+  releaseDate,
+  userRating,
+  userName,
+  userAvatar,
+  userHandle,
+  lastWatched,
+  isFavorite = false,
+  mediaType = 'movie',
+}: {
+  open: boolean;
+  onClose: () => void;
+  movieId?: number;
+  title: string;
+  posterPath?: string | null;
+  backdropPath?: string | null;
+  genres: string[];
+  releaseDate: string;
+  userRating?: number | null;
+  userName?: string;
+  userAvatar?: string | null;
+  userHandle?: string;
+  lastWatched?: string | null;
+  isFavorite?: boolean;
+  mediaType?: 'movie' | 'tv';
+}) => {
+  const [theme, setTheme] = useState<MovieShareTheme>('cinematic');
+  const [downloading, setDownloading] = useState(false);
   const [artworkSelector, setArtworkSelector] = useState<ArtworkTab | null>(null);
-  const [selectedPoster, setSelectedPoster] = useState("");
-  const [selectedBackdrop, setSelectedBackdrop] = useState("");
-  const [remotePosters, setRemotePosters] = useState<ShareMediaImage[]>([]);
-  const [remoteBackdrops, setRemoteBackdrops] = useState<ShareMediaImage[]>([]);
-  const [artworkLoading, setArtworkLoading] = useState(false);
-  const [selectedStatus, setSelectedStatus] = useState<ShareStatus | null>(null);
-  const [shareGenres, setShareGenres] = useState<string[]>([]);
-  const [shareOverview, setShareOverview] = useState("");
-  const [baseBackdrop, setBaseBackdrop] = useState("");
-  const [tmdbRating, setTmdbRating] = useState<number | null>(null);
-  const [shareUserPhoto, setShareUserPhoto] = useState("/user-icon.jpg");
-  const [shareUsername, setShareUsername] = useState("Cinescape User");
-  const [feedback, setFeedback] = useState("");
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const artwork = useTmdbArtwork(open, movieId, mediaType, posterPath, backdropPath);
 
-  const open = Boolean(payload);
-  const item = payload?.item ?? null;
-  const title = item ? getDisplayTitle(item) : "";
-  const mediaType = item ? getMediaType(item) : "movie";
-  const mediaId = item ? getTmdbId(item) : "";
-  const rating = Number(item?.rating ?? 0);
-  const year = payload?.year || "";
-  const medium = mediaType === "tv" ? "Series" : "Movie";
-  const MediumIcon = mediaType === "tv" ? Tv : Clapperboard;
-  const shareUrl = typeof window !== "undefined" && mediaId
-    ? `${window.location.origin}/${mediaType}/${mediaId}`
-    : "";
-  const payloadKey = item ? mediaKey(item) : "";
-  const itemTmdbRating = item && Number.isFinite(Number(item.vote_average)) ? Number(item.vote_average) : null;
-  const displayedTmdbRating = tmdbRating ?? itemTmdbRating;
+  const hasUserRating = userRating !== null && userRating !== undefined && Number.isFinite(userRating);
+  const handle = userHandle || userName?.toLowerCase().replace(/\s/g, '') || 'user';
+  const MediumIcon = mediaType === 'tv' ? Tv2 : Clapperboard;
+
+  const GRAIN = {
+    backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='0.9'/%3E%3C/svg%3E")`,
+  };
+
+  const redGrainBg = `radial-gradient(ellipse 70% 50% at 25% 15%, rgba(200, 35, 30, 0.75), transparent 60%), radial-gradient(ellipse 80% 60% at 80% 25%, rgba(150, 20, 18, 0.85), transparent 55%), radial-gradient(ellipse 90% 70% at 40% 78%, rgba(220, 50, 40, 0.9), transparent 60%), radial-gradient(ellipse 70% 60% at 90% 85%, rgba(160, 25, 22, 0.8), transparent 55%), radial-gradient(ellipse 60% 50% at 10% 88%, rgba(180, 30, 25, 0.85), transparent 55%), linear-gradient(135deg, #2a0505 0%, #0a0101 50%, #1a0303 100%)`;
+
+  const downloadCard = async () => {
+    if (!cardRef.current) return;
+    setDownloading(true);
+    try {
+      await Promise.all([
+        preloadImage(artwork.poster),
+        preloadImage(artwork.backdrop),
+        preloadImage(userAvatar || '/user-icon.jpg'),
+        preloadImage('/Cinescape_Logo.svg'),
+        preloadImage('/Cinescape_Wordmark.svg'),
+      ]);
+      const dataUrl = await toPng(cardRef.current, { cacheBust: true, pixelRatio: 1, width: 1080, height: 1920 });
+      const link = document.createElement('a');
+      link.download = `${title || 'Cinescape'}-share.png`;
+      link.href = dataUrl;
+      link.click();
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  if (!open || !hasUserRating) return null;
+
+  return (
+    <>
+      {createPortal(
+        <div className="fixed inset-0 z-[10060] flex items-end justify-center bg-black/80 backdrop-blur-xl sm:items-center sm:p-5">
+          <button type="button" aria-label="Close share sheet" onClick={onClose} className="absolute inset-0" />
+          <motion.div initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} className="relative z-10 flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[28px] border border-white/10 bg-zinc-950 shadow-2xl sm:rounded-[28px]">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-5">
+              <div>
+                <h2 className="text-sm font-black text-white">Share rating card</h2>
+                <p className="mt-0.5 text-[10px] text-white/40">Create a cinematic card for {title}</p>
+              </div>
+              <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60"><X className="h-4 w-4" /></button>
+            </div>
+
+            <div className="grid min-h-0 flex-1 overflow-y-auto sm:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="flex items-center justify-center bg-black/30 p-4 sm:p-6">
+                <div className={`relative aspect-[9/16] w-full max-w-[270px] overflow-hidden rounded-2xl ${theme === 'minimal' ? 'bg-black' : 'bg-black'}`}>
+
+                  {theme === 'minimal' ? (
+                    <div className="absolute inset-0 bg-[#0a0202]">
+                      <div className="absolute inset-0" style={{ background: redGrainBg }} />
+                      <div className="absolute inset-0 mix-blend-overlay opacity-60" style={GRAIN} />
+                      <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse at center, transparent 18%, rgba(0,0,0,0.82) 100%)' }} />
+
+                      <div className="absolute inset-0 flex flex-col p-5 justify-between">
+                        <div className="flex justify-between items-start">
+                          <div className="bg-black/60 p-1.5 rounded-xl backdrop-blur-md border border-white/10 shadow-lg">
+                            <img src="/Cinescape_Logo.svg" alt="Logo" className="h-6 w-6 object-contain" />
+                          </div>
+                          <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-3 object-contain opacity-80 brightness-0 invert" />
+                        </div>
+
+                        <div className="flex flex-col items-start mt-auto">
+                          <img src={artwork.poster} alt="" className="w-24 aspect-[2/3] object-cover rounded-xl shadow-2xl border border-white/10" />
+                          <h3 className="mt-4 text-2xl font-bold leading-tight text-white line-clamp-2 drop-shadow-sm">{title}</h3>
+                          <p className="mt-1 text-[11px] font-medium text-white/70">
+                            {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}
+                          </p>
+                          {hasUserRating && (
+                            <div className="mt-2 flex items-center gap-1.5">
+                              <Star className="h-4 w-4 fill-amber-400 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,1)]" />
+                              <span className="text-[13px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]">{userRating!.toFixed(1)}</span>
+                              {isFavorite && <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]" />}
+                            </div>
+                          )}
+                          {lastWatched && (
+                            <div className="mt-3">
+                              <p className="text-[8px] font-bold uppercase tracking-[0.2em] text-white/50">Last Watched</p>
+                              <p className="mt-0.5 text-[11px] font-semibold text-white/90">{lastWatched}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="mt-6 flex items-center gap-2">
+                          {userAvatar ? (
+                            <img src={userAvatar} alt="" className="w-7 h-7 rounded-full object-cover border border-white/20 shadow-sm" />
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-bold text-white shadow-sm">{userName?.charAt(0) || 'U'}</div>
+                          )}
+                          <div>
+                            <p className="text-[10px] font-bold text-white">{userName || 'User'}</p>
+                            <p className="text-[8px] text-white/50">@{handle}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : theme === 'cinematic' ? (
+                    <div className="absolute inset-0 bg-black">
+                      <img src={artwork.backdrop} alt="" className="absolute inset-0 w-full h-full object-cover opacity-50 blur-xl" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-transparent" />
+
+                      <div className="relative z-10 flex flex-col h-full p-6 items-center justify-between">
+                        <div className="w-full flex justify-between items-center mb-4">
+                          <div className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 backdrop-blur-md border border-white/20">
+                            <MediumIcon className="h-3 w-3 text-white" />
+                            <span className="text-[9px] font-bold text-white tracking-widest uppercase">{mediaType === 'tv' ? 'TV Show' : 'Movie'}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 opacity-90">
+                            <img src="/Cinescape_Logo.svg" alt="Logo" className="h-5 w-5 object-contain" />
+                            <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-3 object-contain brightness-0 invert" />
+                          </div>
+                        </div>
+
+                        <div className="flex-1 flex flex-col items-center justify-start w-full mt-2">
+                          <img src={artwork.poster} alt="" className="w-[160px] aspect-[2/3] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] border border-white/20" />
+                          <h3 className="text-xl font-black text-white mt-3 text-center line-clamp-2 leading-tight px-2">{title}</h3>
+                          <p className="text-[10px] text-white/60 font-medium mt-1 text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                          {hasUserRating && (
+                            <div className="mt-2 flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 border border-white/20 backdrop-blur-md">
+                              <Star className="h-3 w-3 text-amber-400 fill-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
+                              <span className="text-[10px] font-bold text-white">{userRating!.toFixed(1)}/10</span>
+                              {isFavorite && <Heart className="h-3 w-3 fill-rose-500 text-rose-500 drop-shadow-[0_0_6px_rgba(244,63,94,0.6)]" />}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="w-full flex items-center justify-between mt-4">
+                          <div className="flex items-center gap-2">
+                            {userAvatar ? (
+                              <img src={userAvatar} alt="" className="w-8 h-8 rounded-full border border-white/20 object-cover" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-bold text-white">{userName?.charAt(0) || 'U'}</div>
+                            )}
+                            <div>
+                              <p className="text-[11px] font-bold text-white">{userName || 'User'}</p>
+                              <p className="text-[9px] text-white/50">@{handle}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[8px] font-bold text-white/40 uppercase tracking-widest">Last Watched</p>
+                            <p className="text-[10px] font-bold text-white/80">{lastWatched || 'Today'}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : theme === 'poster' ? (
+                    <div className="absolute inset-0 bg-black">
+                      {artwork.poster ? <img src={artwork.poster} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
+
+                      <div className="absolute inset-0 flex flex-col justify-between p-5">
+                        <div className="flex justify-between items-start">
+                          <div className="bg-black/60 p-1.5 rounded-xl backdrop-blur-md border border-white/10 shadow-lg">
+                            <img src="/Cinescape_Logo.svg" alt="Logo" className="h-6 w-6 object-contain" />
+                          </div>
+                          <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-3 object-contain opacity-80 brightness-0 invert" />
+                        </div>
+
+                        <div className="bg-white/[0.06] backdrop-blur-[30px] border border-white/20 p-4 rounded-[20px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
+                          <h3 className="text-2xl font-black leading-tight text-white line-clamp-2">{title}</h3>
+                          <p className="mt-1 text-[11px] font-medium text-white/60">{releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                          {hasUserRating && (
+                            <div className="mt-2 flex items-center gap-1.5">
+                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
+                              <span className="text-[12px] font-bold text-white">{userRating!.toFixed(1)}/10</span>
+                              {isFavorite && <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]" />}
+                            </div>
+                          )}
+
+                          <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
+                            <div className="flex items-center gap-2">
+                              {userAvatar ? (
+                                <img src={userAvatar} alt="" className="w-6 h-6 rounded-full object-cover border border-white/20" />
+                              ) : (
+                                <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-[9px] font-bold text-white">{userName?.charAt(0) || 'U'}</div>
+                              )}
+                              <div>
+                                <p className="text-[10px] font-bold text-white">{userName || 'User'}</p>
+                                <p className="text-[8px] text-white/50">@{handle}</p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-[7px] font-bold text-white/40 uppercase tracking-widest">Watched</p>
+                              <p className="text-[9px] font-bold text-white/80">{lastWatched || 'Today'}</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="absolute inset-0 bg-[#0a0a0a] flex flex-col">
+                      <div className="relative h-[45%] w-full shrink-0">
+                        {artwork.backdrop ? <img src={artwork.backdrop} alt="" className="absolute inset-0 w-full h-full object-cover" /> : null}
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-[#0a0a0a]" />
+
+                        <div className="absolute top-4 left-4 right-4 flex justify-between items-center">
+                          <div className="bg-black/60 p-1.5 rounded-xl backdrop-blur-md border border-white/10 shadow-lg">
+                            <img src="/Cinescape_Logo.svg" alt="Logo" className="h-5 w-5 object-contain" />
+                          </div>
+                          <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-3 object-contain opacity-80 brightness-0 invert" />
+                        </div>
+                      </div>
+
+                      <div className="relative flex-1 flex flex-col items-center px-6 pb-6 -mt-16 z-10">
+                        {artwork.poster ? <img src={artwork.poster} alt="" className="w-24 aspect-[2/3] rounded-xl object-cover shadow-[0_20px_40px_rgba(0,0,0,0.8)] border border-white/20" /> : null}
+
+                        <h3 className="text-xl font-black text-white mt-4 text-center line-clamp-2 leading-tight">{title}</h3>
+                        <p className="text-[10px] text-white/60 font-medium mt-1 text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+
+                        {hasUserRating && (
+                          <div className="mt-2 flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 border border-white/20 backdrop-blur-md">
+                            <Star className="h-3 w-3 text-amber-400 fill-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
+                            <span className="text-[10px] font-bold text-white">{userRating!.toFixed(1)}/10</span>
+                            {isFavorite && <Heart className="h-3 w-3 fill-rose-500 text-rose-500 drop-shadow-[0_0_6px_rgba(244,63,94,0.6)]" />}
+                          </div>
+                        )}
+
+                        <div className="mt-auto w-full flex items-center justify-between border-t border-white/10 pt-4">
+                          <div className="flex items-center gap-2">
+                            {userAvatar ? (
+                              <img src={userAvatar} alt="" className="w-8 h-8 rounded-full border border-white/20 object-cover" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-bold text-white">{userName?.charAt(0) || 'U'}</div>
+                            )}
+                            <div>
+                              <p className="text-[11px] font-bold text-white">{userName || 'User'}</p>
+                              <p className="text-[9px] text-white/50">@{handle}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[8px] font-bold text-white/40 uppercase tracking-widest">Last Watched</p>
+                            <p className="text-[10px] font-bold text-white/80">{lastWatched || 'Today'}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-4 border-t border-white/10 p-4 sm:border-l sm:border-t-0 sm:p-5">
+                <div>
+                  <p className="text-xs font-black text-white">Card theme</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {([['minimal', 'Minimal'], ['cinematic', 'Cinematic'], ['poster', 'Poster-first'], ['backdrop', 'Backdrop-first']] as [MovieShareTheme, string][]).map(([value, label]) => (
+                      <button key={value} type="button" onClick={() => setTheme(value)} className={`rounded-xl border px-3 py-2.5 text-left text-[10px] font-bold transition active:scale-[0.98] ${theme === value ? 'border-emerald-300/30 bg-emerald-300/10 text-emerald-200' : 'border-white/10 bg-white/[0.03] text-white/55 hover:text-white/80'}`}>{label}</button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-black text-white">Artwork</p>
+                  <p className="mt-0.5 text-[10px] text-white/40">Choose, randomize, or reset</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setArtworkSelector('poster')} className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-3 text-[10px] font-bold text-white/75 transition hover:bg-white/[0.08] hover:text-white">
+                    <ImageIcon className="h-3.5 w-3.5 text-amber-300" />Poster
+                  </button>
+                  <button type="button" onClick={() => setArtworkSelector('backdrop')} className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-3 text-[10px] font-bold text-white/75 transition hover:bg-white/[0.08] hover:text-white">
+                    <ImageIcon className="h-3.5 w-3.5 text-sky-300" />Backdrop
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={artwork.randomize} className="flex items-center justify-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-3 py-2.5 text-[10px] font-black text-emerald-300 transition hover:bg-emerald-400/15">
+                    <Sparkles className="h-3.5 w-3.5" />Randomize
+                  </button>
+                  <button type="button" onClick={artwork.reset} className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[10px] font-bold text-white/55 transition hover:text-white">
+                    <RotateCcw className="h-3.5 w-3.5" />Reset
+                  </button>
+                </div>
+
+                {hasUserRating && (
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-bold text-white/45">Your rating</p>
+                        <div className="mt-1 flex items-center gap-2">
+                          <Star className="h-4 w-4 fill-amber-300 text-amber-300" />
+                          <span className="text-lg font-black tabular-nums text-white">{userRating!.toFixed(1)}</span>
+                        </div>
+                      </div>
+                      {isFavorite && (
+                        <div className="flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 px-3 py-2 text-[10px] font-black text-white shadow-md shadow-rose-500/30">
+                          <Heart className="h-3.5 w-3.5 fill-current" /> Favorite
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <button type="button" onClick={downloadCard} disabled={downloading} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-200 to-cyan-100 px-4 text-xs font-black text-zinc-950 disabled:opacity-50">
+                  {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  {downloading ? 'Exporting…' : 'Save Share Card'}
+                </button>
+              </div>
+            </div>
+
+            <div className="fixed -left-[9999px] -top-[9999px] pointer-events-none" aria-hidden="true">
+              {theme === 'minimal' ? (
+                <div ref={cardRef} className="relative h-[1920px] w-[1080px] overflow-hidden bg-[#0a0202] text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text',sans-serif]">
+                  <div className="absolute inset-0" style={{ background: redGrainBg }} />
+                  <div className="absolute inset-0 mix-blend-overlay opacity-60" style={GRAIN} />
+                  <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse at center, transparent 18%, rgba(0,0,0,0.82) 100%)' }} />
+
+                  <div className="absolute inset-0 flex flex-col p-[90px] justify-between">
+                    <div className="flex justify-between items-start w-full">
+                      <div className="bg-black/60 p-[16px] rounded-[24px] backdrop-blur-md border border-white/10 shadow-xl">
+                        <img src="/Cinescape_Logo.svg" alt="Logo" className="h-[80px] w-[80px] object-contain" />
+                      </div>
+                      <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-[40px] object-contain opacity-80 brightness-0 invert mt-[20px]" />
+                    </div>
+
+                    <div className="flex flex-col items-start mt-auto">
+                      <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[380px] aspect-[2/3] object-cover rounded-[40px] shadow-[0_40px_80px_rgba(0,0,0,0.6)] border border-white/20" />
+                      <h1 className="mt-[50px] text-[96px] font-bold leading-[1.05] text-white line-clamp-3 tracking-tight drop-shadow-md">{title}</h1>
+                      <p className="mt-[20px] text-[36px] font-medium text-white/70">
+                        {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}
+                      </p>
+                      {hasUserRating && (
+                        <div className="mt-[30px] flex items-center gap-4">
+                          <Star className="h-[48px] w-[48px] fill-amber-400 text-amber-400 drop-shadow-[0_0_20px_rgba(251,191,36,1)]" />
+                          <span className="text-[48px] font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]">{userRating!.toFixed(1)}</span>
+                          {isFavorite && <Heart className="h-[42px] w-[42px] fill-rose-500 text-rose-500 drop-shadow-[0_0_20px_rgba(244,63,94,0.8)]" />}
+                        </div>
+                      )}
+                      {lastWatched && (
+                        <div className="mt-[50px]">
+                          <p className="text-[24px] font-bold uppercase tracking-[0.2em] text-white/50">Last Watched</p>
+                          <p className="mt-[16px] text-[40px] font-semibold text-white/90">{lastWatched}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-[30px] mt-[80px]">
+                      {userAvatar ? (
+                        <img src={userAvatar} crossOrigin="anonymous" alt="" className="w-[120px] h-[120px] rounded-full object-cover border-[4px] border-white/20 shadow-xl" />
+                      ) : (
+                        <div className="w-[120px] h-[120px] rounded-full bg-white/10 flex items-center justify-center text-[48px] font-bold shadow-xl">{userName?.charAt(0) || 'U'}</div>
+                      )}
+                      <div>
+                        <p className="text-[44px] font-bold text-white">{userName || 'User'}</p>
+                        <p className="text-[32px] text-white/50">@{handle}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : theme === 'cinematic' ? (
+                <div ref={cardRef} className="relative h-[1920px] w-[1080px] overflow-hidden bg-black text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text',sans-serif]">
+                  <img src={artwork.backdrop} crossOrigin="anonymous" alt="" className="absolute inset-0 w-full h-full object-cover opacity-50 blur-[80px]" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/30" />
+
+                  <div className="relative z-10 flex flex-col h-full p-[80px] items-center justify-between">
+                    <div className="w-full flex justify-between items-center mb-[80px]">
+                      <div className="flex items-center gap-[16px] rounded-full bg-white/10 px-[40px] py-[20px] backdrop-blur-md border border-white/20">
+                        <MediumIcon className="h-[36px] w-[36px] text-white" />
+                        <span className="text-[28px] font-bold text-white tracking-widest uppercase">{mediaType === 'tv' ? 'TV Show' : 'Movie'}</span>
+                      </div>
+                      <div className="flex items-center gap-[20px] opacity-90">
+                        <img src="/Cinescape_Logo.svg" alt="Logo" className="h-[60px] w-[60px] object-contain" />
+                        <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-[40px] object-contain brightness-0 invert" />
+                      </div>
+                    </div>
+
+                    <div className="flex-1 flex flex-col items-center justify-start w-full mt-[40px]">
+                      <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[500px] aspect-[2/3] rounded-[40px] shadow-[0_60px_120px_rgba(0,0,0,0.9)] border-[3px] border-white/20" />
+                      <h1 className="text-[80px] font-black text-white mt-[30px] text-center line-clamp-2 leading-[1.1]">{title}</h1>
+                      <p className="text-[32px] text-white/60 font-medium mt-[20px] text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+
+                      {hasUserRating && (
+                        <div className="mt-[30px] flex items-center gap-[12px] rounded-full bg-white/10 px-[30px] py-[12px] border border-white/20 backdrop-blur-md">
+                          <Star className="h-[32px] w-[32px] text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.8)]" />
+                          <span className="text-[32px] font-bold text-white">{userRating!.toFixed(1)}/10</span>
+                          {isFavorite && <Heart className="h-[28px] w-[28px] fill-rose-500 text-rose-500 drop-shadow-[0_0_12px_rgba(244,63,94,0.8)]" />}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="w-full flex items-center justify-between mt-[80px]">
+                      <div className="flex items-center gap-[30px]">
+                        {userAvatar ? (
+                          <img src={userAvatar} crossOrigin="anonymous" alt="" className="w-[120px] h-[120px] rounded-full border-[4px] border-white/20 object-cover" />
+                        ) : (
+                          <div className="w-[120px] h-[120px] rounded-full bg-white/10 flex items-center justify-center text-[48px] font-bold text-white">{userName?.charAt(0) || 'U'}</div>
+                        )}
+                        <div>
+                          <p className="text-[40px] font-bold text-white">{userName || 'User'}</p>
+                          <p className="text-[28px] text-white/50">@{handle}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[24px] font-bold text-white/40 uppercase tracking-[0.2em]">Last Watched</p>
+                        <p className="text-[36px] font-bold text-white/90">{lastWatched || 'Today'}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : theme === 'poster' ? (
+                <div ref={cardRef} className="relative h-[1920px] w-[1080px] overflow-hidden bg-black text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text',sans-serif]">
+                  {artwork.poster ? <img src={artwork.poster} crossOrigin="anonymous" alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent" />
+
+                  <div className="absolute inset-0 flex flex-col justify-between p-[90px]">
+                    <div className="flex justify-between items-start w-full">
+                      <div className="bg-black/60 p-[16px] rounded-[24px] backdrop-blur-md border border-white/10 shadow-xl">
+                        <img src="/Cinescape_Logo.svg" alt="Logo" className="h-[80px] w-[80px] object-contain" />
+                      </div>
+                      <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-[40px] object-contain opacity-80 brightness-0 invert mt-[20px]" />
+                    </div>
+
+                    <div className="bg-white/[0.06] backdrop-blur-[60px] border border-white/20 p-[60px] rounded-[40px] shadow-[inset_0_2px_2px_rgba(255,255,255,0.3),0_20px_60px_rgba(0,0,0,0.5)]">
+                      <h1 className="text-[90px] font-black leading-[1.05] text-white line-clamp-3 tracking-tight drop-shadow-md">{title}</h1>
+                      <p className="mt-[20px] text-[36px] font-medium text-white/60">
+                        {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}
+                      </p>
+
+                      {hasUserRating && (
+                        <div className="mt-[30px] flex items-center gap-4">
+                          <Star className="h-[48px] w-[48px] fill-amber-400 text-amber-400 drop-shadow-[0_0_20px_rgba(251,191,36,1)]" />
+                          <span className="text-[48px] font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]">{userRating!.toFixed(1)}/10</span>
+                          {isFavorite && <Heart className="h-[42px] w-[42px] fill-rose-500 text-rose-500 drop-shadow-[0_0_20px_rgba(244,63,94,0.8)]" />}
+                        </div>
+                      )}
+
+                      <div className="mt-[50px] flex items-center justify-between border-t border-white/20 pt-[40px]">
+                        <div className="flex items-center gap-[24px]">
+                          {userAvatar ? (
+                            <img src={userAvatar} crossOrigin="anonymous" alt="" className="w-[100px] h-[100px] rounded-full object-cover border-[3px] border-white/20 shadow-xl" />
+                          ) : (
+                            <div className="w-[100px] h-[100px] rounded-full bg-white/10 flex items-center justify-center text-[40px] font-bold shadow-xl">{userName?.charAt(0) || 'U'}</div>
+                          )}
+                          <div>
+                            <p className="text-[36px] font-bold text-white">{userName || 'User'}</p>
+                            <p className="text-[24px] text-white/50">@{handle}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[24px] font-bold text-white/40 uppercase tracking-[0.2em]">Watched</p>
+                          <p className="text-[32px] font-bold text-white/90">{lastWatched || 'Today'}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div ref={cardRef} className="relative h-[1920px] w-[1080px] overflow-hidden bg-[#0a0a0a] text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text',sans-serif] flex flex-col">
+                  <div className="relative h-[45%] w-full shrink-0">
+                    {artwork.backdrop ? <img src={artwork.backdrop} crossOrigin="anonymous" alt="" className="absolute inset-0 w-full h-full object-cover" /> : null}
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/20 to-[#0a0a0a]" />
+
+                    <div className="absolute top-[80px] left-[80px] right-[80px] flex justify-between items-center">
+                      <div className="bg-black/60 p-[16px] rounded-[24px] backdrop-blur-md border border-white/10 shadow-xl">
+                        <img src="/Cinescape_Logo.svg" alt="Logo" className="h-[80px] w-[80px] object-contain" />
+                      </div>
+                      <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="h-[40px] object-contain opacity-80 brightness-0 invert" />
+                    </div>
+                  </div>
+
+                  <div className="relative flex-1 flex flex-col items-center px-[80px] pb-[80px] -mt-[180px] z-10">
+                    {artwork.poster ? <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[360px] aspect-[2/3] rounded-[30px] object-cover shadow-[0_40px_80px_rgba(0,0,0,0.9)] border border-white/20" /> : null}
+
+                    <h1 className="text-[80px] font-black text-white mt-[50px] text-center line-clamp-3 leading-[1.05]">{title}</h1>
+                    <p className="text-[32px] text-white/60 font-medium mt-[24px] text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+
+                    {hasUserRating && (
+                      <div className="mt-[30px] flex items-center gap-[12px] rounded-full bg-white/10 px-[30px] py-[12px] border border-white/20 backdrop-blur-md">
+                        <Star className="h-[32px] w-[32px] text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.8)]" />
+                        <span className="text-[32px] font-bold text-white">{userRating!.toFixed(1)}/10</span>
+                        {isFavorite && <Heart className="h-[28px] w-[28px] fill-rose-500 text-rose-500 drop-shadow-[0_0_12px_rgba(244,63,94,0.8)]" />}
+                      </div>
+                    )}
+
+                    <div className="mt-auto w-full flex items-center justify-between border-t border-white/10 pt-[50px]">
+                      <div className="flex items-center gap-[24px]">
+                        {userAvatar ? (
+                          <img src={userAvatar} crossOrigin="anonymous" alt="" className="w-[120px] h-[120px] rounded-full object-cover border-[3px] border-white/20 shadow-xl" />
+                        ) : (
+                          <div className="w-[120px] h-[120px] rounded-full bg-white/10 flex items-center justify-center text-[48px] font-bold shadow-xl">{userName?.charAt(0) || 'U'}</div>
+                        )}
+                        <div>
+                          <p className="text-[40px] font-bold text-white">{userName || 'User'}</p>
+                          <p className="text-[28px] text-white/50">@{handle}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[24px] font-bold text-white/40 uppercase tracking-[0.2em]">Last Watched</p>
+                        <p className="text-[36px] font-bold text-white/90">{lastWatched || 'Today'}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </div>,
+        document.body,
+      )}
+
+      <ArtworkPickerModal
+        open={artworkSelector === 'poster'}
+        onClose={() => setArtworkSelector(null)}
+        tab="poster"
+        choices={artwork.posterChoices}
+        currentUrl={artwork.poster}
+        onSelect={artwork.setPoster}
+        onRandomize={artwork.randomize}
+        onReset={artwork.reset}
+        loading={artwork.loading}
+      />
+      <ArtworkPickerModal
+        open={artworkSelector === 'backdrop'}
+        onClose={() => setArtworkSelector(null)}
+        tab="backdrop"
+        choices={artwork.backdropChoices}
+        currentUrl={artwork.backdrop}
+        onSelect={artwork.setBackdrop}
+        onRandomize={artwork.randomize}
+        onReset={artwork.reset}
+        loading={artwork.loading}
+      />
+    </>
+  );
+};
+
+const ShareSheet = ({ payload, onClose }: { payload: SharePayload | null; onClose: () => void }) => {
+  const [userPhoto, setUserPhoto] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
+  const [userHandle, setUserHandle] = useState<string | null>(null);
+  const [lastWatched, setLastWatched] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setSelectedPoster(payload?.posterUrl || "");
-    setSelectedBackdrop("");
-    setRemotePosters([]);
-    setRemoteBackdrops([]);
-    setShareGenres([]);
-    setShareOverview("");
-    setBaseBackdrop("");
-    setTmdbRating(null);
-    setSelectedStatus(null);
-    setFeedback("");
-  }, [open, payloadKey, payload?.posterUrl]);
-
-  useEffect(() => {
-    if (!open) return;
-
+    if (!payload) return;
     const auth = getAuth();
     let unsubscribeUser: (() => void) | null = null;
 
@@ -412,16 +1073,17 @@ const ShareSheet = ({
       unsubscribeUser = null;
 
       if (!currentUser) {
-        setShareUserPhoto("/user-icon.jpg");
-        setShareUsername("Cinescape User");
+        setUserPhoto(null);
+        setUserName("Cinescape User");
+        setUserHandle(null);
         return;
       }
 
       const fallbackUsername = currentUser.displayName?.trim() || currentUser.email?.split("@")[0] || "Cinescape User";
-      const fallbackPhoto = currentUser.photoURL || "/user-icon.jpg";
+      const fallbackPhoto = currentUser.photoURL || null;
 
-      setShareUsername(fallbackUsername);
-      setShareUserPhoto(fallbackPhoto);
+      setUserName(fallbackUsername);
+      setUserPhoto(fallbackPhoto);
 
       unsubscribeUser = onSnapshot(
         doc(db, "users", currentUser.uid),
@@ -429,642 +1091,75 @@ const ShareSheet = ({
           const data = snapshot.exists() ? snapshot.data() : {};
           const username = String(data.username ?? data.displayName ?? data.name ?? fallbackUsername).trim();
           const photo = data.photoDataUrl ?? data.photoURL ?? fallbackPhoto;
-          setShareUsername(username || fallbackUsername);
-          setShareUserPhoto(typeof photo === "string" && photo.trim() ? photo : fallbackPhoto);
+          setUserName(username || fallbackUsername);
+          setUserPhoto(typeof photo === "string" && photo.trim() ? photo : fallbackPhoto);
+          setUserHandle(data.handle ?? null);
         },
         () => {
-          setShareUsername(fallbackUsername);
-          setShareUserPhoto(fallbackPhoto);
+          setUserName(fallbackUsername);
+          setUserPhoto(fallbackPhoto);
         },
       );
     });
+    const fetchHistory = async () => {
+      const currentUser = auth.currentUser;
+      if (!currentUser) return;
+      try {
+        const item = payload.item;
+        const mediaType = getMediaType(item);
+        const tmdbId = getTmdbId(item);
+
+        const historyRef = collection(db, `users/${currentUser.uid}/history`);
+        const q = query(historyRef, where("movieId", "==", Number(tmdbId)));
+        const snapshot = await getDocs(q);
+        const match = snapshot.docs.find(doc => (doc.data().mediaType ?? 'movie') === mediaType);
+
+        if (match) {
+          const data = match.data();
+          const dates = data.watchedDates || (data.watchedDate ? [data.watchedDate] : []);
+          if (dates.length > 0) {
+            const latest = dates[dates.length - 1];
+            const dateObj = latest.toDate ? latest.toDate() : new Date(latest);
+            if (!isNaN(dateObj.getTime())) {
+              setLastWatched(dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }));
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch watch history:", err);
+      }
+    };
+    fetchHistory();
 
     return () => {
       unsubscribeAuth();
       unsubscribeUser?.();
     };
-  }, [open]);
+  }, [payload]);
 
-  useEffect(() => {
-    if (!open || !mediaId) return;
-    let cancelled = false;
+  if (!payload) return null;
 
-    const loadShareMedia = async () => {
-      setArtworkLoading(true);
-      try {
-        const [detailsResponse, imagesResponse] = await Promise.all([
-          requestTmdb(`https://api.themoviedb.org/3/${mediaType}/${mediaId}`, {
-            api_key: tmdbAPIKey,
-            language: "en-US",
-          }),
-          requestTmdb(`https://api.themoviedb.org/3/${mediaType}/${mediaId}/images`, {
-            api_key: tmdbAPIKey,
-            include_image_language: "en,null",
-          }),
-        ]);
+  const item = payload.item;
+  const mediaType = getMediaType(item);
 
-        if (cancelled) return;
-
-        const details = detailsResponse.data || {};
-        const images = imagesResponse.data || {};
-        const rank = (items: ShareMediaImage[]) => [...items].sort((a, b) => {
-          const aScore = (a.vote_average || 0) * 100 + (a.vote_count || 0) * 4 + ((a.width || 0) * (a.height || 0)) / 1000000;
-          const bScore = (b.vote_average || 0) * 100 + (b.vote_count || 0) * 4 + ((b.width || 0) * (b.height || 0)) / 1000000;
-          return bScore - aScore;
-        });
-
-        setRemotePosters(rank(Array.isArray(images.posters) ? images.posters : []));
-        setRemoteBackdrops(rank(Array.isArray(images.backdrops) ? images.backdrops : []));
-        setShareGenres(Array.isArray(details.genres) ? details.genres.map((genre: any) => String(genre?.name || "")).filter(Boolean) : []);
-        setShareOverview(String(details.overview || ""));
-        const fetchedTmdbRating = Number(details.vote_average);
-        setTmdbRating(Number.isFinite(fetchedTmdbRating) ? fetchedTmdbRating : null);
-        setBaseBackdrop(normalizeShareImageUrl(details.backdrop_path));
-        setSelectedPoster((current) => current || normalizeShareImageUrl(details.poster_path) || payload?.posterUrl || "");
-        setSelectedBackdrop((current) => current || normalizeShareImageUrl(details.backdrop_path));
-      } catch {
-        if (!cancelled) {
-          setBaseBackdrop("");
-          setTmdbRating(null);
-        }
-      } finally {
-        if (!cancelled) setArtworkLoading(false);
-      }
-    };
-
-    loadShareMedia();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, mediaId, mediaType, payload?.posterUrl]);
-
-  useEffect(() => {
-    if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (artworkSelector) setArtworkSelector(null);
-      else onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, artworkSelector, onClose]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1800);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(""), 2200);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
-
-  const posterChoices = useMemo(
-    () => uniqueUrls([
-      payload?.posterUrl || "",
-      ...remotePosters.map((image) => normalizeShareImageUrl(image.file_path)),
-    ]),
-    [payload?.posterUrl, remotePosters],
-  );
-
-  const backdropChoices = useMemo(
-    () => uniqueUrls([
-      baseBackdrop,
-      ...remoteBackdrops.map((image) => normalizeShareImageUrl(image.file_path)),
-    ]),
-    [baseBackdrop, remoteBackdrops],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    if (!selectedPoster) setSelectedPoster(payload?.posterUrl || posterChoices[0] || "");
-    if (!selectedBackdrop) setSelectedBackdrop(baseBackdrop || backdropChoices[0] || "");
-  }, [open, payload?.posterUrl, posterChoices, baseBackdrop, backdropChoices, selectedPoster, selectedBackdrop]);
-
-  const previewPoster = selectedPoster || payload?.posterUrl || posterChoices[0] || "";
-  const previewBackdrop = selectedBackdrop || baseBackdrop || backdropChoices[0] || previewPoster;
-  const artworkChoices = artworkSelector === "backdrop" ? backdropChoices : posterChoices;
-  const statusMeta = STATUS_OPTIONS.find((status) => status.id === selectedStatus) || null;
-
-  const rankedPosterChoices = useMemo(() => {
-    const ranked = [...remotePosters]
-      .sort((a, b) => ((b.vote_average || 0) * 100 + (b.vote_count || 0) * 4) - ((a.vote_average || 0) * 100 + (a.vote_count || 0) * 4))
-      .map((image) => normalizeShareImageUrl(image.file_path));
-    return uniqueUrls([...ranked, ...posterChoices]);
-  }, [remotePosters, posterChoices]);
-
-  const rankedBackdropChoices = useMemo(() => {
-    const ranked = [...remoteBackdrops]
-      .sort((a, b) => ((b.vote_average || 0) * 100 + (b.vote_count || 0) * 4) - ((a.vote_average || 0) * 100 + (a.vote_count || 0) * 4))
-      .map((image) => normalizeShareImageUrl(image.file_path));
-    return uniqueUrls([...ranked, ...backdropChoices]);
-  }, [remoteBackdrops, backdropChoices]);
-
-  const resetArtwork = () => {
-    setSelectedPoster(payload?.posterUrl || posterChoices[0] || "");
-    setSelectedBackdrop(baseBackdrop || backdropChoices[0] || "");
-  };
-
-  const selectArtwork = (url: string) => {
-    if (artworkSelector === "poster") setSelectedPoster(url);
-    if (artworkSelector === "backdrop") setSelectedBackdrop(url);
-  };
-
-  const randomizeArtwork = () => {
-    const pickDifferent = (choices: string[], current: string) => {
-      const pool = choices.slice(0, Math.min(14, choices.length)).filter((url) => url !== current);
-      if (!pool.length) return current || choices[0] || "";
-      return pool[Math.floor(Math.random() * pool.length)];
-    };
-    setSelectedPoster((current) => pickDifferent(rankedPosterChoices, current));
-    setSelectedBackdrop((current) => pickDifferent(rankedBackdropChoices, current));
-  };
-
-  const thumbnailUrl = (url: string, size: "w342" | "w500" = "w342") => url.replace("/original/", `/${size}/`);
-
-  const copyLink = async () => {
-    if (!shareUrl) return;
-    setCopying(true);
-    let copiedSuccessfully = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        copiedSuccessfully = true;
-      }
-    } catch {
-      copiedSuccessfully = false;
-    }
-    if (!copiedSuccessfully) copiedSuccessfully = fallbackCopy(shareUrl);
-    setCopied(copiedSuccessfully);
-    setCopying(false);
-    setFeedback(copiedSuccessfully ? "Link copied" : "Could not copy link");
-  };
-
-  const generateCardBlob = async (): Promise<Blob | null> => {
-    if (!storyCardRef.current) return null;
-    try {
-      await Promise.all([preloadImage(previewBackdrop), preloadImage(previewPoster), preloadImage(shareUserPhoto)]);
-      const dataUrl = await toPng(storyCardRef.current, {
-        cacheBust: true,
-        pixelRatio: 1,
-        width: 1080,
-        height: 1920,
-      });
-      const response = await fetch(dataUrl);
-      return await response.blob();
-    } catch {
-      return null;
-    }
-  };
-
-  const safeFilename = `${title || "cinescape-rating"}`.replace(/[^a-z0-9-_]+/gi, "-").replace(/-+/g, "-");
-
-  const saveImage = async () => {
-    if (!item) return;
-    setDownloadingImage(true);
-    try {
-      const blob = await generateCardBlob();
-      if (!blob) {
-        setFeedback("Failed to generate image");
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${safeFilename}.png`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-      setFeedback("Story image saved");
-    } finally {
-      setDownloadingImage(false);
-    }
-  };
-
-  const shareStory = async () => {
-    if (!item) return;
-    setGeneratingCard(true);
-    try {
-      const blob = await generateCardBlob();
-      if (!blob) {
-        setFeedback("Failed to generate story image");
-        return;
-      }
-      const file = new File([blob], `${safeFilename}.png`, { type: "image/png" });
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title,
-          text: `I rated ${title} ${rating.toFixed(1)}/10 on Cinescape`,
-        });
-        setFeedback("Story shared");
-      } else {
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = `${safeFilename}.png`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        document.body.removeChild(anchor);
-        URL.revokeObjectURL(url);
-        setFeedback("Story image saved");
-      }
-    } catch (error: any) {
-      if (error?.name !== "AbortError") setFeedback("Could not share story");
-    } finally {
-      setGeneratingCard(false);
-    }
-  };
-
-  const nativeShare = async () => {
-    if (!shareUrl) return;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `${title} | Cinescape`,
-          text: `I rated ${title} ${rating.toFixed(1)}/10 on Cinescape`,
-          url: shareUrl,
-        });
-      } catch {
-      }
-    } else {
-      await copyLink();
-    }
-  };
-
-  const canNativeShare = typeof navigator !== "undefined" && Boolean(navigator.share);
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {open && item && payload && (
-        <>
-          <div
-            className="fixed inset-0 z-[10000] flex items-end justify-center p-0 sm:items-center sm:p-5"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Share rating for ${title}`}
-          >
-            <motion.button
-              type="button"
-              aria-label="Close share dialog"
-              className="absolute inset-0 h-full w-full cursor-default border-0 bg-black/[0.68] p-0 sm:bg-black/[0.46]"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              style={{
-                WebkitBackdropFilter: "blur(14px) saturate(0.9)",
-                backdropFilter: "blur(14px) saturate(0.9)",
-              }}
-              onClick={onClose}
-            />
-            <div className="fixed -left-[9999px] -top-[9999px] pointer-events-none" aria-hidden="true">
-              <div
-                ref={storyCardRef}
-                className="relative isolate flex h-[1920px] w-[1080px] flex-col items-center overflow-hidden bg-black px-20 pb-24 pt-24 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif]"
-                style={{ transform: "translateZ(0)" }}
-              >
-                {previewBackdrop && (
-                  <img
-                    src={previewBackdrop}
-                    crossOrigin="anonymous"
-                    alt=""
-                    className="absolute inset-0 h-full w-full object-cover scale-110"
-                    style={{ filter: "blur(40px) brightness(0.6)" }}
-                  />
-                )}
-                <div className="absolute inset-0 bg-black/40" />
-                <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/30 to-black/90" />
-                <div className="relative z-10 flex w-full items-center justify-between">
-                  <div className="flex items-center gap-3 rounded-full border border-white/30 bg-black/70 px-7 py-3.5 shadow-2xl">
-                    <MediumIcon className="h-7 w-7 text-white" />
-                    <span className="text-2xl font-bold uppercase tracking-[0.12em] text-white">{medium}</span>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-full border border-amber-400/40 bg-black/80 px-7 py-3.5 shadow-2xl">
-                    <span className="rounded bg-[#0d253f] px-2.5 py-1 text-xs font-black tracking-wider text-[#01b4e4]">TMDB</span>
-                    <Star className="h-7 w-7 fill-amber-300 text-amber-300" />
-                    <span className="text-2xl font-black tabular-nums text-white">
-                      {displayedTmdbRating !== null ? displayedTmdbRating.toFixed(1) : "—"}
-                    </span>
-                  </div>
-                </div>
-                <div className="relative z-10 my-auto flex flex-col items-center">
-                  <div className="mb-8 flex items-center justify-center">
-                    <div className="flex max-w-[560px] items-center gap-4 rounded-full border border-white/25 bg-black/60 py-2.5 pl-2.5 pr-7 shadow-[0_14px_44px_rgba(0,0,0,0.38),inset_0_1px_1px_rgba(255,255,255,0.16)] backdrop-blur-2xl">
-                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-white/40 bg-zinc-900 shadow-xl">
-                        <img
-                          src={shareUserPhoto || "/user-icon.jpg"}
-                          crossOrigin="anonymous"
-                          alt={shareUsername}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0 text-left">
-                        <p className="truncate text-[26px] font-black leading-tight tracking-tight text-white">
-                          {shareUsername.replace(/^@/, "")}
-                        </p>
-                        <p className="mt-1 text-[15px] font-bold uppercase tracking-[0.16em] text-white/45">
-                          Rated on Cinescape
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="relative rounded-[62px] border border-white/30 bg-white/10 p-3 shadow-[0_42px_110px_rgba(0,0,0,0.85)]">
-                    <div className="relative h-[1050px] w-[700px] overflow-hidden rounded-[52px] bg-black/60">
-                      {previewPoster ? (
-                        <img src={previewPoster} crossOrigin="anonymous" alt={title} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <MediumIcon className="h-36 w-36 text-white/20" />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {statusMeta && (
-                    <div className="mt-10 flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-950/60 px-6 py-2.5 text-xl font-black tracking-[0.18em] text-amber-200 shadow-xl">
-                      <statusMeta.icon className="h-5 w-5" />
-                      {statusMeta.label}
-                    </div>
-                  )}
-                  <h1 className="mt-8 max-w-[900px] text-center text-[58px] font-black leading-[1.04] tracking-tight text-white drop-shadow-2xl">
-                    {title}
-                  </h1>
-                  <div className="mt-6 flex items-center justify-center">
-                    <ExactRatingStars rating={rating} size={46} gap={10} />
-                  </div>
-                  <div className="mt-5 flex items-center gap-4 text-[24px] font-semibold text-white/80">
-                    {year && <span>{year}</span>}
-                    {year && shareGenres.length > 0 && <span className="text-white/40">•</span>}
-                    {shareGenres.length > 0 && <span>{shareGenres.slice(0, 3).join(", ")}</span>}
-                  </div>
-                  <div className="mt-5 flex items-center gap-2.5 text-[28px] font-black text-amber-300">
-                    <span className="text-white/70 text-2xl font-bold">Your rating:</span>
-                    <span>{rating.toFixed(1)} / 10</span>
-                  </div>
-                </div>
-                <div className="relative z-10 flex w-full flex-col items-center gap-4">
-                  <div className="flex w-full max-w-[520px] items-center gap-6">
-                    <span className="h-px flex-1 bg-gradient-to-r from-transparent to-white/40" />
-                    <span className="whitespace-nowrap text-lg font-bold uppercase tracking-[0.3em] text-white/60">Shared from</span>
-                    <span className="h-px flex-1 bg-gradient-to-l from-transparent to-white/40" />
-                  </div>
-                  <div className="flex items-center justify-center gap-4">
-                    <img src="/Logo.png" alt="Logo" className="h-10 w-auto object-contain drop-shadow-lg" />
-                    <img src="/Cinescape.png" alt="Cinescape" className="h-8 w-auto object-contain drop-shadow-lg" />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 120, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 100, scale: 0.985 }}
-              transition={{ type: "spring", stiffness: 380, damping: 34, mass: 0.9 }}
-              drag="y"
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 0.25 }}
-              onDragEnd={(_, info) => {
-                if (info.offset.y > 120 || info.velocity.y > 700) onClose();
-              }}
-              className="relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[34px] border border-white/15 bg-zinc-950 shadow-[0_28px_90px_rgba(0,0,0,0.9)] sm:max-h-[86vh] sm:rounded-[34px] sm:border-white/20 sm:bg-zinc-950/82 sm:shadow-[0_32px_100px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.055] via-transparent to-black/30" />
-              <div className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
-
-              <div className="relative flex w-full justify-center pb-1 pt-3 sm:hidden">
-                <div className="h-1.5 w-12 rounded-full bg-white/25" />
-              </div>
-
-              <div className="relative overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-amber-400/20 bg-amber-400/10 text-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
-                      <Share2 className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <h2 className="truncate text-base font-black tracking-tight text-white sm:text-lg">Share Rating</h2>
-                      <p className="truncate text-[10px] font-medium text-white/40">Create a Cinescape story card</p>
-                    </div>
-                  </div>
-                  <button onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90" aria-label="Close share dialog">
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="group relative aspect-video w-full overflow-hidden rounded-[22px] border border-white/15 bg-black shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
-                  {previewBackdrop ? (
-                    <img src={previewBackdrop} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
-                  ) : (
-                    <div className="absolute inset-0 bg-gradient-to-br from-amber-950/40 via-zinc-950 to-black" />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/35 to-black/10" />
-
-                  <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5">
-                    <button type="button" onClick={() => setArtworkSelector("backdrop")} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/55 text-amber-300 shadow-md backdrop-blur-md transition hover:scale-105 hover:bg-black/75 active:scale-95" aria-label="Change backdrop">
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button type="button" onClick={randomizeArtwork} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/55 text-amber-300 shadow-md backdrop-blur-md transition hover:scale-105 hover:bg-black/75 active:scale-95" aria-label="Randomize artwork">
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-xs font-black text-white shadow-md backdrop-blur-xl">
-                    <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                    {displayedTmdbRating !== null ? displayedTmdbRating.toFixed(1) : "—"}
-                  </div>
-
-                  <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-3.5">
-                    <div className="relative shrink-0">
-                      {previewPoster ? (
-                        <img src={previewPoster} alt={title} className="h-20 w-14 rounded-xl border border-white/20 object-cover shadow-xl" />
-                      ) : (
-                        <div className="flex h-20 w-14 items-center justify-center rounded-xl border border-white/10 bg-white/5"><MediumIcon className="h-5 w-5 text-amber-300" /></div>
-                      )}
-                      <button type="button" onClick={() => setArtworkSelector("poster")} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-white/30 bg-black/80 text-amber-300 shadow-lg transition hover:scale-105 active:scale-95" aria-label="Change poster">
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      {statusMeta && (
-                        <div className="mb-1.5 flex">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-300/25 bg-amber-300/15 px-2 py-0.5 text-[8px] font-black tracking-wider text-amber-200 backdrop-blur-xl"><statusMeta.icon className="h-2.5 w-2.5" />{statusMeta.label}</span>
-                        </div>
-                      )}
-                      <span className="mb-1 inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-200 backdrop-blur-xl"><MediumIcon className="h-2.5 w-2.5" />{medium}</span>
-                      <h3 className="line-clamp-1 text-sm font-black leading-tight tracking-tight text-white sm:text-base">{title}</h3>
-                      <div className="mt-1 flex items-center gap-2">
-                        <ExactRatingStars rating={rating} size={11} gap={1} />
-                        <span className="text-[10px] font-semibold tabular-nums text-amber-200">{rating.toFixed(1)}</span>
-                      </div>
-                      <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
-                        <div className="h-4 w-4 shrink-0 overflow-hidden rounded-full border border-white/25 bg-zinc-900">
-                          <img src={shareUserPhoto || "/user-icon.jpg"} alt={shareUsername} className="h-full w-full object-cover" />
-                        </div>
-                        <span className="truncate text-[9px] font-semibold text-white/55">@{shareUsername.replace(/^@/, "")}</span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] font-medium text-white/60">
-                        {year && <span>{year}</span>}
-                        {shareGenres.slice(0, 2).map((genre) => <React.Fragment key={genre}><span className="text-white/30">•</span><span>{genre}</span></React.Fragment>)}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <section className="mt-3 rounded-2xl border border-white/10 bg-white/[0.035] p-2.5 backdrop-blur-xl">
-                  <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-                    <div><p className="text-[11px] font-bold leading-tight text-white">Share status</p><p className="text-[9px] font-medium leading-tight text-white/40">Add context to your story</p></div>
-                    {selectedStatus && <button type="button" onClick={() => setSelectedStatus(null)} className="text-[9px] font-semibold text-amber-300/80 hover:text-amber-200">Clear</button>}
-                  </div>
-                  <div className="-mx-1 flex snap-x snap-mandatory gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {STATUS_OPTIONS.map((option) => {
-                      const Icon = option.icon;
-                      const active = selectedStatus === option.id;
-                      return (
-                        <button type="button" key={option.id} onClick={() => setSelectedStatus(active ? null : option.id)} className={`flex shrink-0 snap-start items-center gap-1.5 rounded-full border px-3 py-1.5 text-[9px] font-bold tracking-wide transition active:scale-95 ${active ? "border-amber-300 bg-amber-300 text-black shadow-[0_0_16px_rgba(252,211,77,0.22)]" : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.08] hover:text-white"}`}>
-                          <Icon className={`h-3 w-3 ${active ? "text-black" : "text-amber-300/90"}`} />
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                {shareOverview && <p className="mt-3 line-clamp-2 px-1 text-xs leading-relaxed text-white/55">{shareOverview}</p>}
-
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={shareStory} disabled={generatingCard || downloadingImage} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-3 text-xs font-black text-black shadow-[0_8px_24px_rgba(245,158,11,0.2)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-50">
-                    {generatingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
-                    <span>{generatingCard ? "Creating…" : "Share Story"}</span>
-                  </button>
-                  <button onClick={saveImage} disabled={generatingCard || downloadingImage} className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-3 text-xs font-bold text-white transition hover:bg-white/10 active:scale-[0.98] disabled:opacity-50">
-                    {downloadingImage ? <Loader2 className="h-4 w-4 animate-spin text-amber-300" /> : <Download className="h-4 w-4 text-amber-300" />}
-                    <span>{downloadingImage ? "Saving…" : "Save Image"}</span>
-                  </button>
-                </div>
-
-                <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-1.5 pl-3 backdrop-blur-xl">
-                  <Link2 className="h-4 w-4 shrink-0 text-white/35" />
-                  <span className="min-w-0 flex-1 truncate select-all text-xs font-medium text-white/70">{shareUrl}</span>
-                  <button onClick={copyLink} disabled={copying} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.07] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10 active:scale-95 disabled:opacity-50">
-                    {copying ? <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" /> : copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-
-                {canNativeShare && (
-                  <button onClick={nativeShare} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.07] active:scale-[0.98]">
-                    <Share2 className="h-3.5 w-3.5 text-amber-300" />
-                    More Share Options
-                  </button>
-                )}
-
-                <AnimatePresence>
-                  {feedback && (
-                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="mt-3 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-center text-[10px] font-semibold text-white/70">
-                      {feedback}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          </div>
-
-          <AnimatePresence>
-            {artworkSelector && (
-              <div className="fixed inset-0 z-[11000] flex items-end justify-center p-0 sm:items-center sm:p-4">
-                <motion.button
-                  type="button"
-                  aria-label="Close artwork selector"
-                  className="absolute inset-0 h-full w-full cursor-default border-0 bg-black/[0.78] p-0"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                  style={{
-                    WebkitBackdropFilter: "blur(12px) saturate(0.9)",
-                    backdropFilter: "blur(12px) saturate(0.9)",
-                  }}
-                  onClick={() => setArtworkSelector(null)}
-                />
-                <motion.div initial={{ opacity: 0, y: 40, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.99 }} transition={{ duration: 0.2 }} onClick={(event) => event.stopPropagation()} className="relative flex h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[30px] border border-white/15 bg-zinc-950 shadow-2xl sm:h-[82vh] sm:rounded-[32px] sm:bg-zinc-950/88">
-                  <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-5">
-                    <div><h3 className="text-sm font-bold text-white">Select {artworkSelector === "poster" ? "Poster" : "Backdrop"}</h3><p className="text-[11px] text-white/45">{artworkChoices.length} images available</p></div>
-                    <button type="button" onClick={() => setArtworkSelector(null)} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"><X className="h-4 w-4" /></button>
-                  </div>
-
-                  <div className="shrink-0 border-b border-white/10 px-3 py-3 sm:px-5 sm:py-4">
-                    <div className="flex items-center gap-3 sm:gap-4">
-                      <div className="relative aspect-[9/16] w-[74px] shrink-0 overflow-hidden rounded-[15px] border border-white/15 bg-black shadow-xl sm:w-[94px]">
-                        {previewBackdrop ? <img src={thumbnailUrl(previewBackdrop, "w500")} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <div className="absolute inset-0 bg-zinc-900" />}
-                        <div className="absolute inset-0 bg-black/55" />
-                        <div className="absolute left-1/2 top-[43%] aspect-[2/3] w-[54%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[7px] border border-white/25 bg-black/50 shadow-lg">{previewPoster ? <img src={thumbnailUrl(previewPoster, "w342")} alt={title} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><MediumIcon className="h-4 w-4 text-white/20" /></div>}</div>
-                        <div className="absolute inset-x-2 bottom-2 text-center"><p className="line-clamp-2 text-[6px] font-black leading-tight text-white">{title}</p><p className="mt-0.5 text-[4.5px] font-medium text-white/50">{year}{shareGenres[0] ? ` · ${shareGenres[0]}` : ""}</p></div>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0"><p className="flex items-center gap-1.5 text-xs font-black text-white"><ImageIcon className="h-3.5 w-3.5 text-amber-300" />Live story preview</p><p className="mt-1 text-[10px] leading-relaxed text-white/45">Artwork updates instantly while you browse.</p></div>
-                          <button type="button" onClick={randomizeArtwork} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-300 transition hover:bg-amber-400/20 active:scale-95" aria-label="Randomize artwork"><Sparkles className="h-3.5 w-3.5" /></button>
-                        </div>
-                        <div className="mt-3 flex flex-wrap gap-1.5"><button type="button" onClick={resetArtwork} className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[9px] font-bold text-white/50 transition hover:text-white"><RotateCcw className="h-3 w-3" />Reset</button>{statusMeta && <span className="rounded-lg border border-amber-300/15 bg-amber-300/10 px-2 py-1.5 text-[9px] font-black text-amber-200">{statusMeta.label}</span>}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 gap-2 border-b border-white/10 bg-zinc-900/40 p-2 sm:px-5">
-                    <button type="button" onClick={() => setArtworkSelector("poster")} className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${artworkSelector === "poster" ? "bg-amber-400 text-black" : "text-white/60 hover:text-white"}`}>Posters ({posterChoices.length})</button>
-                    <button type="button" onClick={() => setArtworkSelector("backdrop")} className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${artworkSelector === "backdrop" ? "bg-amber-400 text-black" : "text-white/60 hover:text-white"}`}>Backdrops ({backdropChoices.length})</button>
-                  </div>
-
-                  <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-                    {artworkLoading ? (
-                      <div className="flex h-full items-center justify-center gap-2 text-xs text-white/50"><Loader2 className="h-4 w-4 animate-spin text-amber-300" /><span>Loading artwork options…</span></div>
-                    ) : artworkChoices.length ? (
-                      <div className={artworkSelector === "poster" ? "grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 md:grid-cols-5" : "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3"}>
-                        {artworkChoices.map((url) => {
-                          const selected = artworkSelector === "poster" ? selectedPoster === url : selectedBackdrop === url;
-                          return (
-                            <button type="button" key={url} onClick={() => selectArtwork(url)} className={`group relative overflow-hidden rounded-xl border bg-zinc-900 transition active:scale-[0.98] ${artworkSelector === "poster" ? "aspect-[2/3]" : "aspect-video"} ${selected ? "border-amber-400 ring-2 ring-amber-400/40" : "border-white/10 hover:border-white/30"}`}>
-                              <img src={thumbnailUrl(url, artworkSelector === "poster" ? "w342" : "w500")} alt="" loading="lazy" className="h-full w-full object-cover" />
-                              {selected && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-black shadow-md"><Check className="h-3.5 w-3.5 stroke-[3]" /></span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="flex h-full flex-col items-center justify-center text-center"><ImageIcon className="mb-2 h-8 w-8 text-white/20" /><p className="text-xs font-medium text-white/60">No additional images found</p></div>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2 border-t border-white/10 bg-zinc-900/50 px-3 py-3 sm:px-5">
-                    <button type="button" onClick={resetArtwork} className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-[10px] font-bold text-white/55 transition hover:text-white active:scale-95"><RotateCcw className="h-3.5 w-3.5" />Reset</button>
-                    <button type="button" onClick={randomizeArtwork} className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3 text-[10px] font-black text-amber-300 transition hover:bg-amber-400/15 active:scale-95"><Sparkles className="h-3.5 w-3.5" />Randomize</button>
-                    <button type="button" onClick={() => setArtworkSelector(null)} className="ml-auto h-9 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 text-[10px] font-black text-black shadow-lg transition hover:brightness-110 active:scale-95">Done</button>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>
-        </>
-      )}
-    </AnimatePresence>,
-    document.body,
+  return (
+    <UserRatingShareSheet
+      open={!!payload}
+      onClose={onClose}
+      movieId={Number(getTmdbId(item))}
+      title={getDisplayTitle(item)}
+      posterPath={item.posterPath}
+      backdropPath={undefined}
+      genres={[]}
+      releaseDate={payload.year || ""}
+      userRating={Number(item.rating)}
+      userName={userName || undefined}
+      userAvatar={userPhoto}
+      userHandle={userHandle || undefined}
+      lastWatched={lastWatched}
+      isFavorite={item.favorite}
+      mediaType={mediaType}
+    />
   );
 };
 
@@ -1305,7 +1400,7 @@ export const UserRatingSection = ({
 
   const openShare = (item: RatedMovieExt) => {
     setSharePayload({
-      item: { ...item, title: getDisplayTitle(item), rating: withComputedRating(item) },
+      item: { ...item, title: getDisplayTitle(item), rating: withComputedRating(item), favorite: favoriteKeys[mediaKey(item)] },
       year: getReleaseYear(item),
       posterUrl: getPosterUrl(item.posterPath),
     });
@@ -1618,7 +1713,7 @@ export const UserRatingSection = ({
                             aria-label="Toggle favorite for spotlight item"
                           >
                             {favoriteKeys[mediaKey(spotlightMovie)] ? (
-                              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-red-500 to-red-600 text-white shadow-md shadow-red-500/30">
+                              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md shadow-rose-500/30">
                                 <Heart className="h-4 w-4 fill-current" />
                               </div>
                             ) : (
@@ -1714,7 +1809,7 @@ export const UserRatingSection = ({
                                 aria-label="Toggle favorite"
                               >
                                 {favoriteKeys[mediaKey(item)] ? (
-                                  <div className="p-1.5 sm:p-2 rounded-xl bg-gradient-to-br from-red-500 to-red-600 text-white shadow-md shadow-red-500/30">
+                                  <div className="p-1.5 sm:p-2 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md shadow-rose-500/30">
                                     <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
                                   </div>
                                 ) : (

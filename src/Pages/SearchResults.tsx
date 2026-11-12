@@ -1,17 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, CalendarDays, Camera, Check, ChevronRight,
-  Clapperboard, Film, Grid3X3, Heart, Info, List, ListChecks, Loader2,
-  MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search,
-  SlidersHorizontal, Star, Trash2, Tv, User, X,
-} from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Grid3X3, Heart, Info, List, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Star, Trash2, Tv, User, X, } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp,
-  setDoc, updateDoc,
-} from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../firebase.ts';
 import Toast from '../components/Toast.tsx';
@@ -68,7 +60,7 @@ type WatchEditorState = { item: SearchResult; mode: 'mark' | 'rewatch' | 'edit';
 type StoredPrefs = {
   activeTab?: TabType;
   viewMode?: ViewMode;
-  statusFilter?: StatusFilter; // legacy single-select preference
+  statusFilter?: StatusFilter;
   statusFilters?: StatusFilter[];
 };
 
@@ -213,18 +205,31 @@ const normalizeWatchedDates = (values: any[] = [], fallback?: any) => {
   return [...new Set(dates)].sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
 };
 
-const toDateInputValue = (value?: any) => {
-  const date = valueToDate(value) || new Date();
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+const dateKey = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 };
 
-const dateInputToIso = (value: string) => {
-  const [y, m, d] = value.split('-').map(Number);
-  return new Date(y, m - 1, d, 12, 0, 0, 0).toISOString();
+const keyToDate = (key: string) => {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day, 12, 0, 0, 0);
 };
+
+const buildCalendarDays = (month: Date) => {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first);
+  start.setDate(first.getDate() - first.getDay());
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    return date;
+  });
+};
+
+const formatWatchDate = (date: Date) =>
+  date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 const dedupeResults = (items: SearchResult[]) => {
   const seen = new Set<string>();
@@ -455,15 +460,21 @@ const SearchResults = () => {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toastState, setToastState] = useState<ToastState>(null);
+
   const [watchEditor, setWatchEditor] = useState<WatchEditorState>(null);
-  const [watchDateValue, setWatchDateValue] = useState('');
+  const [watchDateStep, setWatchDateStep] = useState<'root' | 'calendar'>('root');
+  const [watchDateMonth, setWatchDateMonth] = useState(() => {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), 1);
+  });
+  const [watchDateSelectedKey, setWatchDateSelectedKey] = useState(() => dateKey(new Date()));
+  const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const providerFetchedRef = useRef<Set<string>>(new Set());
   const actionMenuOpenedAtRef = useRef(0);
-
 
   const haptic = useCallback((duration = 8) => {
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(duration);
@@ -1166,23 +1177,38 @@ const SearchResults = () => {
   const openWatchEditor = useCallback((item: SearchResult, mode: 'mark' | 'rewatch' | 'edit', dateIndex?: number) => {
     if (!ensureSignedIn()) return;
     const dates = getItemWatchedDates(item);
-    const initial = mode === 'edit' && dateIndex !== undefined ? dates[dateIndex] : new Date().toISOString();
+    const initialIso = mode === 'edit' && dateIndex !== undefined ? dates[dateIndex] : new Date().toISOString();
+    const initialDate = valueToDate(initialIso) || new Date();
     setActionItem(null);
     setWatchEditor({ item, mode, dateIndex });
-    setWatchDateValue(toDateInputValue(initial));
+    setWatchDateStep('root');
+    setWatchDateMonth(new Date(initialDate.getFullYear(), initialDate.getMonth(), 1));
+    setWatchDateSelectedKey(dateKey(initialDate));
+    setShowMonthYearPicker(false);
   }, [getItemWatchedDates]);
 
-  const saveWatchDate = async () => {
-    if (!user?.uid || !watchEditor || !watchDateValue) return;
-    const item = watchEditor.item;
+  const saveWatchDateAt = async (
+    item: SearchResult,
+    date: Date,
+    mode: 'mark' | 'rewatch' | 'edit',
+    dateIndex?: number,
+  ) => {
+    if (!user?.uid) return;
     const key = mediaKey(item);
     const entry = historyEntries.get(key);
     const dates = getItemWatchedDates(item);
-    const nextIso = dateInputToIso(watchDateValue);
-    if (watchEditor.mode === 'edit' && watchEditor.dateIndex !== undefined && dates[watchEditor.dateIndex]) dates[watchEditor.dateIndex] = nextIso;
-    else if (watchEditor.mode === 'rewatch') dates.push(nextIso);
-    else if (!dates.length) dates.push(nextIso);
-    else dates[dates.length - 1] = nextIso;
+    const nextIso = date.toISOString();
+
+    if (mode === 'edit' && dateIndex !== undefined && dates[dateIndex]) {
+      dates[dateIndex] = nextIso;
+    } else if (mode === 'rewatch') {
+      dates.push(nextIso);
+    } else if (!dates.length) {
+      dates.push(nextIso);
+    } else {
+      dates[dates.length - 1] = nextIso;
+    }
+
     const normalized = normalizeWatchedDates(dates);
     const latest = normalized[normalized.length - 1];
     setBusyAction(`watchdate:${key}`);
@@ -1190,11 +1216,11 @@ const SearchResults = () => {
       const payload = { ...payloadFor(item), watchedDate: latest, watchedDates: normalized, timestamp: serverTimestamp() };
       if (entry?.docId) await updateDoc(doc(db, `users/${user.uid}/history/${entry.docId}`), payload);
       else await setDoc(doc(db, `users/${user.uid}/history/${key}`), payload, { merge: true });
-      if (watchEditor.mode === 'mark' || watchEditor.mode === 'rewatch') {
+      if (mode === 'mark' || mode === 'rewatch') {
         const watchlistDocId = watchlistDocIds.get(key);
         if (watchlistDocId) await deleteDoc(doc(db, `users/${user.uid}/watchlist/${watchlistDocId}`));
       }
-      flash(watchEditor.mode === 'rewatch' ? `Rewatch added for ${getTitle(item)}` : watchEditor.mode === 'edit' ? `Watch date updated for ${getTitle(item)}` : `${getTitle(item)} marked as watched`);
+      flash(mode === 'rewatch' ? `Rewatch added for ${getTitle(item)}` : mode === 'edit' ? `Watch date updated for ${getTitle(item)}` : `${getTitle(item)} marked as watched`);
       setWatchEditor(null);
     } catch {
       flash('Could not update watch history.', 'error');
@@ -1371,6 +1397,17 @@ const SearchResults = () => {
                 <TmdbRatingBadge rating={item.vote_average} />
               </div>
               {renderDesktopDock(item)}
+              <button
+                type="button"
+                onPointerDown={(event) => event.stopPropagation()}
+                onPointerUp={(event) => event.stopPropagation()}
+                onClick={(event) => triggerActionMenu(event, item)}
+                style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
+                className={`touch-manipulation absolute bottom-2 left-2 z-40 flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-black/65 text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)] backdrop-blur-md active:scale-95 lg:hidden ${FOCUS_RING}`}
+                aria-label={`More actions for ${getTitle(item)}`}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
             </div>
             <div className="pointer-events-none absolute bottom-0 right-2 z-40 translate-y-1/2">
               <MiniStatusCluster favorite={favorite} watched={watched} inMyList={inMyList} inWatchlist={inWatchlist} />
@@ -1384,17 +1421,6 @@ const SearchResults = () => {
               </Link>
               <div className="flex shrink-0 items-center gap-1">
                 <UserRatingBadge rating={rating} />
-                <button
-                  type="button"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onPointerUp={(event) => event.stopPropagation()}
-                  onClick={(event) => triggerActionMenu(event, item)}
-                  style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
-                  className={`touch-manipulation flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-zinc-400 active:scale-95 lg:hidden ${FOCUS_RING}`}
-                  aria-label={`More actions for ${getTitle(item)}`}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
               </div>
             </div>
             <div className="mt-1.5 flex min-h-4 items-center gap-1.5 text-[9px] font-semibold text-zinc-500 sm:text-[10px]">
@@ -1497,23 +1523,23 @@ const SearchResults = () => {
             <button type="button" onClick={(event) => { event.stopPropagation(); void toggleTalentFavorite(item); }} className={`absolute bottom-2 left-2 z-30 hidden h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-black/65 opacity-0 backdrop-blur-xl transition group-hover:opacity-100 group-focus-within:opacity-100 lg:flex ${isFavouriteTalent ? 'text-rose-400' : 'text-white/80 hover:text-rose-300'} ${FOCUS_RING}`} aria-label={isFavouriteTalent ? `Unfavorite ${getTitle(item)}` : `Favorite ${getTitle(item)}`} title={isFavouriteTalent ? 'Unfavorite talent' : 'Favorite talent'}>
               <Heart className={`h-4 w-4 ${isFavouriteTalent ? 'fill-current' : ''}`} />
             </button>
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onPointerUp={(event) => event.stopPropagation()}
+              onClick={(event) => triggerActionMenu(event, item)}
+              style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
+              className={`touch-manipulation absolute bottom-2 left-2 z-40 flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-black/65 text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)] backdrop-blur-md active:scale-95 lg:hidden ${FOCUS_RING}`}
+              aria-label={`More actions for ${getTitle(item)}`}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
           </div>
           <div className="px-1 pb-1 pt-3">
             <div className="flex items-start gap-2">
               <Link to={getRoute(item)} className={`min-w-0 flex-1 rounded-sm ${FOCUS_RING}`}>
                 <h2 className="break-words text-sm font-black leading-snug tracking-tight text-white">{getTitle(item)}</h2>
               </Link>
-              <button
-                type="button"
-                onPointerDown={(event) => event.stopPropagation()}
-                onPointerUp={(event) => event.stopPropagation()}
-                onClick={(event) => triggerActionMenu(event, item)}
-                style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
-                className={`touch-manipulation -mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-zinc-400 active:scale-95 lg:hidden ${FOCUS_RING}`}
-                aria-label={`More actions for ${getTitle(item)}`}
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
             </div>
             <p className="mt-1 text-[10px] font-semibold text-zinc-600">Explore profile & credits</p>
           </div>
@@ -1542,12 +1568,6 @@ const SearchResults = () => {
       </section>
     );
   };
-
-  const suggestionGroups = useMemo(() => ({
-    movies: suggestions.filter((item) => item.media_type === 'movie').slice(0, 2),
-    tv: suggestions.filter((item) => item.media_type === 'tv').slice(0, 2),
-    talents: suggestions.filter((item) => item.media_type === 'person').slice(0, 2),
-  }), [suggestions]);
 
   const activeTabConfig = TAB_CONFIG.find((entry) => entry.key === activeTab) || TAB_CONFIG[0];
   const ActiveTabIcon = activeTabConfig.icon;
@@ -1828,14 +1848,293 @@ const SearchResults = () => {
       )}
 
       {watchEditor && createPortal(
-        <div className="fixed inset-0 z-[10070] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close watch date editor" onClick={() => setWatchEditor(null)} className="absolute inset-0 bg-black/75 backdrop-blur-lg" />
-          <motion.div initial={{ y: 45, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative z-10 w-full max-w-sm rounded-t-[28px] border border-white/[0.09] bg-zinc-950 p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[28px] sm:p-5">
-            <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
-            <div className="flex items-start justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.16em] text-emerald-400/75">{watchEditor.mode === 'rewatch' ? 'Add rewatch' : watchEditor.mode === 'edit' ? 'Change watch date' : 'Mark watched'}</p><h3 className="mt-1 text-base font-black text-white">{getTitle(watchEditor.item)}</h3></div><button type="button" onClick={() => setWatchEditor(null)} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500"><X className="h-4 w-4" /></button></div>
-            <label className="mt-5 block text-[10px] font-black uppercase tracking-[.12em] text-zinc-500">Watch date</label>
-            <input type="date" value={watchDateValue} max={toDateInputValue(new Date())} onChange={(event) => setWatchDateValue(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-white/[0.09] bg-white/[0.035] px-4 text-sm font-bold text-white outline-none focus:border-emerald-400/30" />
-            <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => setWatchDateValue(toDateInputValue(new Date()))} className="min-h-11 rounded-2xl border border-white/[0.07] bg-white/[0.035] text-[10px] font-black text-zinc-400">Today</button><button type="button" disabled={!watchDateValue || busyAction?.startsWith('watchdate:')} onClick={() => void saveWatchDate()} className="min-h-11 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-[10px] font-black text-white disabled:opacity-40">{busyAction?.startsWith('watchdate:') ? 'Saving…' : watchEditor.mode === 'rewatch' ? 'Add Rewatch' : 'Save Date'}</button></div>
+        <div className="fixed inset-0 z-[10080] flex items-end justify-center sm:items-center sm:p-5">
+          <button
+            type="button"
+            aria-label="Close date picker"
+            onClick={() => setWatchEditor(null)}
+            className="absolute inset-0 bg-black/70 backdrop-blur-md transition-opacity"
+          />
+
+          <motion.div
+            initial={{ opacity: 0, y: 40, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className="relative z-10 flex w-full max-w-[400px] flex-col overflow-hidden rounded-t-[32px] border border-white/10 bg-zinc-950/95 shadow-[0_30px_100px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-3xl sm:rounded-[32px]"
+          >
+            <div className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-white/15 sm:hidden" />
+
+            <div className="relative flex shrink-0 items-center gap-3.5 overflow-hidden border-b border-white/[0.06] p-4 sm:p-5">
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/5 to-transparent" />
+              <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 shadow-lg">
+                <ResultImage item={watchEditor.item} />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+              </div>
+              <div className="relative min-w-0 flex-1">
+                <p className="truncate text-sm font-black tracking-tight text-white">{getTitle(watchEditor.item)}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                  <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {watchEditor.item.media_type === 'tv' ? 'Series' : 'Movie'}
+                  {getYear(watchEditor.item) ? ` · ${getYear(watchEditor.item)}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWatchEditor(null)}
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition-all hover:bg-white/10 hover:text-white active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {watchDateStep === 'root' ? (
+                <div>
+                  <div className="mb-4 px-1">
+                    <p className="text-[9px] font-black uppercase tracking-[0.16em] text-emerald-400/75">
+                      {watchEditor.mode === 'rewatch' ? 'Add rewatch' : watchEditor.mode === 'edit' ? 'Edit watch date' : 'Mark watched'}
+                    </p>
+                    <h3 className="mt-1 text-base font-black tracking-tight text-white">When did you watch it?</h3>
+                    <p className="mt-1 text-[11px] font-medium text-zinc-500">Select a quick option or choose a specific date.</p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(busyAction?.startsWith('watchdate:'))}
+                      onClick={() => void saveWatchDateAt(watchEditor.item, new Date(), watchEditor.mode, watchEditor.dateIndex)}
+                      className="group flex w-full items-center justify-between rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-left transition-all hover:border-white/15 hover:bg-white/[0.06] active:scale-[0.99] disabled:opacity-50"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 border border-white/5 text-zinc-400 transition-colors group-hover:border-emerald-400/20 group-hover:bg-emerald-400/10 group-hover:text-emerald-400">
+                          <Clock className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <span className="block text-sm font-bold text-white group-hover:text-emerald-50">Just Now</span>
+                          <span className="block text-[10px] font-medium text-zinc-500">{watchEditor.mode === 'rewatch' ? 'Add rewatch for today' : 'Mark as watched today'}</span>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-zinc-600 transition-all group-hover:translate-x-0.5 group-hover:text-emerald-400" />
+                    </button>
+
+                    {(() => {
+                      const releaseDateStr = getDate(watchEditor.item);
+                      const releaseDate = releaseDateStr ? new Date(`${releaseDateStr}T12:00:00`) : null;
+                      const todayEnd = new Date();
+                      todayEnd.setHours(23, 59, 59, 999);
+                      const validRelease = releaseDate && !Number.isNaN(releaseDate.getTime()) && releaseDate <= todayEnd ? releaseDate : null;
+                      return (
+                        <button
+                          type="button"
+                          disabled={!validRelease || Boolean(busyAction?.startsWith('watchdate:'))}
+                          onClick={() => { if (validRelease) void saveWatchDateAt(watchEditor.item, validRelease, watchEditor.mode, watchEditor.dateIndex); }}
+                          className="group flex w-full items-center justify-between rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-left transition-all hover:border-white/15 hover:bg-white/[0.06] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/[0.08] disabled:hover:bg-white/[0.03]"
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 border border-white/5 text-zinc-400 transition-colors group-hover:border-amber-400/20 group-hover:bg-amber-400/10 group-hover:text-amber-400">
+                              <Calendar className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <span className="block text-sm font-bold text-white group-hover:text-amber-50">Release Date</span>
+                              <span className="block text-[10px] font-medium text-zinc-500">{validRelease ? formatWatchDate(validRelease) : 'Unavailable'}</span>
+                            </div>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-zinc-600 transition-all group-hover:translate-x-0.5 group-hover:text-amber-400" />
+                        </button>
+                      );
+                    })()}
+
+                    <button
+                      type="button"
+                      onClick={() => setWatchDateStep('calendar')}
+                      className="group flex w-full items-center justify-between rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.08] p-3.5 text-left transition-all hover:border-emerald-400/30 hover:bg-emerald-400/[0.12] active:scale-[0.99]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition-colors">
+                          <CalendarDays className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <span className="block text-sm font-bold text-emerald-100">Pick a Date</span>
+                          <span className="block text-[10px] font-medium text-emerald-400/70">Open the calendar</span>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-emerald-500/50 transition-all group-hover:translate-x-0.5 group-hover:text-emerald-400" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => { setWatchDateStep('root'); setShowMonthYearPicker(false); }}
+                    className="mb-2 flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-white transition-colors"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />Back
+                  </button>
+
+                  <div className="relative w-full overflow-hidden rounded-[32px] border border-white/10 bg-[#0a0a0a] shadow-[0_24px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.1)]">
+                    <div className="pointer-events-none absolute left-1/2 top-0 h-32 w-[80%] -translate-x-1/2 rounded-full bg-emerald-500/20 blur-[60px]" />
+
+                    <div className="relative p-4">
+                      <div className="mb-4 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setWatchDateMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 backdrop-blur-md transition-all hover:bg-white/10 hover:text-white active:scale-95"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowMonthYearPicker(!showMonthYearPicker)}
+                          className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2 transition hover:bg-white/5 active:scale-[0.98]"
+                        >
+                          <span className="text-lg font-black tracking-wide text-white">
+                            {watchDateMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+                          </span>
+                          <ChevronDown className={`h-4 w-4 text-emerald-500 transition-transform duration-300 ${showMonthYearPicker ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={watchDateMonth.getFullYear() >= new Date().getFullYear() && watchDateMonth.getMonth() >= new Date().getMonth()}
+                          onClick={() => setWatchDateMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 backdrop-blur-md transition-all hover:bg-white/10 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <AnimatePresence>
+                        {showMonthYearPicker && (
+                          <>
+                            <div className="fixed inset-0 z-40" onClick={() => setShowMonthYearPicker(false)} />
+                            <motion.div
+                              initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                              className="absolute left-4 right-4 top-[64px] z-50 overflow-hidden rounded-3xl border border-white/10 bg-[#111]/95 shadow-[0_30px_60px_rgba(0,0,0,0.9),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl"
+                            >
+                              <div className="p-3">
+                                <div className="mb-2 flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                                  {Array.from({ length: new Date().getFullYear() - 1900 + 1 }, (_, i) => new Date().getFullYear() - i).map((year) => {
+                                    const isYearActive = watchDateMonth.getFullYear() === year;
+                                    const isYearDisabled = year > new Date().getFullYear();
+                                    return (
+                                      <button
+                                        key={year}
+                                        type="button"
+                                        disabled={isYearDisabled}
+                                        onClick={() => {
+                                          const safeMonth = year === new Date().getFullYear() ? Math.min(watchDateMonth.getMonth(), new Date().getMonth()) : watchDateMonth.getMonth();
+                                          setWatchDateMonth(new Date(year, safeMonth, 1));
+                                        }}
+                                        className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200 ${isYearActive
+                                          ? 'bg-emerald-500 text-black shadow-[0_0_15px_rgba(16,185,129,0.4)]'
+                                          : isYearDisabled
+                                            ? 'cursor-not-allowed text-zinc-700'
+                                            : 'bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white'
+                                          }`}
+                                      >
+                                        {year}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-2">
+                                  {Array.from({ length: 12 }, (_, month) => {
+                                    const isMonthActive = watchDateMonth.getMonth() === month;
+                                    const isMonthDisabled = watchDateMonth.getFullYear() === new Date().getFullYear() && month > new Date().getMonth();
+                                    return (
+                                      <button
+                                        key={month}
+                                        type="button"
+                                        disabled={isMonthDisabled}
+                                        onClick={() => {
+                                          setWatchDateMonth(new Date(watchDateMonth.getFullYear(), month, 1));
+                                          setShowMonthYearPicker(false);
+                                        }}
+                                        className={`rounded-xl py-2.5 text-xs font-bold transition-all duration-200 active:scale-95 ${isMonthActive
+                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                          : isMonthDisabled
+                                            ? 'cursor-not-allowed text-zinc-700'
+                                            : 'bg-white/[0.02] text-zinc-400 border border-transparent hover:bg-white/[0.08] hover:text-white'
+                                          }`}
+                                      >
+                                        {new Date(2000, month, 1).toLocaleDateString(undefined, { month: 'short' })}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </motion.div>
+                          </>
+                        )}
+                      </AnimatePresence>
+
+                      <div className="mb-2 grid grid-cols-7 gap-1 text-center">
+                        {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((day, index) => (
+                          <span key={`${day}-${index}`} className="py-1 text-[9px] font-bold uppercase tracking-[0.15em] text-zinc-500">
+                            {day}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-y-1.5 gap-x-1 text-center">
+                        {buildCalendarDays(watchDateMonth).map((date) => {
+                          const key = dateKey(date);
+                          const outsideMonth = date.getMonth() !== watchDateMonth.getMonth();
+                          const todayEnd = new Date();
+                          todayEnd.setHours(23, 59, 59, 999);
+                          const future = date > todayEnd;
+                          const selected = watchDateSelectedKey === key;
+                          const isToday = key === dateKey(new Date());
+
+                          return (
+                            <button
+                              type="button"
+                              key={key}
+                              disabled={future}
+                              onClick={() => setWatchDateSelectedKey(key)}
+                              className={`group relative mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-semibold transition-all duration-300 ${selected
+                                ? 'bg-emerald-500 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.6)] scale-110 z-10 font-black'
+                                : outsideMonth
+                                  ? 'text-zinc-600 hover:bg-white/5'
+                                  : 'text-zinc-200 hover:bg-white/10 hover:scale-105'
+                                } disabled:cursor-not-allowed disabled:opacity-20`}
+                            >
+                              {date.getDate()}
+                              {isToday && !selected && (
+                                <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-white/5 bg-white/[0.01] p-3">
+                      <button
+                        type="button"
+                        disabled={Boolean(busyAction?.startsWith('watchdate:'))}
+                        onClick={() => void saveWatchDateAt(watchEditor.item, keyToDate(watchDateSelectedKey), watchEditor.mode, watchEditor.dateIndex)}
+                        className="flex w-full items-center justify-between rounded-2xl bg-zinc-900 border border-white/10 px-4 py-3 transition hover:bg-zinc-800 active:scale-[0.98] group disabled:opacity-50"
+                      >
+                        <div className="flex flex-col items-start">
+                          <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-500">Selected Date</span>
+                          <span className="text-sm font-black text-white">{formatWatchDate(keyToDate(watchDateSelectedKey))}</span>
+                        </div>
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-black shadow-[0_0_15px_rgba(16,185,129,0.4)] transition-transform group-hover:scale-110 group-active:scale-95">
+                          {busyAction?.startsWith('watchdate:') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 stroke-[3]" />}
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </motion.div>
         </div>,
         document.body,

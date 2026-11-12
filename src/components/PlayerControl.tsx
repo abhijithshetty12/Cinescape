@@ -39,6 +39,34 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
 
   const sources = [
     {
+      id: 'cinelite' as PlayerSource,
+      label: 'CineLite',
+      icon: (
+        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15.91 11.672a.375.375 0 010 .656l-5.603 3.113a.375.375 0 01-.557-.328V8.887c0-.286.307-.466.557-.327l5.603 3.112z" />
+        </svg>
+      )
+    },
+    {
+      id: 'vidapi' as PlayerSource,
+      label: 'VidAPI',
+      icon: (
+        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+        </svg>
+      )
+    },
+    {
+      id: 'cinesrc' as PlayerSource,
+      label: 'CineSrc',
+      icon: (
+        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h17.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125z" />
+        </svg>
+      )
+    },
+    {
       id: 'vidking' as PlayerSource,
       label: 'VidKing',
       icon: (
@@ -141,7 +169,7 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
               </span>
             </div>
 
-            <div className="max-h-[144px] overflow-y-auto overscroll-contain py-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-track]:bg-transparent">
+            <div className="max-h-[190px] overflow-y-auto overscroll-contain py-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-track]:bg-transparent">
               {sources.map((item) => {
                 const isItemActive = item.id === source;
 
@@ -177,7 +205,7 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
 
       <div
         ref={containerRef}
-        className={`hidden sm:flex relative bg-zinc-950/40 backdrop-blur-md rounded-xl border border-white/[0.04] shadow-2xl ${vertical ? 'flex-col p-1.5 w-full gap-1' : 'items-center p-1 w-fit'
+        className={`hidden sm:flex flex-wrap relative bg-zinc-950/40 backdrop-blur-md rounded-xl border border-white/[0.04] shadow-2xl ${vertical ? 'flex-col p-1.5 w-full gap-1' : 'items-center justify-center p-1 w-fit max-w-full'
           }`}
       >
         <div

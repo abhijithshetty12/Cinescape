@@ -24,12 +24,11 @@ interface ToastContextType {
   };
 }
 
-
 const inferToastViewPath = (message: string) => {
   const value = message.toLowerCase();
   if (value.includes('my list') || value.includes('mylist')) return '/mylist';
   if (value.includes('watchlist')) return '/watchlist';
-  if (value.includes('favorite') || value.includes('favourite')) return '/fav-talents';
+  if (value.includes('favorite') || value.includes('favourite')) return '/favourites';
   if (value.includes('history') || value.includes('watched')) return '/history';
   return undefined;
 };
@@ -64,37 +63,13 @@ const SingleToast: React.FC<SingleToastProps> = ({ toast, onClose }) => {
   const getTheme = () => {
     switch (type) {
       case 'success':
-        return {
-          icon: <CheckCircle2 className="w-[18px] h-[18px] text-emerald-400" />,
-          glow: 'rgba(52,211,153,0.18)',
-          tint: 'from-emerald-500/10 via-emerald-500/5 to-transparent',
-          border: 'border-emerald-500/20',
-          accentBg: 'bg-emerald-400/15',
-        };
+        return { icon: <CheckCircle2 className="w-[18px] h-[18px] text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.4)]" strokeWidth={2.5} /> };
       case 'error':
-        return {
-          icon: <AlertCircle className="w-[18px] h-[18px] text-rose-400" />,
-          glow: 'rgba(251,113,133,0.18)',
-          tint: 'from-rose-500/10 via-rose-500/5 to-transparent',
-          border: 'border-rose-500/20',
-          accentBg: 'bg-rose-400/15',
-        };
+        return { icon: <AlertCircle className="w-[18px] h-[18px] text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,0.4)]" strokeWidth={2.5} /> };
       case 'delete':
-        return {
-          icon: <Trash2 className="w-[18px] h-[18px] text-amber-400" />,
-          glow: 'rgba(251,191,36,0.18)',
-          tint: 'from-amber-500/10 via-amber-500/5 to-transparent',
-          border: 'border-amber-500/20',
-          accentBg: 'bg-amber-400/15',
-        };
+        return { icon: <Trash2 className="w-[18px] h-[18px] text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.4)]" strokeWidth={2.5} /> };
       default:
-        return {
-          icon: <Info className="w-[18px] h-[18px] text-sky-400" />,
-          glow: 'rgba(56,189,248,0.18)',
-          tint: 'from-sky-500/10 via-sky-500/5 to-transparent',
-          border: 'border-sky-500/20',
-          accentBg: 'bg-sky-400/15',
-        };
+        return { icon: <Info className="w-[18px] h-[18px] text-sky-400 drop-shadow-[0_0_8px_rgba(56,189,248,0.4)]" strokeWidth={2.5} /> };
     }
   };
 
@@ -115,83 +90,52 @@ const SingleToast: React.FC<SingleToastProps> = ({ toast, onClose }) => {
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: -20, scale: 0.9, filter: 'blur(10px)' }}
+      initial={{ opacity: 0, y: -20, scale: 0.95, filter: 'blur(10px)' }}
       animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-      exit={{ opacity: 0, y: -16, scale: 0.95, filter: 'blur(6px)' }}
-      transition={{
-        type: 'spring',
-        stiffness: 400,
-        damping: 30,
-        mass: 0.8,
-      }}
-      className="group relative w-full sm:w-[380px] rounded-[22px] p-[1px] overflow-hidden select-none bg-gradient-to-b from-white/20 via-white/5 to-white/0"
-      style={{
-        boxShadow: `0 20px 48px -12px rgba(0,0,0,0.6), 0 0 24px -4px ${theme.glow}`,
-      }}
+      exit={{ opacity: 0, y: -10, scale: 0.95, filter: 'blur(5px)' }}
+      transition={{ type: 'spring', stiffness: 400, damping: 30, mass: 0.8 }}
+      className="relative flex w-full pointer-events-auto items-center justify-between gap-3 overflow-hidden rounded-[24px] border border-white/[0.12] bg-[#1A1A1C]/65 px-4 py-3.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.15)] backdrop-blur-[24px] backdrop-saturate-150 select-none"
     >
-      <div className="relative w-full rounded-[21px] bg-zinc-950/75 backdrop-blur-2xl p-3.5 flex items-center gap-3 overflow-hidden">
-        <div className={`absolute inset-0 bg-gradient-to-r ${theme.tint} opacity-80 pointer-events-none`} />
-
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/30 to-transparent pointer-events-none" />
-
-        <motion.div
-          className="absolute -inset-full opacity-30 pointer-events-none"
-          animate={{
-            x: ['-100%', '200%'],
-          }}
-          transition={{
-            duration: 4.5,
-            repeat: Infinity,
-            ease: [0.4, 0, 0.2, 1],
-            repeatDelay: 2,
-          }}
-          style={{
-            background:
-              'linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.4) 50%, transparent 70%)',
-          }}
-        />
-
-        <div className="relative flex-shrink-0 flex items-center justify-center">
-          <div className={`absolute inset-0 ${theme.accentBg} blur-md rounded-full`} />
-          <div className={`relative w-9 h-9 rounded-full bg-white/10 backdrop-blur-md border ${theme.border} flex items-center justify-center shadow-inner`}>
-            {theme.icon}
-          </div>
+      <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+      
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex shrink-0 items-center justify-center">
+          {theme.icon}
         </div>
+        <p className="truncate text-[14px] font-medium leading-snug tracking-[-0.01em] text-white/95 antialiased" title={message}>
+          {message}
+        </p>
+      </div>
 
-        <div className="relative flex-1 min-w-0 pr-1">
-          <p className="text-zinc-100 text-[13.5px] font-medium leading-snug tracking-tight truncate antialiased" title={message}>
-            {message}
-          </p>
-        </div>
-
+      <div className="flex shrink-0 items-center gap-1.5">
         {resolvedViewTo && (
           <button
             type="button"
             onClick={handleView}
-            className="relative flex-shrink-0 inline-flex h-7 items-center gap-1 rounded-full border border-white/10 bg-white/[0.07] px-2.5 text-[10px] font-bold tracking-wide text-zinc-200 transition-all duration-200 hover:border-white/20 hover:bg-white/[0.12] hover:text-white active:scale-95"
+            className="group inline-flex h-8 items-center gap-1 rounded-full border border-white/10 bg-white/10 pl-3 pr-2 text-[11px] font-semibold text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-200 hover:bg-white/20 active:scale-95"
             aria-label={`${viewLabel} destination`}
           >
             <span>{viewLabel}</span>
-            <ArrowUpRight className="h-3 w-3 stroke-[2.4]" />
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-70 group-hover:opacity-100 transition-opacity" />
           </button>
         )}
 
         <button
           onClick={() => onClose(id)}
-          className="relative flex-shrink-0 w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 active:scale-90 border border-white/10 text-zinc-400 hover:text-zinc-100 transition-all duration-200 flex items-center justify-center backdrop-blur-md"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-white/40 transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-90"
           aria-label="Dismiss notification"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" strokeWidth={2.5} />
         </button>
+      </div>
 
-        <div className="absolute inset-x-3 bottom-0.5 h-[2px] rounded-full overflow-hidden bg-white/5">
-          <motion.div
-            initial={{ scaleX: 1 }}
-            animate={{ scaleX: 0 }}
-            transition={{ duration: duration / 1000, ease: 'linear' }}
-            className="h-full w-full origin-left bg-gradient-to-r from-white/20 via-white/40 to-white/10"
-          />
-        </div>
+      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-black/20">
+        <motion.div
+          initial={{ scaleX: 1 }}
+          animate={{ scaleX: 0 }}
+          transition={{ duration: duration / 1000, ease: 'linear' }}
+          className="h-full w-full origin-left bg-white/20"
+        />
       </div>
     </motion.div>
   );
@@ -219,10 +163,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ addToast, removeToast, toast }}>
       {children}
-      <div className="fixed top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[9999] flex flex-col items-center sm:items-end gap-2.5 pointer-events-none max-w-[90vw] sm:max-w-none">
+      <div className="pointer-events-none fixed left-1/2 top-[84px] z-[9999] flex w-full max-w-[92vw] -translate-x-1/2 flex-col items-center gap-2.5 px-4 sm:left-auto sm:right-6 sm:top-[92px] sm:max-w-[380px] sm:translate-x-0 sm:items-end sm:px-0">
         <AnimatePresence mode="popLayout">
           {toasts.map((toastItem) => (
-            <div key={toastItem.id} className="pointer-events-auto w-full sm:w-auto">
+            <div key={toastItem.id} className="pointer-events-auto w-full">
               <SingleToast toast={toastItem} onClose={removeToast} />
             </div>
           ))}
@@ -254,9 +198,9 @@ const Toast: React.FC<LegacyToastProps> = ({
   if (!isVisible) return null;
 
   return (
-    <div className="fixed top-20 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[9999] pointer-events-none max-w-[90vw] sm:max-w-none">
+    <div className="pointer-events-none fixed left-1/2 top-[84px] z-[9999] w-full max-w-[92vw] -translate-x-1/2 px-4 sm:left-auto sm:right-6 sm:top-[92px] sm:max-w-[380px] sm:translate-x-0 sm:px-0">
       <AnimatePresence>
-        <div className="pointer-events-auto w-full sm:w-auto">
+        <div className="pointer-events-auto w-full">
           <SingleToast
             toast={{ id: 'legacy-toast', message, type, duration, viewTo, viewLabel }}
             onClose={onClose}

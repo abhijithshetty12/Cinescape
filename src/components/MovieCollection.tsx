@@ -1,19 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Clapperboard,
-  LayoutGrid,
-  GitCommit,
-  Play,
-  Star,
-  ImageOff,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Sparkles,
-  Calendar,
-} from 'lucide-react';
+import { Clapperboard, LayoutGrid, GitCommit, Play, Star, ImageOff, CheckCircle2, ChevronRight, Clock, Sparkles, Calendar, } from 'lucide-react';
 
 export interface MoviePart {
   id: number;
@@ -96,8 +84,15 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
 
       <div className="relative z-20 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between shrink-0">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ff4b1f] to-[#ff9068] border border-orange-500/30 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3),0_0_20px_rgba(255,75,31,0.2)] shrink-0">
-            <Clapperboard className="w-5 h-5 stroke-[1.75]" />
+          <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl relative overflow-hidden">
+            <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-[#ff4b1f]/[0.25] via-white/[0.05] to-[#ff9068]/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-1px_0_rgba(0,0,0,0.3),0_6px_16px_rgba(255,75,31,0.25)]" />
+            <div className="absolute inset-[1px] rounded-[15px] bg-gradient-to-br from-[#ff4b1f]/[0.12] via-transparent to-black/[0.3]" />
+            <div className="absolute inset-x-0 top-0 h-[45%] rounded-t-2xl bg-gradient-to-b from-white/[0.22] via-[#ff9068]/[0.1] to-transparent" />
+            <div className="absolute inset-0 rounded-2xl bg-gradient-to-tr from-transparent via-[#ff4b1f]/[0.12] to-transparent rotate-12 scale-150" />
+            <div className="absolute inset-x-0 bottom-0 h-[35%] rounded-b-2xl bg-gradient-to-t from-[#ff9068]/[0.1] to-transparent" />
+            <div className="relative z-10">
+              <Clapperboard className="w-5 h-5 sm:w-6 sm:h-6 text-white drop-shadow-[0_1px_4px_rgba(255,75,31,0.6)] stroke-[1.75]" />
+            </div>
           </div>
           <div>
             <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-zinc-100 tracking-tight leading-tight">
@@ -185,8 +180,8 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
                 key={part.id}
                 title={`${getItemTitle(part)} - ${isPartWatched ? 'Watched' : 'Unwatched'}`}
                 className={`h-full flex-1 rounded-full transition-all duration-500 ${isPartWatched
-                    ? 'bg-gradient-to-r from-[#ff4b1f] to-[#ff9068] shadow-[0_0_10px_rgba(255,75,31,0.4)]'
-                    : 'bg-white/5'
+                  ? 'bg-gradient-to-r from-[#ff4b1f] to-[#ff9068] shadow-[0_0_10px_rgba(255,75,31,0.4)]'
+                  : 'bg-white/5'
                   }`}
               />
             );
@@ -306,8 +301,8 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
                     >
                       <div
                         className={`relative z-10 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border shrink-0 transition-colors shadow-sm ${isWatched
-                            ? 'bg-[#0a1f11] border-green-800/50 text-green-500'
-                            : 'bg-[#1a1a1a] border-white/10 text-zinc-500'
+                          ? 'bg-[#0a1f11] border-green-800/50 text-green-500'
+                          : 'bg-[#1a1a1a] border-white/10 text-zinc-500'
                           }`}
                       >
                         {isWatched ? (

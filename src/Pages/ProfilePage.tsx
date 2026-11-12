@@ -1534,23 +1534,30 @@ const ProfilePage = () => {
               animate="animate"
               exit="exit"
             >
-              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/60 p-4 sm:p-6 backdrop-blur-xl shadow-xl">
-                <div className="flex items-center gap-2.5 mb-5">
-                  <div className="p-1.5 rounded-xl bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-violet-500/30">
-                    <SquarePen className="w-4 h-4" />
+              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/60 p-3.5 sm:p-6 backdrop-blur-xl shadow-xl">
+                <div className="flex items-center justify-between mb-4 sm:mb-5 gap-2 sm:gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-1.5 sm:p-2 shrink-0 rounded-xl bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-md shadow-violet-500/30">
+                      <SquarePen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-sm sm:text-lg font-bold text-white">
+                        Your Reviews
+                      </h2>
+                      <p className="truncate text-[10px] sm:text-xs text-zinc-500">
+                        All reviews you've written
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="text-base sm:text-lg font-bold text-white">
-                      Your Reviews
-                    </h2>
-                    <p className="text-xs text-zinc-500">
-                      All reviews you've written
-                    </p>
-                    <Link to="/reviews" className="shrink-0 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-4 py-1.5 text-[10px] font-bold tracking-wide text-emerald-300 transition hover:bg-emerald-400/20">
-                      View All
-                    </Link>
-                  </div>
+
+                  <Link
+                    to="/reviews"
+                    className="flex shrink-0 items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs text-emerald-400 hover:text-emerald-300 font-semibold transition-colors duration-200 px-2.5 sm:px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] whitespace-nowrap"
+                  >
+                    View all <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                  </Link>
                 </div>
+
                 <ReviewList userId={user?.uid ?? ""} />
               </div>
             </motion.div>

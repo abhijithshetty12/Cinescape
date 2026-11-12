@@ -5,48 +5,34 @@ import { Star, Clapperboard, Tv, TrendingUp, Calendar, Filter, ChevronDown, Chev
 import PosterImage from "../components/PosterImage.tsx";
 import EmptyState from "../components/EmptyState.tsx";
 import { PosterSkeleton } from "../components/MediaSkeleton.tsx";
-import { fetchMediaByType, searchTMDB, fetchGenres, MediaItem, } from "../api.ts";
+import { fetchMediaByType, searchTMDB, fetchGenres, MediaItem } from "../api.ts";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase.ts";
 import { useAuth } from "../context/AuthContext.tsx";
+
+const TMDB_API_KEY = "859afbb4b98e3b467da9c99ac390e950";
+const LOGO_CACHE = new Map<string, string | null>();
+
 const CircularRating = ({ rating }: { rating: number }) => {
   const percentage = Math.round((rating / 10) * 100);
-  const radius = 18;
+  const radius = 16;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (percentage / 100) * circumference;
-  const color =
-    percentage >= 70 ? "#22c55e" : percentage >= 50 ? "#eab308" : "#ef4444";
+  const color = percentage >= 70 ? "#22c55e" : percentage >= 50 ? "#eab308" : "#ef4444";
+
   return (
-    <div className="relative w-9 h-9 sm:w-12 sm:h-12 flex items-center justify-center bg-black/65 backdrop-blur-md rounded-full border border-white/10">
-      <svg className="w-8 h-8 sm:w-10 sm:h-10 -rotate-90" viewBox="0 0 44 44">
-        <circle
-          cx="22"
-          cy="22"
-          r={radius}
-          fill="none"
-          stroke="rgba(255,255,255,0.1)"
-          strokeWidth="4"
-        />
-        <circle
-          cx="22"
-          cy="22"
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="4"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          className="transition-all duration-700 ease-out"
-        />
+    <div className="relative w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center bg-black/60 backdrop-blur-md rounded-full border border-white/10 shadow-lg">
+      <svg className="w-7 h-7 sm:w-9 sm:h-9 -rotate-90" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r={radius} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="3" />
+        <circle cx="20" cy="20" r={radius} fill="none" stroke={color} strokeWidth="3" strokeDasharray={circumference} strokeDashoffset={offset} strokeLinecap="round" className="transition-all duration-700 ease-out" />
       </svg>
-      <span className="absolute text-[8px] sm:text-[10px] font-bold text-white">
-        {percentage}%
-      </span>
+      <span className="absolute text-[8px] sm:text-[9px] font-bold text-white tracking-tighter">{percentage}%</span>
     </div>
   );
 };
-const SkeletonCard = () => <PosterSkeleton className="rounded-2xl border border-white/[0.07] bg-zinc-950/40 p-2" withCaption />;
+
+const SkeletonCard = () => <PosterSkeleton className="rounded-xl border border-white/[0.05] bg-zinc-950/40 p-1.5" withCaption />;
+
 const MovieCard = ({
   movie,
   mediaType,
@@ -63,21 +49,21 @@ const MovieCard = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 30 }}
+      initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: index * 0.05, ease: "easeOut" }}
+      transition={{ duration: 0.4, delay: Math.min(index * 0.05, 0.3), ease: "easeOut" }}
       className="group relative"
     >
-      <Link aria-label={`Open ${movie.title}`} className="focus-ring block rounded-[22px]" to={mediaType === "movie" ? `/movie/${movie.id}` : `/tv/${movie.id}`}>
+      <Link aria-label={`Open ${movie.title}`} className="focus-ring block rounded-2xl" to={mediaType === "movie" ? `/movie/${movie.id}` : `/tv/${movie.id}`}>
         <div
-          className="relative aspect-[2/3] overflow-hidden rounded-[18px] bg-zinc-900 border border-white/[0.07] shadow-[0_10px_30px_rgba(0,0,0,0.28)] transition-all duration-500 sm:rounded-[22px] hover:shadow-2xl hover:shadow-red-900/20 hover:border-white/20 sm:hover:-translate-y-1"
+          className="relative aspect-[2/3] overflow-hidden rounded-xl bg-zinc-900 border border-white/[0.08] shadow-[0_8px_20px_rgba(0,0,0,0.3)] transition-all duration-500 sm:rounded-2xl hover:shadow-2xl hover:shadow-red-900/10 hover:border-white/20 sm:hover:-translate-y-1"
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         >
           <PosterImage
             src={!imageErrors.poster ? movie.image : null}
             alt={movie.title}
-            fallbackLabel="No image available"
+            fallbackLabel="No image"
             onImageError={() => setImageErrors((previous) => ({ ...previous, poster: true }))}
             imageClassName={`transition-transform duration-700 ${isHovered && movie.backdrop && !imageErrors.backdrop ? 'scale-105' : 'scale-100'}`}
           />
@@ -92,41 +78,27 @@ const MovieCard = ({
             />
           )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-60 group-hover:opacity-80 transition-opacity duration-500" />
-          <div className="absolute inset-0 bg-gradient-to-br from-red-900/0 to-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-transparent opacity-70 group-hover:opacity-90 transition-opacity duration-500" />
 
-          <div className="absolute top-2 right-2 z-10 sm:top-3 sm:right-3">
+          <div className="absolute top-1.5 right-1.5 z-10 sm:top-2.5 sm:right-2.5">
             <CircularRating rating={movie.rating} />
           </div>
 
           {movie.year > 0 && (
-            <div className="absolute top-3 left-3 z-10 bg-black/50 backdrop-blur-sm border border-white/10 rounded-lg px-2 py-1">
-              <span className="text-[11px] font-semibold text-white/90">
-                {movie.year}
-              </span>
+            <div className="absolute top-2 left-2 z-10 bg-black/60 backdrop-blur-md border border-white/10 rounded-md px-1.5 py-0.5">
+              <span className="text-[9px] sm:text-[10px] font-semibold text-white/90">{movie.year}</span>
             </div>
           )}
 
-          <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-4 z-10">
-            <div className="transform transition-all duration-500 translate-y-2 group-hover:translate-y-0">
-              <h3 className="text-white font-bold text-[13px] sm:text-base md:text-lg leading-tight mb-1.5 sm:mb-2 line-clamp-2 drop-shadow-lg">
+          <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-3 z-10">
+            <div className="transform transition-all duration-500 translate-y-1 group-hover:translate-y-0">
+              <h3 className="text-white font-bold text-[12px] sm:text-sm md:text-base leading-tight mb-1 line-clamp-2 drop-shadow-md">
                 {movie.title}
               </h3>
 
-              <div className="flex flex-wrap gap-1.5 mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-500 delay-75">
-                {movie.genre.slice(0, 3).map((g) => (
-                  <span
-                    key={g}
-                    className="text-[10px] px-2 py-0.5 bg-white/10 backdrop-blur-sm border border-white/10 rounded-full text-white/80 font-medium"
-                  >
-                    {g}
-                  </span>
-                ))}
-              </div>
-
               {movie.videoUrl && (
-                <div className="flex items-center gap-1.5 text-red-400 text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity duration-500 delay-100">
-                  <Play className="w-3.5 h-3.5 fill-current" />
+                <div className="flex items-center gap-1 text-red-400 text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity duration-500">
+                  <Play className="w-2.5 h-2.5 fill-current" />
                   <span>Watch Now</span>
                 </div>
               )}
@@ -134,17 +106,19 @@ const MovieCard = ({
           </div>
         </div>
       </Link>
+
       {(status.watched || status.watchlist || status.favorite || status.myList) && (
-        <div className="pointer-events-none absolute bottom-0 right-2 z-20 flex translate-y-1/2 items-center -space-x-1.5 sm:right-3 sm:-space-x-1">
-          {status.watched && <span title="Watched" className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-zinc-950 bg-emerald-500 text-white shadow-[0_4px_12px_rgba(0,0,0,0.5)] sm:h-6 sm:w-6"><CheckCheck className="h-3 w-3 stroke-[2.7]" /></span>}
-          {status.myList && <span title="In My List" className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-zinc-950 bg-violet-500 text-white shadow-[0_4px_12px_rgba(0,0,0,0.5)] sm:h-6 sm:w-6"><ListChecks className="h-3 w-3 stroke-[2.5]" /></span>}
-          {status.watchlist && <span title="In Watchlist" className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-zinc-950 bg-blue-500 text-white shadow-[0_4px_12px_rgba(0,0,0,0.5)] sm:h-6 sm:w-6"><BookmarkCheck className="h-3 w-3 stroke-[2.5]" /></span>}
-          {status.favorite && <span title="Favourite" className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-zinc-950 bg-rose-500 text-white shadow-[0_4px_12px_rgba(0,0,0,0.5)] sm:h-6 sm:w-6"><Heart className="h-3 w-3 fill-current stroke-[2.2]" /></span>}
+        <div className="pointer-events-none absolute bottom-0 right-1.5 z-20 flex translate-y-1/2 items-center -space-x-1 sm:right-2 sm:-space-x-1">
+          {status.watched && <span title="Watched" className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-zinc-950 bg-emerald-500 text-white shadow-md sm:h-5 sm:w-5"><CheckCheck className="h-2.5 w-2.5 stroke-[3]" /></span>}
+          {status.myList && <span title="In My List" className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-zinc-950 bg-violet-500 text-white shadow-md sm:h-5 sm:w-5"><ListChecks className="h-2.5 w-2.5 stroke-[2.5]" /></span>}
+          {status.watchlist && <span title="In Watchlist" className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-zinc-950 bg-blue-500 text-white shadow-md sm:h-5 sm:w-5"><BookmarkCheck className="h-2.5 w-2.5 stroke-[2.5]" /></span>}
+          {status.favorite && <span title="Favourite" className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-zinc-950 bg-rose-500 text-white shadow-md sm:h-5 sm:w-5"><Heart className="h-2.5 w-2.5 fill-current stroke-[2]" /></span>}
         </div>
       )}
     </motion.div>
   );
 };
+
 const HeroBanner = ({
   featured,
   mediaType,
@@ -152,39 +126,63 @@ const HeroBanner = ({
   featured: MediaItem | null;
   mediaType: "movie" | "tv";
 }) => {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [heroImageError, setHeroImageError] = useState(false);
+  const [logoPath, setLogoPath] = useState<string | null>(null);
+  const [isLogoLoading, setIsLogoLoading] = useState(true);
 
-  const featuredItems = useMemo(() => {
-    if (!featured) return [];
-    return [featured];
-  }, [featured]);
-
-  const items = featuredItems;
-  const current = items[currentIndex];
-
-  useEffect(() => {
-    if (items.length <= 1 || !isAutoPlaying) return;
-
-    const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % items.length);
-    }, 5000);
-
-    return () => clearInterval(timer);
-  }, [items.length, isAutoPlaying, currentIndex]);
-
-  const goToPrevious = () => {
-    setCurrentIndex((prev) => (prev === 0 ? items.length - 1 : prev - 1));
-  };
-
-  const goToNext = () => {
-    setCurrentIndex((prev) => (prev + 1) % items.length);
-  };
+  const current = featured;
 
   useEffect(() => {
     setHeroImageError(false);
-  }, [currentIndex]);
+  }, [current?.id]);
+
+  useEffect(() => {
+    if (!current) return;
+    const cacheKey = `${mediaType}-${current.id}`;
+
+    if (LOGO_CACHE.has(cacheKey)) {
+      setLogoPath(LOGO_CACHE.get(cacheKey) || null);
+      setIsLogoLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLogoLoading(true);
+    setLogoPath(null);
+
+    const fetchLogo = async () => {
+      try {
+        const res = await fetch(`https://api.themoviedb.org/3/${mediaType}/${current.id}/images?api_key=${TMDB_API_KEY}&include_image_language=en,null`);
+        const data = await res.json();
+        const logos = data.logos || [];
+        let bestLogo = null;
+
+        if (logos.length > 0) {
+          logos.sort((a: any, b: any) => (b.vote_average || 0) - (a.vote_average || 0));
+          bestLogo = `https://image.tmdb.org/t/p/w500${logos[0].file_path}`;
+        }
+
+        LOGO_CACHE.set(cacheKey, bestLogo);
+
+        if (!cancelled) {
+          setLogoPath(bestLogo);
+          setIsLogoLoading(false);
+        }
+      } catch {
+        LOGO_CACHE.set(cacheKey, null);
+        if (!cancelled) {
+          setLogoPath(null);
+          setIsLogoLoading(false);
+        }
+      }
+    };
+
+    fetchLogo();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [current?.id, mediaType]);
 
   if (!current) return null;
 
@@ -195,155 +193,96 @@ const HeroBanner = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.8 }}
-      className="relative w-full h-[40vh] min-h-[360px] max-h-[500px] md:h-[55vh] lg:h-[68vh] lg:max-h-[720px] overflow-hidden rounded-[24px] md:rounded-[30px] mb-5 md:mb-8 group bg-zinc-950 border border-white/[0.07] shadow-[0_24px_80px_rgba(0,0,0,0.35)]"
-      onMouseEnter={() => setIsAutoPlaying(false)}
-      onMouseLeave={() => setIsAutoPlaying(true)}
+      className="relative w-full h-[42vh] min-h-[320px] max-h-[460px] md:h-[55vh] lg:h-[65vh] lg:max-h-[600px] overflow-hidden rounded-[20px] md:rounded-[28px] mb-4 md:mb-8 group bg-zinc-950 border border-white/[0.05] shadow-[0_16px_50px_rgba(0,0,0,0.4)]"
     >
-      <AnimatePresence mode="wait">
+      {heroImageSrc && !heroImageError ? (
+        <img
+          src={heroImageSrc}
+          alt={current.title}
+          onError={() => setHeroImageError(true)}
+          className="absolute inset-0 w-full h-full object-cover object-top"
+        />
+      ) : (
+        <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-zinc-900 to-zinc-950 text-zinc-500">
+          <ImageOff className="w-10 h-10 text-zinc-700 stroke-[1.5]" />
+          <span className="text-xs font-medium tracking-wide">No Preview Available</span>
+        </div>
+      )}
+
+      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/50 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/90 via-zinc-950/20 to-transparent" />
+
+      <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 md:p-10 pt-16">
         <motion.div
-          key={current.id}
-          initial={{ opacity: 0, scale: 1.1 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 1, ease: "easeOut" }}
-          className="absolute inset-0"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+          className="max-w-2xl drop-shadow-md"
         >
-          {heroImageSrc && !heroImageError ? (
+          <div className="flex flex-wrap items-center gap-1.5 mb-2">
+            <span className="px-2 py-0.5 bg-red-600 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-white shadow-sm">
+              {mediaType === "movie" ? "Featured" : "Featured Series"}
+            </span>
+            <div className="flex items-center gap-1 bg-black/50 backdrop-blur-md border border-white/10 px-1.5 py-0.5 rounded-md">
+              <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400" />
+              <span className="text-zinc-100 font-bold text-[9px] sm:text-[10px]">{current.rating.toFixed(1)}</span>
+            </div>
+            {current.year > 0 && (
+              <span className="text-zinc-200 text-[9px] sm:text-[10px] font-bold bg-black/50 backdrop-blur-md border border-white/10 px-1.5 py-0.5 rounded-md">
+                {current.year}
+              </span>
+            )}
+          </div>
+
+          {isLogoLoading ? (
+            <div className="h-[30px] xs:h-[40px] sm:h-[60px] md:h-[80px] w-40 sm:w-56 bg-white/10 animate-pulse rounded-md mb-2 sm:mb-3" />
+          ) : logoPath ? (
             <img
-              src={heroImageSrc}
+              src={logoPath}
               alt={current.title}
-              onError={() => setHeroImageError(true)}
-              className="absolute inset-0 w-full h-full object-cover"
+              className="max-h-[35px] xs:max-h-[45px] sm:max-h-[65px] md:max-h-[85px] w-auto max-w-[70%] sm:max-w-full object-contain object-left drop-shadow-xl mb-2 sm:mb-3"
             />
           ) : (
-            <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-zinc-900 to-zinc-950 text-zinc-500">
-              <ImageOff className="w-12 h-12 text-zinc-700 stroke-[1.5]" />
-              <span className="text-sm font-medium tracking-wide">No Preview Image Available</span>
-            </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
-
-      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/90 via-zinc-950/40 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-zinc-950/60" />
-
-      <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 md:p-10 lg:p-14 pt-32">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={current.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-4xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]"
-          >
-            <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span className="px-2.5 py-1 bg-gradient-to-r from-red-600 to-orange-600 rounded-lg text-[10px] font-black uppercase tracking-wider text-white shadow-[0_4px_12px_rgba(239,68,68,0.25)]">
-                {mediaType === "movie" ? "Featured Movie" : "Featured Series"}
-              </span>
-              <div className="flex items-center gap-1.5 bg-neutral-950/60 backdrop-blur-md border border-white/[0.06] px-2.5 py-1 rounded-lg shadow-md">
-                <Star className="w-3 h-3 text-yellow-500 fill-yellow-500" />
-                <span className="text-zinc-100 font-bold text-xs">
-                  {current.rating.toFixed(1)}
-                </span>
-              </div>
-              {current.year > 0 && (
-                <span className="text-zinc-200 text-xs font-bold bg-neutral-950/60 backdrop-blur-md border border-white/[0.06] px-2.5 py-1 rounded-lg shadow-md">
-                  {current.year}
-                </span>
-              )}
-            </div>
-
-            <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white mb-2.5 tracking-tight leading-[1.1] uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+            <h1 className="text-lg xs:text-xl sm:text-3xl md:text-4xl font-black text-white mb-1.5 sm:mb-2 tracking-tight leading-tight uppercase drop-shadow-lg line-clamp-2">
               {current.title}
             </h1>
+          )}
 
-            {current.overview && (
-              <p className="text-zinc-100 text-xs sm:text-sm md:text-base line-clamp-2 md:line-clamp-3 mb-5 max-w-2xl leading-relaxed tracking-wide font-medium drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
-                {current.overview}
-              </p>
-            )}
+          {current.overview && (
+            <p className="text-zinc-300 text-[10px] sm:text-xs md:text-sm line-clamp-2 mb-3 max-w-lg leading-relaxed font-medium drop-shadow-md">
+              {current.overview}
+            </p>
+          )}
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <Link
-                to={mediaType === "movie" ? `/movie/${current.id}` : `/tv/${current.id}`}
-                className="hero-btn-glow group relative flex items-center justify-center gap-2.5 px-6 py-3 sm:px-8 sm:py-3.5 rounded-xl font-bold text-white text-xs sm:text-sm uppercase tracking-wider overflow-hidden w-full sm:w-fit shrink-0 shadow-lg"
-                aria-label="View Details"
-              >
-                <span className="hero-btn-shine" aria-hidden="true" />
-                <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white relative z-10 group-hover:scale-110 transition-transform duration-200" />
-                <span className="relative z-10">View Details</span>
-              </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={mediaType === "movie" ? `/movie/${current.id}` : `/tv/${current.id}`}
+              className="hero-btn-glow group relative flex items-center justify-center gap-1.5 px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-bold text-white text-[10px] sm:text-xs uppercase tracking-wider overflow-hidden shadow-md"
+            >
+              <Play className="w-3 h-3 fill-white relative z-10 group-hover:scale-110 transition-transform" />
+              <span className="relative z-10">View Details</span>
+            </Link>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
-                {current.genre.slice(0, 3).map((g) => (
-                  <span
-                    key={g}
-                    className="shrink-0 px-3 py-1.5 bg-neutral-950/70 backdrop-blur-md border border-white/[0.08] rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider text-zinc-200 shadow-md"
-                  >
-                    {g}
-                  </span>
-                ))}
-              </div>
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {current.genre.slice(0, 2).map((g) => (
+                <span
+                  key={g}
+                  className="shrink-0 px-2 py-1 bg-black/60 backdrop-blur-md border border-white/10 rounded-md text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-zinc-300"
+                >
+                  {g}
+                </span>
+              ))}
             </div>
-          </motion.div>
-        </AnimatePresence>
+          </div>
+        </motion.div>
       </div>
-
-      {items.length > 1 && (
-        <>
-          <button
-            onClick={goToPrevious}
-            className="focus-ring absolute left-3 md:left-5 top-1/2 -translate-y-1/2 bg-black/40 backdrop-blur-md border border-white/10 text-white p-2 md:p-3 rounded-full opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all duration-300 hover:bg-black/60 hover:scale-110 active:scale-95 z-20"
-            aria-label="Previous"
-          >
-            <ChevronLeft className="w-5 h-5 md:w-6 md:h-6" />
-          </button>
-          <button
-            onClick={goToNext}
-            className="focus-ring absolute right-3 md:right-5 top-1/2 -translate-y-1/2 bg-black/40 backdrop-blur-md border border-white/10 text-white p-2 md:p-3 rounded-full opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all duration-300 hover:bg-black/60 hover:scale-110 active:scale-95 z-20"
-            aria-label="Next"
-          >
-            <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
-          </button>
-        </>
-      )}
-
-      {items.length > 1 && (
-        <div className="absolute bottom-4 md:bottom-6 left-1/2 -translate-x-1/2 flex gap-1.5 md:gap-2 z-20">
-          {items.map((_, index) => (
-            <button
-              key={index}
-              onClick={() => setCurrentIndex(index)}
-              className={`h-1.5 md:h-2 rounded-full transition-all duration-300 ${currentIndex === index
-                ? "w-6 md:w-8 bg-red-600"
-                : "w-2 bg-white/40 hover:bg-white/60"
-                }`}
-              aria-label={`Go to slide ${index + 1}`}
-            />
-          ))}
-        </div>
-      )}
-
-      {items.length > 1 && (
-        <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10 z-20">
-          <motion.div
-            className="h-full bg-red-600"
-            initial={{ width: "0%" }}
-            animate={{ width: "100%" }}
-            transition={{ duration: 5, ease: "linear" }}
-            key={currentIndex}
-          />
-        </div>
-      )}
     </motion.div>
   );
 };
 
 const Explore = () => {
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get("search");
 
   const [movies, setMovies] = useState<MediaItem[]>([]);
@@ -360,7 +299,6 @@ const Explore = () => {
   const [watchlistIds, setWatchlistIds] = useState<Set<number>>(new Set());
   const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
   const [myListIds, setMyListIds] = useState<Set<number>>(new Set());
-
 
   useEffect(() => {
     if (!user?.uid) {
@@ -399,14 +337,11 @@ const Explore = () => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const sortRef = useRef<HTMLDivElement | null>(null);
 
-  const sortOptions = useMemo(
-    () => [
-      { value: "popularity.desc", label: "Most Popular", icon: TrendingUp },
-      { value: "vote_average.desc", label: "Top Rated", icon: Star },
-      { value: "release_date.desc", label: "Newest", icon: Calendar },
-    ],
-    []
-  );
+  const sortOptions = useMemo(() => [
+    { value: "popularity.desc", label: "Most Popular", icon: TrendingUp },
+    { value: "vote_average.desc", label: "Top Rated", icon: Star },
+    { value: "release_date.desc", label: "Newest", icon: Calendar },
+  ], []);
 
   useEffect(() => {
     const loadGenres = async () => {
@@ -426,12 +361,7 @@ const Explore = () => {
       if (searchQuery) {
         data = await searchTMDB(searchQuery, currentPage, mediaType);
       } else {
-        data = await fetchMediaByType(
-          mediaType,
-          currentPage,
-          sortBy,
-          selectedGenre ?? undefined
-        );
+        data = await fetchMediaByType(mediaType, currentPage, sortBy, selectedGenre ?? undefined);
       }
 
       if (reset) {
@@ -475,10 +405,7 @@ const Explore = () => {
       { rootMargin: "300px" }
     );
 
-    if (sentinelRef.current) {
-      observerRef.current.observe(sentinelRef.current);
-    }
-
+    if (sentinelRef.current) observerRef.current.observe(sentinelRef.current);
     return () => observerRef.current?.disconnect();
   }, [page, hasMore, loading, loadMedia]);
 
@@ -504,27 +431,22 @@ const Explore = () => {
     if (movies.length === 0) return null;
     const withBackdrop = movies.filter((m) => m.backdrop);
     if (withBackdrop.length > 0) {
-      return withBackdrop.reduce((best, curr) =>
-        curr.rating > best.rating ? curr : best
-      );
+      return withBackdrop.reduce((best, curr) => curr.rating > best.rating ? curr : best);
     }
     return movies[0];
   }, [movies]);
 
   if (initialLoading && movies.length === 0) {
     return (
-      <div role="status" aria-live="polite" aria-label="Loading Explore titles" aria-busy="true" className="min-h-screen bg-zinc-950">
-        <span className="sr-only">Loading titles</span>
-        <div className="container mx-auto px-4 py-8">
-          <div aria-hidden="true" className="media-skeleton mb-8 h-[50vh] rounded-3xl" />
-          <div className="flex items-center gap-4 mb-6">
-            <div className="h-10 w-48 bg-zinc-900 rounded-full animate-pulse" />
-            <div className="h-10 w-32 bg-zinc-900 rounded-full animate-pulse" />
+      <div role="status" className="min-h-screen bg-[#09090b]">
+        <div className="container mx-auto px-3 sm:px-4 py-4 sm:py-6">
+          <div className="mb-4 h-[42vh] rounded-[20px] bg-white/[0.03] animate-pulse" />
+          <div className="flex items-center gap-2 mb-4">
+            <div className="h-8 w-32 bg-white/[0.03] rounded-lg animate-pulse" />
+            <div className="h-8 w-24 bg-white/[0.03] rounded-lg animate-pulse" />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6">
-            {Array.from({ length: 10 }).map((_, i) => (
-              <SkeletonCard key={i} />
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-5">
+            {Array.from({ length: 10 }).map((_, i) => <SkeletonCard key={i} />)}
           </div>
         </div>
       </div>
@@ -532,104 +454,73 @@ const Explore = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] pb-20">
-      <div className="container mx-auto px-3 sm:px-4 py-4 sm:py-6 md:py-8">
+    <div className="min-h-screen bg-[#09090b] pb-24">
+      <div className="container mx-auto px-3 sm:px-4 pt-2 sm:pt-4 md:pt-6">
         {!searchQuery && <HeroBanner featured={featured} mediaType={mediaType} />}
+
         {searchQuery && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-8"
-          >
-            <div className="flex items-center gap-3 text-white mb-2">
-              <Search className="w-6 h-6 text-red-500" />
-              <h1 className="text-2xl md:text-3xl font-bold">
-                Search Results for "{searchQuery}"
-              </h1>
+          <div className="mb-6 pt-4">
+            <div className="flex items-center gap-2 text-white mb-1">
+              <Search className="w-5 h-5 text-red-500" />
+              <h1 className="text-xl md:text-2xl font-bold">Results for "{searchQuery}"</h1>
             </div>
-            <p className="text-zinc-400 text-sm ml-9">
-              {movies.length} {mediaType === "movie" ? "movies" : "series"}{" "}
-              found
-            </p>
-          </motion.div>
+            <p className="text-zinc-400 text-xs ml-7">{movies.length} {mediaType === "movie" ? "movies" : "series"} found</p>
+          </div>
         )}
-        <div className="sticky top-[64px] sm:top-[72px] z-30 mb-5 md:mb-8 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2.5 sm:py-3 bg-[#09090b]/88 backdrop-blur-2xl border-y border-white/[0.06] shadow-[0_12px_32px_rgba(0,0,0,0.18)]">
-          <div className="flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4">
-            <div className="flex items-center justify-between gap-3 shrink-0">
-              <div className="relative flex items-center p-1 bg-neutral-900/40 backdrop-blur-xl rounded-xl border border-white/[0.04] shadow-[0_8px_32px_rgba(0,0,0,0.5)] w-fit">
-                <div className="relative flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => handleMediaTypeChange("movie")}
-                     className={`focus-ring relative z-10 px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs font-bold tracking-wider uppercase transition-colors duration-300 rounded-lg flex items-center gap-2 ${mediaType === "movie"
-                      ? "text-neutral-950"
-                      : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                  >
-                    <Clapperboard className="w-3.5 h-3.5 stroke-[2]" />
-                    <span>Movies</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMediaTypeChange("tv")}
-                     className={`focus-ring relative z-10 px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs font-bold tracking-wider uppercase transition-colors duration-300 rounded-lg flex items-center gap-2 ${mediaType === "tv"
-                      ? "text-neutral-950"
-                      : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                  >
-                    <Tv className="w-3.5 h-3.5 stroke-[2]" />
-                    <span>Series</span>
-                  </button>
-                  <motion.div
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-500 to-orange-500 rounded-lg shadow-[0_4px_15px_rgba(239,68,68,0.3)] pointer-events-none"
-                    animate={{
-                      x: mediaType === "movie" ? "0%" : "100%",
-                    }}
-                    transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                    style={{
-                      width: "50%",
-                      zIndex: 0,
-                    }}
-                  />
-                </div>
+
+        <div className="sticky top-[56px] sm:top-[64px] z-30 mb-4 md:mb-6 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2.5 bg-[#09090b]/95 backdrop-blur-xl border-y border-white/[0.06] shadow-sm">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-4">
+            <div className="flex items-center justify-between gap-2 w-full lg:w-auto shrink-0">
+              <div className="relative flex items-center p-0.5 bg-neutral-900/60 backdrop-blur-xl rounded-lg border border-white/[0.04]">
+                <button
+                  type="button"
+                  onClick={() => handleMediaTypeChange("movie")}
+                  className={`relative z-10 px-3 py-1.5 text-[11px] font-bold tracking-wide uppercase transition-colors duration-300 rounded-md flex items-center gap-1.5 ${mediaType === "movie" ? "text-neutral-950" : "text-zinc-400 hover:text-zinc-200"}`}
+                >
+                  <Clapperboard className="w-3 h-3" />
+                  <span>Movies</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMediaTypeChange("tv")}
+                  className={`relative z-10 px-3 py-1.5 text-[11px] font-bold tracking-wide uppercase transition-colors duration-300 rounded-md flex items-center gap-1.5 ${mediaType === "tv" ? "text-neutral-950" : "text-zinc-400 hover:text-zinc-200"}`}
+                >
+                  <Tv className="w-3 h-3" />
+                  <span>Series</span>
+                </button>
+                <motion.div
+                  className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-500 to-orange-500 rounded-md shadow-sm pointer-events-none"
+                  animate={{ x: mediaType === "movie" ? "0%" : "100%" }}
+                  transition={{ duration: 0.3, ease: "easeOut" }}
+                  style={{ width: "50%", zIndex: 0 }}
+                />
               </div>
+
               {!searchQuery && (
                 <div className="relative lg:hidden" ref={sortRef}>
                   <button
                     onClick={() => setSortOpen(!sortOpen)}
-                    aria-label={`Sort Explore titles: ${activeSortLabel}`}
-                    aria-expanded={sortOpen}
-                    className="focus-ring flex items-center gap-2 px-3.5 py-2 bg-zinc-900/60 border border-white/5 rounded-xl text-xs font-medium text-zinc-300 hover:text-white hover:border-white/10 transition-all duration-300"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900/60 border border-white/5 rounded-lg text-[11px] font-medium text-zinc-300"
                   >
-                    <Filter className="w-3.5 h-3.5" />
+                    <Filter className="w-3 h-3" />
                     <span>{activeSortLabel}</span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 transition-transform duration-300 ${sortOpen ? "rotate-180" : ""
-                        }`}
-                    />
+                    <ChevronDown className={`w-3 h-3 transition-transform ${sortOpen ? "rotate-180" : ""}`} />
                   </button>
                   <AnimatePresence>
                     {sortOpen && (
                       <motion.div
-                        initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                        initial={{ opacity: 0, y: -4, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                        transition={{ duration: 0.2 }}
-                        className="absolute right-0 mt-2 w-48 bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50"
+                        exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                        className="absolute right-0 mt-1 w-40 bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
                       >
                         {sortOptions.map((option) => (
                           <button
                             key={option.value}
-                            onClick={() => {
-                              setSortBy(option.value);
-                              setSortOpen(false);
-                            }}
-                            className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors duration-200 ${sortBy === option.value
-                              ? "bg-red-600/10 text-red-400"
-                              : "text-zinc-300 hover:bg-white/5 hover:text-white"
-                              }`}
+                            onClick={() => { setSortBy(option.value); setSortOpen(false); }}
+                            className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-medium transition-colors ${sortBy === option.value ? "bg-red-600/10 text-red-400" : "text-zinc-300 hover:bg-white/5"}`}
                           >
-                            <option.icon className="w-4 h-4" />
+                            <option.icon className="w-3 h-3" />
                             {option.label}
                           </button>
                         ))}
@@ -639,30 +530,21 @@ const Explore = () => {
                 </div>
               )}
             </div>
+
             {!searchQuery && genres.length > 0 && (
               <div className="flex-1 min-w-0 overflow-x-auto no-scrollbar py-0.5">
-                <div className="inline-flex items-center gap-2 pr-4">
+                <div className="inline-flex items-center gap-1.5">
                   <button
                     onClick={() => setSelectedGenre(null)}
-                    aria-pressed={selectedGenre === null}
-                    className={`focus-ring shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-300 border ${selectedGenre === null
-                      ? "bg-red-600/20 border-red-500/40 text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.2)]"
-                      : "bg-zinc-900/60 border-white/5 text-zinc-400 hover:text-white hover:border-white/10"
-                      }`}
+                    className={`shrink-0 px-3 py-1 rounded-full text-[10px] font-medium transition-all border ${selectedGenre === null ? "bg-red-600/20 border-red-500/40 text-red-400" : "bg-zinc-900/60 border-white/5 text-zinc-400"}`}
                   >
                     All
                   </button>
                   {genres.map((g) => (
                     <button
                       key={g.id}
-                      onClick={() =>
-                        setSelectedGenre(selectedGenre === g.id ? null : g.id)
-                      }
-                      aria-pressed={selectedGenre === g.id}
-                      className={`focus-ring shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-300 border ${selectedGenre === g.id
-                        ? "bg-red-600/20 border-red-500/40 text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.2)]"
-                        : "bg-zinc-900/60 border-white/5 text-zinc-400 hover:text-white hover:border-white/10"
-                        }`}
+                      onClick={() => setSelectedGenre(selectedGenre === g.id ? null : g.id)}
+                      className={`shrink-0 px-3 py-1 rounded-full text-[10px] font-medium transition-all border ${selectedGenre === g.id ? "bg-red-600/20 border-red-500/40 text-red-400" : "bg-zinc-900/60 border-white/5 text-zinc-400"}`}
                     >
                       {g.name}
                     </button>
@@ -670,43 +552,32 @@ const Explore = () => {
                 </div>
               </div>
             )}
+
             {!searchQuery && (
-              <div className="relative hidden lg:block shrink-0" ref={sortRef}>
+              <div className="relative hidden lg:block shrink-0 ml-auto" ref={sortRef}>
                 <button
                   onClick={() => setSortOpen(!sortOpen)}
-                  aria-label={`Sort Explore titles: ${activeSortLabel}`}
-                  aria-expanded={sortOpen}
-                  className="focus-ring flex items-center gap-2 px-4 py-2 bg-zinc-900/60 border border-white/5 rounded-xl text-sm font-medium text-zinc-300 hover:text-white hover:border-white/10 transition-all duration-300"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900/60 border border-white/5 rounded-lg text-[11px] font-medium text-zinc-300 hover:text-white transition-colors"
                 >
-                  <Filter className="w-3.5 h-3.5" />
-                  {activeSortLabel}
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-300 ${sortOpen ? "rotate-180" : ""
-                      }`}
-                  />
+                  <Filter className="w-3 h-3" />
+                  <span>{activeSortLabel}</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${sortOpen ? "rotate-180" : ""}`} />
                 </button>
                 <AnimatePresence>
                   {sortOpen && (
                     <motion.div
-                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                      transition={{ duration: 0.2 }}
-                      className="absolute right-0 mt-2 w-48 bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50"
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      className="absolute right-0 mt-1 w-40 bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
                     >
                       {sortOptions.map((option) => (
                         <button
                           key={option.value}
-                          onClick={() => {
-                            setSortBy(option.value);
-                            setSortOpen(false);
-                          }}
-                          className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors duration-200 ${sortBy === option.value
-                            ? "bg-red-600/10 text-red-400"
-                            : "text-zinc-300 hover:bg-white/5 hover:text-white"
-                            }`}
+                          onClick={() => { setSortBy(option.value); setSortOpen(false); }}
+                          className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-medium transition-colors ${sortBy === option.value ? "bg-red-600/10 text-red-400" : "text-zinc-300 hover:bg-white/5"}`}
                         >
-                          <option.icon className="w-4 h-4" />
+                          <option.icon className="w-3 h-3" />
                           {option.label}
                         </button>
                       ))}
@@ -717,36 +588,22 @@ const Explore = () => {
             )}
           </div>
         </div>
+
         {!searchQuery && (
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center gap-3 mb-6"
-          >
-            {mediaType === "movie" ? (
-              <Clapperboard className="w-7 h-7 text-red-500" />
-            ) : (
-              <Tv className="w-7 h-7 text-red-500" />
-            )}
-            <h2 className="text-xl md:text-2xl font-bold text-white">
-              {selectedGenre
-                ? genres.find((g) => g.id === selectedGenre)?.name
-                : mediaType === "movie"
-                  ? "Popular Movies"
-                  : "Popular Series"}
+          <div className="flex items-center gap-2 mb-3 px-1">
+            {mediaType === "movie" ? <Clapperboard className="w-4 h-4 text-red-500" /> : <Tv className="w-4 h-4 text-red-500" />}
+            <h2 className="text-base sm:text-lg font-bold text-white">
+              {selectedGenre ? genres.find((g) => g.id === selectedGenre)?.name : mediaType === "movie" ? "Popular Movies" : "Popular Series"}
             </h2>
             {selectedGenre && (
-              <button
-                onClick={() => setSelectedGenre(null)}
-                className="flex items-center gap-1 px-2 py-1 bg-zinc-900 border border-white/10 rounded-full text-xs text-zinc-400 hover:text-white transition-colors"
-              >
-                <X className="w-3 h-3" />
-                Clear
+              <button onClick={() => setSelectedGenre(null)} className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-900 border border-white/10 rounded-full text-[10px] text-zinc-400">
+                <X className="w-2.5 h-2.5" /> Clear
               </button>
             )}
-          </motion.div>
+          </div>
         )}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-2.5 gap-y-4 sm:gap-4 md:gap-6">
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-2 gap-y-4 sm:gap-3 md:gap-4">
           <AnimatePresence mode="popLayout">
             {movies.map((movie, index) => (
               <MovieCard
@@ -759,36 +616,36 @@ const Explore = () => {
             ))}
           </AnimatePresence>
         </div>
+
         {loading && movies.length > 0 && (
-          <div className="flex justify-center mt-10">
-            <Loader2 className="w-8 h-8 text-red-500 animate-spin" />
+          <div className="flex justify-center mt-8">
+            <Loader2 className="w-6 h-6 text-red-500 animate-spin" />
           </div>
         )}
+
         {!loading && movies.length === 0 && (
           <EmptyState
-            icon={<Search className="h-6 w-6" />}
+            icon={<Search className="h-5 w-5" />}
             title="No results found"
-            description="Try adjusting your filters or search query to find what you're looking for."
+            description="Try adjusting your filters or search query."
             action={searchQuery
-              ? <button type="button" onClick={() => setSearchQuery('')} className="focus-ring min-h-11 rounded-xl bg-white px-5 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200">Clear search</button>
+              ? <button type="button" onClick={() => setSearchParams({})} className="min-h-10 rounded-lg bg-white px-4 text-xs font-semibold text-zinc-950">Clear search</button>
               : selectedGenre
-                ? <button type="button" onClick={() => setSelectedGenre(null)} className="focus-ring min-h-11 rounded-xl bg-white px-5 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200">Clear filters</button>
+                ? <button type="button" onClick={() => setSelectedGenre(null)} className="min-h-10 rounded-lg bg-white px-4 text-xs font-semibold text-zinc-950">Clear filters</button>
                 : undefined}
-            className="mt-3"
+            className="mt-4"
           />
         )}
-        <div ref={sentinelRef} className="h-10 mt-8" />
+
+        <div ref={sentinelRef} className="h-10 mt-4" />
       </div>
+
       <style>{`
-        .no-scrollbar::-webkit-scrollbar {
-          display: none;
-        }
-        .no-scrollbar {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
       `}</style>
     </div>
   );
 };
+
 export default Explore;

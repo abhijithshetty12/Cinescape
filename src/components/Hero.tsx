@@ -16,6 +16,7 @@ interface Movie {
   id: number;
   trailers: { key: string }[];
   logoPath?: string | null;
+  textlessPosterPath?: string | null;
   media_type?: "movie" | "tv";
 }
 
@@ -70,10 +71,15 @@ const Hero = () => {
           const logos = imageRes.data.logos || [];
           const logoPath = logos.length > 0 ? logos[0].file_path : null;
 
+          const posters = imageRes.data.posters || [];
+          const textlessPoster = posters.find((p: any) => p.iso_639_1 === null);
+          const textlessPosterPath = textlessPoster ? textlessPoster.file_path : null;
+
           return {
             ...item,
             trailers: videoRes.data.results,
             logoPath,
+            textlessPosterPath,
             media_type: type
           };
         };
@@ -137,7 +143,9 @@ const Hero = () => {
 
   const movie: Movie | undefined = trendingMovies[currentMovie];
   const backdropUrl = movie?.backdrop_path ? `https://image.tmdb.org/t/p/original${movie.backdrop_path}` : "";
-  const posterUrl = movie?.poster_path ? `https://image.tmdb.org/t/p/w500${movie.poster_path}` : backdropUrl;
+  const textlessPosterUrl = movie?.textlessPosterPath 
+    ? `https://image.tmdb.org/t/p/original${movie.textlessPosterPath}` 
+    : (movie?.poster_path ? `https://image.tmdb.org/t/p/original${movie.poster_path}` : "");
 
   return (
     <motion.div
@@ -159,8 +167,8 @@ const Hero = () => {
           transition={{ duration: 1.2, ease: "easeInOut" }}
         >
           <div
-            className="absolute inset-0 bg-cover bg-top md:hidden"
-            style={{ backgroundImage: `url('${posterUrl}')` }}
+            className="absolute inset-0 bg-cover bg-[position:center_top] md:hidden"
+            style={{ backgroundImage: `url('${textlessPosterUrl}')` }}
           />
           <div
             className="absolute inset-0 bg-cover bg-center hidden md:block"
@@ -169,14 +177,14 @@ const Hero = () => {
         </motion.div>
       </AnimatePresence>
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent md:hidden pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/85 to-transparent md:hidden pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent hidden md:block pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent hidden md:block pointer-events-none" />
 
       <div className="absolute bottom-0 left-0 w-96 h-48 pointer-events-none" style={{ background: "radial-gradient(ellipse at bottom left, rgba(220,38,38,0.15) 0%, transparent 60%)" }} />
       <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-red-600/40 via-red-500/20 to-transparent pointer-events-none" />
 
-      <div className="relative flex-grow flex items-end sm:items-center px-4 sm:px-8 lg:px-16 z-10 pb-20 sm:pb-0">
+      <div className="relative flex-grow flex items-end sm:items-center px-4 sm:px-8 lg:px-16 z-10 pb-24 sm:pb-0">
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={`content-${currentMovie}`}
@@ -188,7 +196,6 @@ const Hero = () => {
             exit="exit"
             transition={{ duration: 0.4, ease: "easeOut" }}
           >
-            {/* Added lg:mt-20 here to push the content down on desktop */}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 mb-3 sm:mb-6 lg:mt-20">
               <div className="hero-glass-badge flex items-center gap-1 bg-black/40 backdrop-blur-md px-2 py-1 sm:px-3 sm:py-1.5 rounded-full">
                 <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-yellow-400 fill-yellow-400" />
@@ -205,12 +212,21 @@ const Hero = () => {
               </div>
 
               <div
-                className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-full text-[10px] sm:text-sm font-bold shadow-lg backdrop-blur-md ${movie?.media_type === "tv"
-                  ? "bg-blue-600/60 text-white border border-blue-400/30"
-                  : "bg-red-600/60 text-white border border-red-400/30"
-                  }`}
+                className="relative flex items-center px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-bold text-white shadow-lg overflow-hidden"
+                style={{
+                  background: movie?.media_type === "tv"
+                    ? 'linear-gradient(135deg, rgba(37, 99, 235, 0.9) 0%, rgba(79, 70, 229, 0.85) 100%)'
+                    : 'linear-gradient(135deg, rgba(239, 68, 68, 0.95) 0%, rgba(220, 38, 38, 0.9) 45%, rgba(249, 115, 22, 0.9) 100%)',
+                  boxShadow: movie?.media_type === "tv"
+                    ? '0 8px 25px -4px rgba(37, 99, 235, 0.5), inset 0 1px 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.3)'
+                    : '0 8px 25px -4px rgba(239, 68, 68, 0.5), inset 0 1px 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.3)',
+                  border: movie?.media_type === "tv" ? '1px solid rgba(147, 197, 253, 0.35)' : '1px solid rgba(254, 202, 202, 0.4)',
+                }}
               >
-                {movie?.media_type === "tv" ? "TV Series" : "Movie"}
+                <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/80 to-transparent pointer-events-none" />
+                <span className="relative z-10 tracking-wide drop-shadow-sm">
+                  {movie?.media_type === "tv" ? "TV Series" : "Movie"}
+                </span>
               </div>
             </div>
 
@@ -243,11 +259,21 @@ const Hero = () => {
 
               <Link
                 to={movie?.media_type === "tv" ? `/tv/${movie?.id}` : `/movie/${movie?.id}`}
-                className="hero-btn-glass group flex flex-1 xs:flex-none items-center justify-center gap-2 h-12 sm:h-auto px-5 sm:px-8 sm:py-3.5 rounded-full font-bold text-white text-xs sm:text-base no-underline bg-black/40 backdrop-blur-md border border-white/20 hover:bg-black/60 hover:border-white/40 transition-all"
+                className="group relative flex flex-1 xs:flex-none items-center justify-center gap-2 h-12 sm:h-auto px-6 sm:px-8 sm:py-3.5 rounded-full font-bold text-white text-xs sm:text-base no-underline overflow-hidden transition-all duration-300 ease-out hover:scale-[1.03] active:scale-[0.97]"
+                style={{
+                  backdropFilter: 'blur(30px) saturate(220%)',
+                  WebkitBackdropFilter: 'blur(30px) saturate(220%)',
+                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                }}
                 aria-label="More Info"
               >
-                <Info className="w-4 h-4 sm:w-5 sm:h-5 relative z-10 group-hover:text-red-400 transition-colors duration-200" />
-                <span>See More</span>
+                <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/80 to-transparent group-hover:via-white transition-all duration-300 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-r from-red-600/0 via-red-600/20 to-red-600/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                <Info className="w-4 h-4 sm:w-5 sm:h-5 relative z-10 text-zinc-200 group-hover:text-red-500 group-hover:rotate-12 transition-all duration-300 ease-out" />
+                <span className="relative z-10 tracking-wide font-medium text-zinc-100 group-hover:text-white transition-colors duration-200">
+                  See More
+                </span>
               </Link>
             </div>
           </motion.div>
@@ -255,7 +281,7 @@ const Hero = () => {
       </div>
 
       {trendingMovies.length > 1 && (
-        <div className="flex md:hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-20 items-center gap-3 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 pointer-events-auto shadow-xl">
+        <div className="flex md:hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-20 items-center gap-3 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 pointer-events-auto shadow-xl">
           <button
             onClick={prevMovie}
             className="p-1.5 rounded-full text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -2773,6 +2773,62 @@ const TvDetails = () => {
   const castContainerRef = useRef<HTMLDivElement>(null);
   const crewContainerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const iframeContainerRef = useRef<HTMLDivElement>(null);
+  const pipWindowRef = useRef<Window | null>(null);
+  const originalParentRef = useRef<HTMLElement | null>(null);
+  const [isPipActive, setIsPipActive] = useState(false);
+  const [isPipSupported, setIsPipSupported] = useState(false);
+  const isPipActiveRef = useRef(false);
+
+  useEffect(() => { isPipActiveRef.current = isPipActive; }, [isPipActive]);
+
+  useEffect(() => {
+    setIsPipSupported('documentPictureInPicture' in window);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        try { pipWindowRef.current.close(); } catch { }
+      }
+    };
+  }, []);
+
+  const togglePip = useCallback(async () => {
+    if (!iframeRef.current || !iframeContainerRef.current) return;
+    try {
+      if (isPipActiveRef.current && pipWindowRef.current && !pipWindowRef.current.closed) {
+        try { pipWindowRef.current.close(); } catch { }
+        return;
+      }
+      originalParentRef.current = iframeContainerRef.current;
+      // @ts-ignore
+      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 480, height: 270 });
+      pipWindowRef.current = pipWindow;
+      pipWindow.document.title = 'Cinescape · PiP Player';
+      const bs = pipWindow.document.body.style;
+      bs.margin = '0'; bs.padding = '0'; bs.background = '#000';
+      bs.overflow = 'hidden'; bs.width = '100vw'; bs.height = '100vh';
+      bs.display = 'block';
+      const iframe = iframeRef.current;
+      iframe.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;border:none;max-width:none;max-height:none;';
+      pipWindow.document.body.appendChild(iframe);
+      setIsPipActive(true);
+      pipWindow.addEventListener('pagehide', () => {
+        setIsPipActive(false);
+        pipWindowRef.current = null;
+        if (iframeRef.current && originalParentRef.current) {
+          iframeRef.current.style.cssText = '';
+          originalParentRef.current.appendChild(iframeRef.current);
+        }
+      });
+    } catch (err) {
+      console.error('Picture-in-Picture failed:', err);
+      setIsPipActive(false);
+    }
+  }, []);
+
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
 
@@ -3673,12 +3729,19 @@ const TvDetails = () => {
 
   const currentSrc = embedUrls[playerSource];
 
+  useEffect(() => {
+    if (isPipActiveRef.current && pipWindowRef.current && !pipWindowRef.current.closed) {
+      try { pipWindowRef.current.close(); } catch { }
+    }
+  }, [currentSrc]);
+
   const VideoPlayer = useMemo(() => {
     if (!currentSrc) return null;
     return (
-      <div className="relative rounded-2xl overflow-hidden border border-white/[0.06] bg-black shadow-[0_0_50px_-12px_rgba(239,68,68,0.15)] group-hover:shadow-[0_0_60px_-10px_rgba(239,68,68,0.25)] group-hover:border-white/[0.12] transition-all duration-500">
+      <div ref={iframeContainerRef} className="relative rounded-2xl overflow-hidden border border-white/[0.06] bg-black shadow-[0_0_50px_-12px_rgba(239,68,68,0.15)] group-hover:shadow-[0_0_60px_-10px_rgba(239,68,68,0.25)] group-hover:border-white/[0.12] transition-all duration-500">
         <div className="w-full aspect-video bg-zinc-950">
           <iframe
+            ref={iframeRef}
             key={`${playerSource}-${id}-${currentSeason}-${currentEpisode}`}
             src={currentSrc!}
             width="100%"
@@ -4998,7 +5061,6 @@ const TvDetails = () => {
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04]">
               <TvMinimalPlay className="h-[17px] w-[17px] text-[#EEF1F6]" />
             </div>
-
             <div className="min-w-0">
               <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-[#EEF1F6]">
                 Watch Now
@@ -5007,6 +5069,23 @@ const TvDetails = () => {
                 Season {currentSeason} · Episode {currentEpisode}
               </p>
             </div>
+            {isPipSupported && currentSrc && (
+              <button
+                type="button"
+                onClick={togglePip}
+                disabled={!currentSrc}
+                className={`ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border backdrop-blur-xl transition-all duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${isPipActive
+                  ? 'border-red-500/30 bg-red-500/10 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.15),inset_0_1px_0_rgba(255,255,255,0.1)]'
+                  : 'border-white/[0.09] bg-zinc-900/60 text-zinc-300 hover:bg-white/[0.08] hover:text-white shadow-[0_8px_24px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]'
+                  }`}
+                title={isPipActive ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor" fillOpacity={isPipActive ? "0.3" : "0.2"} />
+                </svg>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
@@ -5014,7 +5093,79 @@ const TvDetails = () => {
             <div className="order-2 min-w-0 flex-1 lg:order-1">
               <div className="relative w-full overflow-hidden rounded-xl border border-white/[0.08] bg-black">
                 <div className="relative aspect-video w-full">
-                  {VideoPlayer}
+                  {isPipActive ? (
+                    <div className="relative h-full w-full overflow-hidden rounded-xl bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+                      <style>{`
+                     @keyframes pipBorderSpin {
+                       0% { transform: rotate(0deg); }
+                       100% { transform: rotate(360deg); }
+                     }
+                     @keyframes pipPulseGlow {
+                       0%, 100% { opacity: 0.6; transform: scale(1); }
+                       50% { opacity: 1; transform: scale(1.08); }
+                     }
+                     @keyframes pipFadeIn {
+                       from { opacity: 0; transform: translateY(8px); }
+                       to { opacity: 1; transform: translateY(0); }
+                     }
+                     .pip-border-spin { animation: pipBorderSpin 6s linear infinite; }
+                     .pip-pulse-glow { animation: pipPulseGlow 2s ease-in-out infinite; }
+                     .pip-fade-in { animation: pipFadeIn 0.4s ease-out; }
+                   `}</style>
+                      <div className="absolute -inset-[2px] rounded-xl overflow-hidden">
+                        <div className="pip-border-spin absolute inset-[-50%] w-[200%] h-[200%] bg-[conic-gradient(from_0deg,transparent_0deg,rgba(239,68,68,0.6)_60deg,transparent_120deg,transparent_180deg,rgba(245,158,11,0.6)_240deg,transparent_300deg)]" />
+                      </div>
+                      <div className="absolute inset-[2px] rounded-[10px] bg-gradient-to-br from-zinc-900/95 via-zinc-950/95 to-black/95 backdrop-blur-xl" />
+                      <div className="pip-fade-in relative z-10 flex h-full flex-col items-center justify-center gap-5 p-6">
+                        <div className="relative">
+                          <div className="pip-pulse-glow absolute inset-0 rounded-full bg-red-500/30 blur-xl" />
+                          <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-red-500/30 bg-gradient-to-br from-red-500/20 to-amber-500/20 backdrop-blur-xl shadow-[0_0_40px_rgba(239,68,68,0.3)]">
+                            <svg className="h-8 w-8 text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.6)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                              <rect x="2" y="4" width="20" height="16" rx="2" />
+                              <rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor" fillOpacity="0.3" />
+                            </svg>
+                          </div>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-sm font-semibold tracking-tight text-white">Playing in Picture-in-Picture</p>
+                          <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-zinc-300 backdrop-blur-xl">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                            S{currentSeason} · E{currentEpisode}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={togglePip}
+                          className="mt-1 flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-zinc-300 backdrop-blur-xl transition-all duration-200 hover:border-white/20 hover:bg-white/10 hover:text-white active:scale-95"
+                        >
+                          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 18l-6-6 6-6" />
+                          </svg>
+                          Back to Player
+                        </button>
+                      </div><div className="pip-fade-in relative z-10 flex h-full flex-col items-center justify-center gap-4 p-6">
+                        <div className="relative">
+                          <div className="pip-pulse-glow absolute inset-0 rounded-full bg-red-500/30 blur-xl" />
+                          <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-red-500/30 bg-gradient-to-br from-red-500/20 to-amber-500/20 backdrop-blur-xl shadow-[0_0_40px_rgba(239,68,68,0.3)]">
+                            <svg className="h-8 w-8 text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.6)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                              <rect x="2" y="4" width="20" height="16" rx="2" />
+                              <rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor" fillOpacity="0.3" />
+                            </svg>
+                          </div>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-sm font-semibold tracking-tight text-white">Playing in Picture-in-Picture</p>
+                          <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-zinc-300 backdrop-blur-xl">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                            S{currentSeason} · E{currentEpisode}
+                          </p>
+                          <p className="mt-2 text-[10px] text-zinc-500">Close the floating window to return</p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    VideoPlayer
+                  )}
                 </div>
               </div>
 

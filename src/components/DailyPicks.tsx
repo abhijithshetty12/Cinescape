@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { motion } from "framer-motion";
-import { CalendarDays, Clapperboard, Star, Tv, UserRound } from "lucide-react";
+import { Star, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext.tsx";
@@ -146,6 +146,7 @@ const DailyPicks: React.FC = () => {
     >([]);
     const [items, setItems] = useState<DailyPick[]>([]);
     const [loading, setLoading] = useState(true);
+    const [visibleCount, setVisibleCount] = useState(16);
 
     useEffect(() => {
         if (!user?.uid) {
@@ -238,6 +239,7 @@ const DailyPicks: React.FC = () => {
 
         const fetchDailyPicks = async () => {
             setLoading(true);
+            setVisibleCount(16);
 
             try {
                 const genreResponses = await Promise.all([
@@ -485,9 +487,8 @@ const DailyPicks: React.FC = () => {
                     ranked.slice(12),
                     `${daySeed()}-discovery`,
                 );
-
-                const selected = [...topBand.slice(0, 9), ...discoveryBand.slice(0, 7)]
-                    .slice(0, 16)
+                const selected = [...topBand, ...discoveryBand]
+                    .slice(0, 40) 
                     .map((entry) => entry.pick);
 
                 if (!cancelled) {
@@ -511,191 +512,119 @@ const DailyPicks: React.FC = () => {
         };
     }, [history, favouriteTalents, topGenres]);
 
-    const todayLabel = useMemo(
-        () =>
-            new Date().toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-            }),
-        [],
-    );
-
     if (!user) return null;
 
     return (
-        <section className="relative mb-8 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif] tracking-tight antialiased sm:mb-14">
-            <div className="relative overflow-hidden rounded-[32px] border border-white/20 bg-black p-4 shadow-2xl sm:rounded-[38px] sm:p-6">
-                <div className="relative z-10 mb-4 flex flex-col gap-3 border-b border-blue-900/30 pb-4 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-2">
-                        <img
-                            src="/dailypicks.png"
-                            alt="Daily Picks Icon"
-                            className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_0_12px_rgba(59,130,246,0.3)]"
-                        />
+        <section className="relative mb-8 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif] tracking-tight antialiased sm:mb-12 bg-[#050505] -mx-4 px-4 py-6 sm:mx-0 sm:rounded-2xl sm:px-6">
+            <div className="relative z-10 mb-5 flex items-center gap-3">
+                <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+                    For You
+                </h2>
+            </div>
 
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                <h2 className="truncate text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                                    Daily Picks
-                                </h2>
-                                <span className="mb-0.5 rounded-full border border-blue-500/20 bg-blue-950/30 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-blue-400 sm:mb-1">
-                                    For You
-                                </span>
+            <div className="relative z-10">
+                {loading ? (
+                    <div className="flex min-h-[220px] items-center gap-3 overflow-hidden py-2">
+                        {Array.from({ length: 6 }).map((_, index) => (
+                            <div key={index} className="w-32 shrink-0 sm:w-36 md:w-40">
+                                <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-white/[0.03] animate-pulse" />
+                                <div className="mt-2.5 h-3.5 w-4/5 rounded-full bg-white/[0.03] animate-pulse" />
+                                <div className="mt-1.5 h-2.5 w-2/5 rounded-full bg-white/[0.03] animate-pulse" />
                             </div>
-                            <p className="mt-1 text-xs font-medium text-zinc-400">
-                                Fresh picks shaped by what you watch and who you follow
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                        {topGenres.map((genre) => (
-                            <span
-                                key={genre}
-                                className="shrink-0 rounded-full border border-blue-800/40 bg-blue-950/20 px-3 py-1 text-[10px] font-semibold text-white/80"
-                            >
-                                {genre}
-                            </span>
                         ))}
-                        {topGenres.length > 0 && (
-                            <span className="h-1 w-1 shrink-0 rounded-full bg-zinc-800" />
-                        )}
-                        <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800/80 bg-zinc-950 px-3 py-1 text-[10px] font-medium text-zinc-400">
-                            <CalendarDays className="h-3 w-3 text-emerald-600" />
-                            {todayLabel}
-                        </span>
                     </div>
-                </div>
+                ) : items.length > 0 ? (
+                    <>
+                        <div className="-mx-2 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-2 pb-4 pt-1 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4">
+                            {items.slice(0, visibleCount).map((item, index) => {
+                                const year = item.releaseDate
+                                    ? new Date(item.releaseDate).getFullYear()
+                                    : null;
+                                const primaryReason =
+                                    item.talentNames[0] || item.sourceGenres[0] || "";
+                                const isTalentPick = Boolean(item.talentNames.length);
 
-                <div className="relative z-10">
-                    {loading ? (
-                        <div className="flex min-h-[220px] items-center gap-3 overflow-hidden py-2">
-                            {Array.from({ length: 6 }).map((_, index) => (
-                                <div
-                                    key={index}
-                                    className="w-32 shrink-0 sm:w-36"
-                                >
-                                    <div className="aspect-[2/3] animate-pulse rounded-[22px] border border-blue-950 bg-black" />
-                                    <div className="mt-2.5 h-3.5 w-4/5 animate-pulse rounded-full bg-zinc-900" />
-                                </div>
-                            ))}
-                        </div>
-                    ) : items.length > 0 ? (
-                        <>
-                            <div className="-mx-2 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-2 pb-4 pt-1 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4">
-                                {items.map((item, index) => {
-                                    const year = item.releaseDate
-                                        ? new Date(item.releaseDate).getFullYear()
-                                        : null;
-                                    const primaryReason =
-                                        item.talentNames[0] || item.sourceGenres[0] || "";
-                                    const isTalentPick = Boolean(item.talentNames.length);
-
-                                    return (
-                                        <motion.div
-                                            key={`${item.mediaType}-${item.id}`}
-                                            initial={{ opacity: 0, y: 16 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            transition={{
-                                                duration: 0.4,
-                                                delay: Math.min(index * 0.035, 0.3),
-                                                ease: [0.16, 1, 0.3, 1],
-                                            }}
-                                            whileTap={{ scale: 0.96 }}
-                                            className="group w-32 shrink-0 snap-start active:opacity-90 sm:w-36 md:w-40"
-                                        >
-                                            <Link
-                                                to={`/${item.mediaType}/${item.id}`}
-                                                className="block"
-                                            >
-                                                <div className="relative aspect-[2/3] overflow-hidden rounded-[22px] border border-blue-900/30 bg-black shadow-md transition-all duration-500 group-hover:border-white/30 group-hover:shadow-[0_8px_30px_rgba(255,255,255,0.12)]">
-                                                    <img
-                                                        src={item.posterPath}
-                                                        alt={item.title}
-                                                        loading="lazy"
-                                                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                                                    />
-
-                                                    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-                                                        <div className="h-full w-full -translate-x-full -translate-y-full transform bg-gradient-to-br from-transparent via-white/30 to-transparent transition-transform duration-1000 ease-out group-hover:translate-x-full group-hover:translate-y-full" />
-                                                    </div>
-
-                                                    <div className="absolute left-2 right-2 top-2 z-30 flex items-start justify-between gap-1">
-                                                        {item.voteAverage > 0 ? (
-                                                            <span className="flex h-5 items-center gap-1 rounded-full border border-white/10 bg-black/60 px-2 text-[9px] font-bold text-amber-400">
-                                                                <Star className="h-2.5 w-2.5 fill-amber-400" />
+                                return (
+                                    <motion.div
+                                        key={`${item.mediaType}-${item.id}`}
+                                        initial={{ opacity: 0, y: 10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        transition={{
+                                            duration: 0.4,
+                                            delay: Math.min(index * 0.035, 0.3),
+                                            ease: [0.16, 1, 0.3, 1],
+                                        }}
+                                        className="group w-32 shrink-0 snap-start sm:w-36 md:w-40"
+                                    >
+                                        <Link to={`/${item.mediaType}/${item.id}`} className="block">
+                                            <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-zinc-900">
+                                                <img
+                                                    src={item.posterPath}
+                                                    alt={item.title}
+                                                    loading="lazy"
+                                                    className="h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-80"
+                                                />
+                                            </div>
+                                            <div className="px-0.5 pt-2.5">
+                                                <h3 className="truncate text-sm font-bold text-white group-hover:text-zinc-300 transition-colors">
+                                                    {item.title}
+                                                </h3>
+                                                
+                                                <div className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                                                    {item.voteAverage > 0 && (
+                                                        <>
+                                                            <span className="flex items-center gap-0.5">
+                                                                {/* Shiny Gold Star */}
+                                                                <Star className="h-3 w-3 fill-amber-400 text-amber-400 drop-shadow-[0_0_4px_rgba(251,191,36,0.8)]" />
                                                                 {item.voteAverage.toFixed(1)}
                                                             </span>
-                                                        ) : (
-                                                            <span />
-                                                        )}
-
-                                                        <span
-                                                            className={`flex h-5 items-center rounded-full border border-white/10 bg-black/60 px-2 text-[8px] font-black uppercase tracking-wider ${item.mediaType === "tv"
-                                                                ? "text-cyan-400"
-                                                                : "text-white/80"
-                                                                }`}
-                                                        >
-                                                            {item.mediaType === "tv" ? "TV" : "Film"}
-                                                        </span>
-                                                    </div>
-
-                                                    {primaryReason && (
-                                                        <div className="absolute bottom-2 left-2 right-2 z-30">
-                                                            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-[8px] font-bold text-blue-200">
-                                                                {isTalentPick ? (
-                                                                    <UserRound className="h-2.5 w-2.5 shrink-0 text-cyan-400" />
-                                                                ) : (
-                                                                    <Clapperboard className="h-2.5 w-2.5 shrink-0 text-amber-400" />
-                                                                )}
-                                                                <span className="truncate">
-                                                                    {isTalentPick
-                                                                        ? `With ${primaryReason}`
-                                                                        : primaryReason}
-                                                                </span>
-                                                            </span>
-                                                        </div>
+                                                            <span className="text-zinc-600">•</span>
+                                                        </>
                                                     )}
+                                                    <span>{year || "—"}</span>
+                                                    <span className="text-zinc-600">•</span>
+                                                    <span>{item.mediaType === "tv" ? "Series" : "Movie"}</span>
                                                 </div>
-
-                                                <div className="px-1 pt-2.5">
-                                                    <h3 className="truncate text-xs font-bold text-zinc-100 transition-colors duration-200 group-hover:text-blue-400 sm:text-sm">
-                                                        {item.title}
-                                                    </h3>
-                                                    <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-medium text-zinc-500">
-                                                        {item.mediaType === "tv" ? (
-                                                            <Tv className="h-3 w-3 text-cyan-500" />
-                                                        ) : (
-                                                            <Clapperboard className="h-3 w-3 text-amber-500" />
-                                                        )}
-                                                        <span>{year || "—"}</span>
-                                                    </div>
-                                                </div>
-                                            </Link>
-                                        </motion.div>
-                                    );
-                                })}
-                            </div>
-
-                            <div className="mt-1 flex items-center justify-between border-t border-blue-900/30 px-1 pt-3 text-[11px] font-semibold text-zinc-500">
-                                <span>Refreshes with your taste each day</span>
-                                <span>{items.length} picks</span>
-                            </div>
-                        </>
-                    ) : (
-                        <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
-                            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-900/40 bg-black">
-                                <Clapperboard className="h-6 w-6 text-amber-400" />
-                            </div>
-                            <h3 className="text-base font-bold text-white">
-                                Your Daily Picks are warming up
-                            </h3>
-                            <p className="mt-1 max-w-sm text-xs leading-relaxed text-zinc-400">
-                                Watch a few titles or follow your favourite talents and this section will become more personal.
-                            </p>
+                                                {primaryReason && (
+                                                    <p className="mt-1 truncate text-[10px] text-zinc-500 font-medium">
+                                                        {isTalentPick ? `With ${primaryReason}` : primaryReason}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </Link>
+                                    </motion.div>
+                                );
+                            })}
+                            
+                            {/* Load More Button */}
+                            {items.length > visibleCount && (
+                                <div className="flex w-32 shrink-0 items-center justify-center sm:w-36 md:w-40 h-[192px] sm:h-[216px] md:h-[240px]">
+                                    <button 
+                                        onClick={() => setVisibleCount(prev => prev + 10)} 
+                                        className="flex flex-col items-center gap-2 text-zinc-500 hover:text-white transition-colors group"
+                                    >
+                                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/5 border border-white/10 group-hover:bg-white/10 transition-colors">
+                                            <Plus className="h-6 w-6" />
+                                        </div>
+                                        <span className="text-xs font-semibold">Load More</span>
+                                    </button>
+                                </div>
+                            )}
                         </div>
-                    )}
-                </div>
+                    </>
+                ) : (
+                    <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+                        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+                            <Star className="h-5 w-5 text-zinc-400" />
+                        </div>
+                        <h3 className="text-sm font-bold text-white">
+                            Your Daily Picks are warming up
+                        </h3>
+                        <p className="mt-1 max-w-sm text-xs leading-relaxed text-zinc-400">
+                            Watch a few titles or follow your favourite talents and this section will become more personal.
+                        </p>
+                    </div>
+                )}
             </div>
         </section>
     );
