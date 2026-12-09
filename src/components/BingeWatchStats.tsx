@@ -1,3 +1,4 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LabelList, RadarChart, PolarGrid, PolarAngleAxis, Radar } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -6,7 +7,6 @@ import axios from 'axios';
 import { toPng } from 'html-to-image';
 import { RatedMovie } from './Recommendation.tsx';
 
-const TMDB_API_KEY = "859afbb4b98e3b467da9c99ac390e950";
 
 interface HistoryItem {
   id: string;
@@ -199,6 +199,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
     if (history.length > 0) {
       fetchExtraDetails();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [history]);
 
   const allSessions = useMemo<Session[]>(() => {

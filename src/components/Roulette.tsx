@@ -1,3 +1,4 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React,{useState,useEffect,useMemo,useCallback,useRef}from'react';
 import{motion,AnimatePresence,animate,useMotionValue,useSpring}from'framer-motion';
 import{
@@ -10,16 +11,16 @@ import{
 import confetti from'canvas-confetti';
 import{useNavigate}from'react-router-dom';
 
-const API_KEY='859afbb4b98e3b467da9c99ac390e950';
+const API_KEY=TMDB_API_KEY;
 const HISTORY_KEY='cinescape_roulette_history_v2';
 const HISTORY_LIMIT=20;
 const RECENT_EXCLUSION_COUNT=8;
 const MAX_SKIPS=2;
 
 const CARD_WIDTH_MOBILE=125;
-const CARD_HEIGHT_MOBILE=181;
+
 const CARD_WIDTH_DESKTOP=190;
-const CARD_HEIGHT_DESKTOP=275;
+
 const GAP_MOBILE=10;
 const GAP_DESKTOP=16;
 

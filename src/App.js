@@ -4,27 +4,34 @@ import ConditionalRoute from './components/ConditionalRoute.tsx';
 import ProtectedRoute from './components/ProtectedRoute.tsx';
 import License from "./components/License.tsx";
 import CommandMenu from "./components/CommandMenu.tsx";
-import Home from "./Pages/Home.tsx";
-import MyList from "./Pages/MyList.tsx";
+import ShortcutHint from "./components/ShortcutSheet.tsx";
+import { MediaEntityRoute, MemberEntityRoute, SharedListEntityRoute } from "./components/EntityRoute.tsx";
+import Home from "./pages/Home.tsx";
+import MyList from "./pages/MyList.tsx";
+import Review from './pages/Review.tsx';
 import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 
-const Explore = lazy(() => import("./Pages/Explore.tsx"));
-const MovieDetails = lazy(() => import("./Pages/MovieDetails.tsx"));
-const Toprated = lazy(() => import("./Pages/Toprated.jsx"));
-const Talentsdetails = lazy(() => import("./Pages/Talentsdetails.tsx"));
-const LoginPage = lazy(() => import("./Pages/LoginPage.tsx"));
-const ProfilePage = lazy(() => import("./Pages/ProfilePage.tsx"));
-const TalentsProfilePage = lazy(() => import("./Pages/TalentsProfilePage.tsx"));
-const Tvdetails = lazy(() => import("./Pages/Tvdetails.tsx"));
-const Favourites = lazy(() => import("./Pages/Favourites.tsx"));
-const Trending = lazy(() => import("./Pages/Trending.tsx"));
-const Watchlist = lazy(() => import("./Pages/Watchlist.tsx"));
-const Upcoming = lazy(() => import("./Pages/Upcoming.tsx"));
-const SearchResults = lazy(() => import("./Pages/SearchResults.tsx"));
-const HistoryPage = lazy(() => import("./Pages/History.tsx"));
-const DirectorsCut = lazy(() => import("./Pages/DirectorsCut.tsx"));
-const TalentsConnections = lazy(() => import("./Pages/TalentsConnections.tsx"));
+const Explore = lazy(() => import("./pages/Explore.tsx"));
+const MovieDetails = lazy(() => import("./pages/MovieDetails.tsx"));
+const Toprated = lazy(() => import("./pages/Toprated.jsx"));
+const Talentsdetails = lazy(() => import("./pages/Talentsdetails.tsx"));
+const LoginPage = lazy(() => import("./pages/LoginPage.tsx"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage.tsx"));
+const TalentsProfilePage = lazy(() => import("./pages/TalentsProfilePage.tsx"));
+const Tvdetails = lazy(() => import("./pages/Tvdetails.tsx"));
+const Favourites = lazy(() => import("./pages/Favourites.tsx"));
+const Trending = lazy(() => import("./pages/Trending.tsx"));
+const Watchlist = lazy(() => import("./pages/Watchlist.tsx"));
+const Upcoming = lazy(() => import("./pages/Upcoming.tsx"));
+const SearchResults = lazy(() => import("./pages/SearchResults.tsx"));
+const HistoryPage = lazy(() => import("./pages/History.tsx"));
+const DirectorsCut = lazy(() => import("./pages/DirectorsCut.tsx"));
+const TalentsConnections = lazy(() => import("./pages/TalentsConnections.tsx"));
+const Friends = lazy(() => import("./pages/Friends.tsx"));
+const MemberProfile = lazy(() => import("./pages/MemberProfile.tsx"));
+const SharedList = lazy(() => import("./pages/SharedList.tsx"));
+const Settings = lazy(() => import("./pages/Settings.tsx"));
 
 const PageLoader = () => (
   <div className="min-h-[60vh] flex items-center justify-center">
@@ -42,16 +49,19 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<ConditionalRoute />} />
+          <Route path="/shared-list/:ownerUid/:folderId" element={<SharedListEntityRoute>{({ ownerUid, folderId }) => <SharedList routeOwnerUid={ownerUid} routeFolderId={folderId} />}</SharedListEntityRoute>} />
 
           <Route element={<ProtectedRoute />}>
             <Route path="/home" element={<Home />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/members/:uid" element={<MemberEntityRoute>{(routeUid) => <MemberProfile routeUid={routeUid} />}</MemberEntityRoute>} />
             <Route path="/talents" element={<TalentsProfilePage />} />
             <Route path="/explore" element={<Explore />} />
-            <Route path="/movie/:id" element={<MovieDetails />} />
-            <Route path="/talent/:id" element={<Talentsdetails />} />
-            <Route path="/talent/:id/connections" element={<TalentsConnections />} />
-            <Route path="tv/:id" element={<Tvdetails />} />
+            <Route path="/movie/:id" element={<MediaEntityRoute kind="movie">{(routeId) => <MovieDetails routeId={routeId} />}</MediaEntityRoute>} />
+            <Route path="/talent/:id" element={<MediaEntityRoute kind="talent">{(routeId) => <Talentsdetails routeId={routeId} />}</MediaEntityRoute>} />
+            <Route path="/talent/:id/connections" element={<MediaEntityRoute kind="talent">{(routeId) => <TalentsConnections routeId={routeId} />}</MediaEntityRoute>} />
+            <Route path="tv/:id" element={<MediaEntityRoute kind="tv">{(routeId) => <Tvdetails routeId={routeId} />}</MediaEntityRoute>} />
             <Route path="/top-rated" element={<Toprated />} />
             <Route path="/favourites" element={<Favourites />} />
             <Route path="/trending" element={<Trending />} />
@@ -61,6 +71,9 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/directors-cut" element={<DirectorsCut />} />
             <Route path="/mylist" element={<MyList />} />
+            <Route path="/activity" element={<Friends />} />
+            <Route path="/friends" element={<Friends />} />
+            <Route path="/reviews" element={<Review />} />
           </Route>
         </Routes>
       </Suspense>
@@ -119,6 +132,7 @@ function App() {
           isOpen={isCmdMenuOpen}
           onClose={() => setIsCmdMenuOpen(false)}
         />
+        <ShortcutHint />
         <License />
       </div>
     </BrowserRouter>

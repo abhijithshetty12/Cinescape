@@ -1,3 +1,4 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -32,7 +33,7 @@ type CommandItem = {
   keywords?: string[];
 };
 
-const API_KEY = '859afbb4b98e3b467da9c99ac390e950';
+const API_KEY = TMDB_API_KEY;
 
 const getImageUrl = (r: SearchResult) => {
   const path = r.media_type === 'person' ? r.profile_path : r.poster_path;

@@ -1,8 +1,9 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { db } from '../firebase.ts';
+import { db } from '../config/firebase.ts';
 import { collection, query, orderBy, onSnapshot, doc, deleteDoc, updateDoc } from 'firebase/firestore';
-import { Star, Trash2, LucideCalendarDays, MessageSquare, Quote, Edit3, X, Check, Clapperboard, Tv, Loader2, Film, Share2, Download, Edit2, Heart, Pencil, Sparkles, RotateCcw, MoreHorizontal, Image as ImageIcon, Search, SlidersHorizontal, ChevronDown, Pin, PinOff, Eye, EyeOff, ShieldAlert, Bookmark } from 'lucide-react';
+import { Star, Trash2, LucideCalendarDays, MessageSquare, Quote, Edit3, X, Check, Clapperboard, Tv, Loader2, Film, Share2, Download, Edit2, Heart, Sparkles, RotateCcw, MoreHorizontal, Image as ImageIcon, Search, SlidersHorizontal, ChevronDown, Pin, PinOff, Eye, EyeOff, ShieldAlert, Bookmark } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import * as htmlToImage from 'html-to-image';
@@ -52,7 +53,6 @@ type ReviewFilter = 'all' | '9' | '8' | '7' | 'favorites' | 'rewatches';
 type ShareTheme = 'minimal' | 'cinematic' | 'poster' | 'backdrop';
 type ShareTextSize = 'small' | 'medium' | 'large';
 
-const TMDB_API_KEY = '859afbb4b98e3b467da9c99ac390e950';
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 
 const normalizeImageUrl = (value?: string | null, size = 'original') => {
@@ -125,12 +125,6 @@ const getHistoryMeta = (data: any): HistoryMeta => {
     watchCount: dates.length,
     watchedDates: dates,
   };
-};
-
-const getFiveStarRating = (rating?: number) => {
-  if (rating === undefined || Number.isNaN(rating)) return 0;
-  const normalized = rating > 5 ? rating / 2 : rating;
-  return Math.max(0, Math.min(5, normalized));
 };
 
 const ShareRatingStars = ({ rating, size = 18, gap = 2 }: { rating: number; size?: number; gap?: number }) => {

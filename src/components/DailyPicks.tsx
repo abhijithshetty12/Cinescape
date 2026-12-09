@@ -1,3 +1,4 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { motion } from "framer-motion";
@@ -5,7 +6,13 @@ import { Star, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext.tsx";
-import { db } from "../firebase.ts";
+import { db } from "../config/firebase.ts";
+import {
+    TasteSignal,
+    buildTasteProfile,
+    explainCandidate,
+    scoreCandidate,
+} from "../services/tasteModel.ts";
 
 type MediaType = "movie" | "tv";
 
@@ -13,7 +20,16 @@ type HistorySignal = {
     id: string;
     mediaType: MediaType;
     genres: string[];
+    watchedAt?: unknown;
 };
+
+const readGenres = (data: Record<string, any>): string[] =>
+    Array.isArray(data.genres)
+        ? data.genres.filter(
+            (genre: unknown): genre is string =>
+                typeof genre === "string" && Boolean(genre.trim()),
+        )
+        : [];
 
 type FavouriteTalentSignal = {
     id: string;
@@ -39,7 +55,6 @@ type GenreMaps = {
     tv: Map<string, number>;
 };
 
-const TMDB_API_KEY = "859afbb4b98e3b467da9c99ac390e950";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
 
@@ -141,6 +156,8 @@ const DailyPicks: React.FC = () => {
     const { user } = useAuth();
 
     const [history, setHistory] = useState<HistorySignal[]>([]);
+    const [watchlistSignals, setWatchlistSignals] = useState<TasteSignal[]>([]);
+    const [ratingSignals, setRatingSignals] = useState<TasteSignal[]>([]);
     const [favouriteTalents, setFavouriteTalents] = useState<
         FavouriteTalentSignal[]
     >([]);
@@ -166,12 +183,8 @@ const DailyPicks: React.FC = () => {
                     return {
                         id: String(data.movieId ?? data.id ?? historyDoc.id),
                         mediaType,
-                        genres: Array.isArray(data.genres)
-                            ? data.genres.filter(
-                                (genre: unknown): genre is string =>
-                                    typeof genre === "string" && Boolean(genre.trim()),
-                            )
-                            : [],
+                        genres: readGenres(data),
+                        watchedAt: data.watchedDate ?? data.addedAt ?? null,
                     };
                 });
 
@@ -206,33 +219,73 @@ const DailyPicks: React.FC = () => {
             () => setFavouriteTalents([]),
         );
 
+        const watchlistUnsubscribe = onSnapshot(
+            collection(db, `users/${user.uid}/watchlist`),
+            (snapshot) => {
+                setWatchlistSignals(
+                    snapshot.docs.map((entry) => {
+                        const data = entry.data();
+                        return {
+                            id: String(data.movieId ?? data.id ?? entry.id),
+                            mediaType: (data.mediaType === "tv" ? "tv" : "movie") as MediaType,
+                            genres: readGenres(data),
+                            watchedAt: data.addedAt ?? null,
+                            source: "watchlist" as const,
+                        };
+                    }),
+                );
+            },
+            () => setWatchlistSignals([]),
+        );
+
+        const ratingsUnsubscribe = onSnapshot(
+            collection(db, `users/${user.uid}/ratings`),
+            (snapshot) => {
+                setRatingSignals(
+                    snapshot.docs
+                        .map((entry) => {
+                            const data = entry.data();
+                            const rating = Number(data.rating);
+                            if (!Number.isFinite(rating) || rating <= 0) return null;
+                            return {
+                                id: String(data.movieId ?? data.id ?? entry.id),
+                                mediaType: (data.mediaType === "tv" ? "tv" : "movie") as MediaType,
+                                genres: readGenres(data),
+                                rating,
+                                watchedAt: data.ratedAt ?? data.updatedAt ?? null,
+                                source: "rating" as const,
+                            };
+                        })
+                        .filter((signal): signal is TasteSignal => signal !== null),
+                );
+            },
+            () => setRatingSignals([]),
+        );
+
         return () => {
             historyUnsubscribe();
             talentsUnsubscribe();
+            watchlistUnsubscribe();
+            ratingsUnsubscribe();
         };
     }, [user?.uid]);
 
-    const topGenres = useMemo(() => {
-        const counts = new Map<string, { label: string; count: number }>();
+    // Live taste signals: watching, rating and queueing all change the model.
+    const signals = useMemo<TasteSignal[]>(() => [
+        ...history.map((item) => ({
+            id: item.id,
+            mediaType: item.mediaType,
+            genres: item.genres,
+            watchedAt: item.watchedAt,
+            source: "history" as const,
+        })),
+        ...ratingSignals,
+        ...watchlistSignals,
+    ], [history, ratingSignals, watchlistSignals]);
 
-        history.forEach((item) => {
-            item.genres.forEach((genre) => {
-                const key = normalizeGenre(genre);
-                if (!key) return;
+    const tasteProfile = useMemo(() => buildTasteProfile(signals), [signals]);
 
-                const previous = counts.get(key);
-                counts.set(key, {
-                    label: previous?.label || genre,
-                    count: (previous?.count || 0) + 1,
-                });
-            });
-        });
-
-        return [...counts.values()]
-            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-            .slice(0, 3)
-            .map((item) => item.label);
-    }, [history]);
+    const topGenres = useMemo(() => tasteProfile.topGenres, [tasteProfile]);
 
     useEffect(() => {
         let cancelled = false;
@@ -462,19 +515,25 @@ const DailyPicks: React.FC = () => {
 
                 const ranked = [...candidates.values()]
                     .map((pick) => {
-                        const personalSignals =
-                            pick.sourceGenres.length * 3.5 +
-                            pick.talentNames.length * 4.5;
-                        const quality =
-                            pick.voteAverage * 0.55 +
-                            Math.min(2.5, Math.log10(pick.voteCount + 1));
+                        // Learned score: genre affinity from the live taste
+                        // profile, plus quality, popularity and favourite talent.
+                        const modelScore = scoreCandidate(
+                            {
+                                genres: pick.sourceGenres,
+                                voteAverage: pick.voteAverage,
+                                voteCount: pick.voteCount,
+                                popularity: pick.popularity,
+                                talentMatch: Math.min(1, pick.talentNames.length / 2),
+                            },
+                            tasteProfile,
+                        );
                         const freshnessTieBreak =
                             (hashString(`${daySeed()}-${pick.mediaType}-${pick.id}`) % 1000) /
                             1000;
 
                         return {
                             pick,
-                            score: personalSignals + quality + freshnessTieBreak * 0.8,
+                            score: modelScore * 10 + freshnessTieBreak * 0.8,
                         };
                     })
                     .sort((a, b) => b.score - a.score);
@@ -510,7 +569,7 @@ const DailyPicks: React.FC = () => {
         return () => {
             cancelled = true;
         };
-    }, [history, favouriteTalents, topGenres]);
+    }, [history, signals, tasteProfile, favouriteTalents, topGenres]);
 
     if (!user) return null;
 
@@ -540,9 +599,11 @@ const DailyPicks: React.FC = () => {
                                 const year = item.releaseDate
                                     ? new Date(item.releaseDate).getFullYear()
                                     : null;
-                                const primaryReason =
-                                    item.talentNames[0] || item.sourceGenres[0] || "";
-                                const isTalentPick = Boolean(item.talentNames.length);
+                                const primaryReason = explainCandidate(
+                                    item.sourceGenres,
+                                    tasteProfile,
+                                    item.talentNames[0],
+                                );
 
                                 return (
                                     <motion.div
@@ -587,7 +648,7 @@ const DailyPicks: React.FC = () => {
                                                 </div>
                                                 {primaryReason && (
                                                     <p className="mt-1 truncate text-[10px] text-zinc-500 font-medium">
-                                                        {isTalentPick ? `With ${primaryReason}` : primaryReason}
+                                                        {primaryReason}
                                                     </p>
                                                 )}
                                             </div>

@@ -1,0 +1,380 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
+import { memberPath, readMemberUid } from '../utils/routes.ts';
+import { Activity as ActivityIcon, ArrowLeft, CalendarDays, Clapperboard, Facebook, Film, Github, Globe, Instagram, Linkedin, ListVideo, MapPin, Star, Tv, Twitter, Users, Youtube } from 'lucide-react';
+import EmptyState from '../components/EmptyState.tsx';
+import PosterImage from '../components/PosterImage.tsx';
+import UserAvatar from '../components/UserAvatar.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
+import {
+  findMemberUidByName,
+  followUser,
+  FollowingRecord,
+  getPublicProfile,
+  PublicProfileRecord,
+  SharedListDirectoryRecord,
+  SocialActivity,
+  subscribeFollowing,
+  subscribeMemberFeed,
+  subscribeMemberPublicCollections,
+  unfollowUser,
+} from '../services/socialService.ts';
+
+type MemberTab = 'lists' | 'activity' | 'watched';
+type WatchedType = 'movie' | 'tv';
+
+type MediaCardItem = {
+  id: string;
+  title: string;
+  posterPath: string;
+  mediaType: 'movie' | 'tv';
+  year?: string;
+  watchedDate?: unknown;
+};
+
+const timestamp = (value: unknown) => {
+  if (value instanceof Date) return value.getTime();
+  if (typeof (value as { toMillis?: unknown })?.toMillis === 'function') return (value as { toMillis: () => number }).toMillis();
+  if (typeof (value as { toDate?: unknown })?.toDate === 'function') return (value as { toDate: () => Date }).toDate().getTime();
+  return 0;
+};
+
+const imageUrl = (value: string) => {
+  if (!value) return '';
+  if (/^(https?:|data:)/i.test(value)) return value;
+  return 'https://image.tmdb.org/t/p/w1280' + (value.startsWith('/') ? value : '/' + value);
+};
+
+const normalizeMediaRouteId = (value: unknown) => String(value ?? '').replace(/^(movie|tv)[-_]/i, '');
+
+const toList = <T,>(value: unknown): T[] => {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === 'object') return Object.values(value as Record<string, T>);
+  return [];
+};
+
+const normalizeMediaItems = (value: unknown, fallbackType: 'movie' | 'tv'): MediaCardItem[] =>
+  toList<Record<string, unknown>>(value)
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const rawType = item.mediaType ?? item.type;
+      const mediaType: 'movie' | 'tv' = rawType === 'tv' ? 'tv' : rawType === 'movie' ? 'movie' : fallbackType;
+      const rawYear = String(item.year ?? item.releaseYear ?? item.releaseDate ?? '').trim();
+      return {
+        id: String(item.id ?? item.movieId ?? item.mediaId ?? ''),
+        title: String(item.title ?? item.name ?? 'Untitled'),
+        posterPath: String(item.posterPath ?? item.poster ?? item.poster_path ?? ''),
+        mediaType,
+        year: rawYear ? rawYear.slice(0, 4) : '',
+        watchedDate: item.watchedDate,
+      };
+    })
+    .filter((item) => Boolean(item.id || item.title));
+
+const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
+  const { uid: uidParam = '' } = useParams();
+  const uid = routeUid || readMemberUid(uidParam);
+  const navigate = useNavigate();
+  const reducedMotion = useReducedMotion();
+  const { user } = useAuth();
+  const [profile, setProfile] = useState<PublicProfileRecord | null>(null);
+  const [following, setFollowing] = useState<FollowingRecord[]>([]);
+  const [publicLists, setPublicLists] = useState<SharedListDirectoryRecord[]>([]);
+  const [events, setEvents] = useState<SocialActivity[]>([]);
+  const [tab, setTab] = useState<MemberTab>('lists');
+  const [watchedType, setWatchedType] = useState<WatchedType>('movie');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const isSelf = Boolean(user?.uid) && user?.uid === uid;
+
+  // A member page must never show the signed-in member in place of another one.
+  useEffect(() => {
+    if (isSelf) navigate('/profile', { replace: true });
+  }, [isSelf, navigate]);
+
+  useEffect(() => {
+    if (!profile?.displayName || isSelf) return;
+    const canonical = memberPath(profile.displayName);
+    if (!canonical || window.location.pathname === canonical) return;
+    let active = true;
+    // Rewrite to the readable URL only when it resolves back to this member.
+    void findMemberUidByName(canonical.split('/').pop() || '').then((resolved) => {
+      if (active && resolved === uid) navigate(canonical, { replace: true });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [uid, profile, isSelf, navigate]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    void getPublicProfile(uid).then((record) => {
+      if (!active) return;
+      setProfile(record);
+      if (record) {
+        const recordData = record as PublicProfileRecord & Record<string, unknown>;
+        const films = normalizeMediaItems(recordData.topFiveFilms ?? recordData.topFiveMovies, 'movie');
+        const shows = normalizeMediaItems(recordData.topFiveShows ?? recordData.topFiveSeries, 'tv');
+        if (!films.length && shows.length) setWatchedType('tv');
+      }
+    }).catch(() => {
+      if (active) setProfile(null);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    const feedStop = subscribeMemberFeed(uid, (items) => {
+      if (active) setEvents(items);
+    }, () => { if (active) setEvents([]); });
+    const listsStop = subscribeMemberPublicCollections(uid, (lists) => {
+      if (active) setPublicLists(lists);
+    }, () => { if (active) setPublicLists([]); });
+    return () => { active = false; feedStop(); listsStop(); };
+  }, [uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    return subscribeFollowing(user.uid, setFollowing, () => setFollowing([]));
+  }, [user?.uid]);
+
+  const isFollowing = useMemo(() => following.some((entry) => entry.ownerUid === uid), [following, uid]);
+
+  const toggleFollow = async () => {
+    if (!user?.uid || !profile || isSelf || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (isFollowing) {
+        await unfollowUser(user.uid, uid);
+        setProfile((current) => current ? { ...current, followersCount: Math.max(0, Number(current.followersCount || 0) - 1) } : current);
+      } else {
+        await followUser(user.uid, uid);
+        setProfile((current) => current ? { ...current, followersCount: Number(current.followersCount || 0) + 1 } : current);
+      }
+    } catch {
+      setError(isFollowing ? 'Could not unfollow this member.' : 'Could not follow this member.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (isSelf) return <main className="min-h-screen bg-black" aria-label="Opening your profile" />;
+  if (loading) return <main className="min-h-screen bg-black px-4 pt-28 text-center text-[13px] text-zinc-500">Loading member profile…</main>;
+  if (!profile) return <main className="min-h-screen bg-black px-4 pt-28"><div className="mx-auto max-w-xl"><EmptyState icon={<Users className="h-5 w-5" />} title="Member profile unavailable" description="This member may have a private profile, or the profile could not be found." action={<Link to="/activity?section=members" className="rounded-full border border-white/12 bg-white/[0.06] px-4 py-2 text-[13px] font-semibold text-zinc-200">Back to Members</Link>} /></div></main>;
+
+  const profileData = profile as PublicProfileRecord & Record<string, unknown>;
+  const showcase = isSelf || profile.profileVisibility !== 'private' || profile.showcaseEnabled === true;
+  const scene = showcase ? imageUrl(profile.profileBannerUrl || '') : '';
+  const favouriteFallback = normalizeMediaItems(profile.favouriteMedia, watchedType).filter((item) => item.mediaType === watchedType);
+  const topFiveFilms = normalizeMediaItems(profileData.topFiveFilms ?? profileData.topFiveMovies, 'movie');
+  const topFiveShows = normalizeMediaItems(profileData.topFiveShows ?? profileData.topFiveSeries, 'tv');
+  const topFive = (watchedType === 'movie' ? topFiveFilms : topFiveShows).length
+    ? (watchedType === 'movie' ? topFiveFilms : topFiveShows)
+    : favouriteFallback.slice(0, 5);
+  const topFiveActors = toList<{ id: string | number; name: string; profilePath?: string }>(profile.topFiveActors);
+  const highestRated = toList<{ id: string | number; title: string; rating: number }>(profile.highestRated);
+  const watched = normalizeMediaItems(profile.recentlyWatched, watchedType)
+    .filter((item) => item.mediaType === watchedType)
+    .sort((left, right) => timestamp(right.watchedDate) - timestamp(left.watchedDate));
+  const recentActivity = [...events].sort((left, right) => timestamp(right.createdAt) - timestamp(left.createdAt)).slice(0, 16);
+
+  const linkIcon = (link: { label: string; url: string }) => {
+    const text = (link.label + ' ' + link.url).toLowerCase();
+    if (text.includes('instagram')) return Instagram;
+    if (/twitter|x\.com|(^|\W)x(\W|$)/.test(text)) return Twitter;
+    if (text.includes('youtube') || text.includes('youtu.be')) return Youtube;
+    if (text.includes('github')) return Github;
+    if (text.includes('linkedin')) return Linkedin;
+    if (text.includes('facebook') || text.includes('fb.com')) return Facebook;
+    if (/letterboxd|imdb|trakt/.test(text)) return Clapperboard;
+    return Globe;
+  };
+
+  const countLabel = (count: unknown) => {
+    const value = Math.max(0, Number(count) || 0);
+    return value === 1 ? '1 title' : value + ' titles';
+  };
+
+  const stats = [
+    ['Seen', String(profile.seenCount || 0)],
+    ['Verdicts', String(profile.verdictCount || 0)],
+    ['Queued', String(profile.queuedCount || 0)],
+    ['Avg verdict', Number(profile.averageRating || 0).toFixed(1)],
+  ];
+
+  const titleCard = (item: MediaCardItem, key: string) => {
+    const routeType = item.mediaType === 'tv' ? 'tv' : 'movie';
+    const routeId = normalizeMediaRouteId(item.id);
+    return (
+      <Link
+        key={key}
+        to={`/${routeType}/${routeId}`}
+        className="group block w-[132px] min-w-0 shrink-0 snap-start overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.035] transition-colors duration-200 hover:border-white/[0.18] sm:w-auto"
+      >
+        <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900">
+          <PosterImage
+            src={item.posterPath}
+            size="w342"
+            alt={item.title}
+            fallbackLabel="Missing poster"
+            sizes="(max-width: 640px) 132px, (max-width: 1024px) 22vw, 16vw"
+            imageClassName="transition duration-500 group-hover:scale-105"
+          />
+        </div>
+        <div className="p-2.5">
+          <p className="line-clamp-1 text-[12px] font-semibold text-zinc-200 group-hover:text-white">{item.title}</p>
+          {item.year && <p className="mt-1 text-[10px] text-zinc-500">{item.year}</p>}
+        </div>
+      </Link>
+    );
+  };
+
+  const tabButton = (active: boolean) => active
+    ? 'min-h-10 rounded-xl bg-white px-4 text-[13px] font-semibold text-zinc-900 shadow-[0_2px_10px_rgba(0,0,0,0.35)] transition-colors duration-200 focus-ring sm:min-w-[132px]'
+    : 'min-h-10 rounded-xl px-4 text-[13px] font-semibold text-zinc-400 transition-colors duration-200 hover:text-white focus-ring sm:min-w-[132px]';
+
+  const profileTabs: Array<[MemberTab, string, typeof ListVideo]> = [
+    ['lists', 'Lists', ListVideo],
+    ['activity', 'Activity', ActivityIcon],
+    ['watched', 'Recently Watched', Film],
+  ];
+
+  return (
+    <main className="relative min-h-screen overflow-x-clip bg-black pb-16 text-white">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[420px] overflow-hidden lg:h-[480px]">
+        {scene
+          ? <div className="absolute inset-0 bg-cover bg-no-repeat" style={{ backgroundImage: `url("${scene}")`, backgroundPosition: `center ${profile.profileScenePosition || 'center'}` }} />
+          : <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_10%,rgba(220,38,38,0.65),transparent_65%),linear-gradient(130deg,#5f1717,#100607)]" />}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-black/25 via-55% to-black" />
+      </div>
+
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-3 pb-14 pt-4 sm:px-6 sm:pt-7">
+        <Link to="/activity?section=members" className="mb-4 inline-flex min-h-10 items-center gap-2 text-[13px] font-semibold text-zinc-400 transition-colors hover:text-white focus-ring">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Members
+        </Link>
+
+        <section className="relative mb-6 pt-[200px] sm:pt-32 lg:pt-36">
+          <div className="relative grid rounded-[26px] border border-white/10 bg-[#050505]/95 shadow-[0_25px_90px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:grid-cols-[280px_minmax(0,1fr)]">
+            <aside className="relative min-w-0 rounded-t-[26px] border-b border-white/10 px-4 pb-6 sm:px-6 lg:rounded-l-[26px] lg:rounded-tr-none lg:border-b-0 lg:border-r lg:px-5 lg:pb-6">
+              <div className="relative z-20 -mt-24 mb-1 w-[112px] sm:-mt-28 sm:w-32 lg:-mt-28 lg:w-[168px]">
+                <div
+                  className="overflow-hidden bg-[#17100c] shadow-[7px_15px_0_-7px_#493020,12px_25px_36px_rgba(0,0,0,.85),inset_0_1px_0_rgba(255,230,180,.5)]"
+                  style={{ clipPath: 'polygon(0 0,100% 0,100% 42%,94% 46%,94% 54%,100% 58%,100% 100%,0 100%,0 58%,6% 54%,6% 46%,0 42%)' }}
+                >
+                  <div className="flex h-[20px] items-center justify-between gap-1 border-b border-dashed border-amber-200/45 bg-[#20140e] px-2 font-mono text-[7px] font-bold tracking-[.08em] text-amber-100"><span>CINESCAPE</span><span>ADMIT ONE</span></div>
+                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120e0c]">
+                    <UserAvatar name={profile.displayName} photo={profile.avatarUrl} mode={profile.avatarUrl ? 'google' : 'initial'} className="absolute inset-0 h-full w-full rounded-none text-6xl" />
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-black/10" />
+                  </div>
+                  <div className="flex h-[20px] items-center justify-between gap-1 border-t border-dashed border-amber-200/45 bg-[#20140e] px-2 font-mono text-[7px] font-semibold tracking-[.03em] text-amber-100"><span>PREMIERE PASS</span><span>01 / 01</span></div>
+                </div>
+              </div>
+
+              <div className="mt-5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-rose-300/75">Cinescape Member</p>
+                <h1 className="mt-1 break-words text-2xl font-semibold tracking-[-0.02em] sm:text-3xl">{profile.displayName}</h1>
+                {profile.username && <p className="mt-1 truncate text-[13px] text-zinc-400">@{profile.username}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-400">
+                  <span>{profile.followersCount || 0} followers</span>
+                  <span aria-hidden="true" className="text-zinc-600">·</span>
+                  <span>{profile.followingCount || 0} following</span>
+                </div>
+                {profile.memberSinceYear && <p className="mt-3 flex items-center gap-1.5 text-[12px] text-zinc-400"><CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />Member since {profile.memberSinceYear}</p>}
+                {profile.location && <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-zinc-400"><MapPin className="h-3.5 w-3.5 shrink-0 text-blue-400" aria-hidden="true" />{profile.location}</p>}
+                {profile.bio && <p className="mt-4 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-300">{profile.bio}</p>}
+                {showcase && profile.profileLinks?.length ? <div className="mt-4 flex max-w-full flex-wrap gap-2">{profile.profileLinks.map((item, index) => {
+                  const Icon = linkIcon(item);
+                  return <a key={item.url + index} href={item.url} target="_blank" rel="noopener noreferrer" aria-label={item.label} title={item.label} className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-300 backdrop-blur-xl transition-colors hover:border-white/20 hover:bg-white/[0.1] hover:text-white focus-ring"><Icon className="h-[18px] w-[18px]" aria-hidden="true" /></a>;
+                })}</div> : null}
+                {!isSelf && showcase && <button type="button" onClick={() => void toggleFollow()} disabled={busy} className={isFollowing ? 'mt-5 min-h-11 w-full rounded-full border border-white/12 bg-white/[0.06] px-5 text-[13px] font-semibold text-zinc-200 transition-colors hover:text-rose-100 disabled:opacity-50 focus-ring lg:w-auto' : 'mt-5 min-h-11 w-full rounded-full bg-white px-5 text-[13px] font-semibold text-zinc-900 transition-colors hover:bg-zinc-200 disabled:opacity-50 focus-ring lg:w-auto'}>{busy ? 'Updating…' : isFollowing ? 'Following' : 'Follow'}</button>}
+                {!isSelf && !showcase && <p className="mt-5 flex items-start gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-[12px] leading-relaxed text-zinc-400"><Users className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />This member keeps their profile private.</p>}
+                {error && <p role="alert" className="mt-3 text-[12px] text-red-300">{error}</p>}
+              </div>
+            </aside>
+
+            <div className="min-w-0 rounded-b-[26px] lg:rounded-r-[26px] lg:rounded-bl-none">
+              {showcase && <section className="grid grid-cols-2 gap-2 border-b border-white/10 p-4 sm:grid-cols-4 sm:p-6">
+                {stats.map(([label, value]) => <div key={label} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 backdrop-blur-xl"><p className="text-xl font-semibold tabular-nums tracking-[-0.01em] text-white sm:text-2xl">{value}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">{label}</p></div>)}
+              </section>}
+
+              {showcase && <section className="border-b border-white/10 p-4 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div><h2 className="text-[17px] font-semibold tracking-[-0.01em] text-white">The Top Five</h2><p className="mt-1 text-[13px] text-zinc-400">Member-selected favourites</p></div>
+                  <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 backdrop-blur-xl">
+                    {(['movie', 'tv'] as const).map((kind) => <button key={kind} type="button" onClick={() => setWatchedType(kind)} aria-pressed={watchedType === kind} className={watchedType === kind ? 'min-h-8 rounded-full bg-white/15 px-3 text-[12px] font-semibold text-white transition-colors focus-ring' : 'min-h-8 rounded-full px-3 text-[12px] font-semibold text-zinc-400 transition-colors hover:text-white focus-ring'}>{kind === 'movie' ? 'Films' : 'Shows'}</button>)}
+                  </div>
+                </div>
+                {topFive.length
+                  ? <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-5">{topFive.map((item, index) => titleCard(item, 'top-' + index))}</div>
+                  : <p className="py-6 text-center text-[13px] text-zinc-500">No Top Five picks shared.</p>}
+              </section>}
+
+              {showcase && <section className="grid gap-6 p-4 sm:grid-cols-2 sm:p-6">
+                <div>
+                  <h2 className="mb-3 text-[15px] font-semibold text-white">Top Five Talents</h2>
+                  {topFiveActors.length
+                    ? <div className="flex flex-wrap gap-2">{topFiveActors.map((talent) => <span key={talent.id} className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3 text-[12px] text-zinc-200 backdrop-blur-xl">{talent.profilePath ? <img src={imageUrl(talent.profilePath)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <Users className="ml-1 h-4 w-4 text-zinc-500" aria-hidden="true" />}<span className="truncate">{talent.name}</span></span>)}</div>
+                    : <p className="text-[13px] text-zinc-500">No talents added.</p>}
+                </div>
+                <div>
+                  <h2 className="mb-3 text-[15px] font-semibold text-white">Highest Rated</h2>
+                  {highestRated.length
+                    ? <ol className="space-y-2">{highestRated.slice(0, 5).map((item) => <li key={item.id} className="flex items-center gap-3 text-[13px]"><span className="min-w-0 flex-1 truncate text-zinc-300">{item.title}</span><span className="inline-flex items-center gap-1 font-semibold tabular-nums text-amber-300"><Star className="h-3 w-3 fill-current" aria-hidden="true" />{Number(item.rating || 0).toFixed(1)}</span></li>)}</ol>
+                    : <p className="text-[13px] text-zinc-500">No ratings shared.</p>}
+                </div>
+              </section>}
+            </div>
+          </div>
+        </section>
+
+        <nav aria-label="Member profile sections" className="grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl sm:inline-flex">
+          {profileTabs.map(([key, label, Icon]) => <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key} className={tabButton(tab === key)}><span className="flex items-center justify-center gap-1.5"><Icon className="h-4 w-4" aria-hidden="true" />{label}</span></button>)}
+        </nav>
+
+        <motion.section
+          key={tab}
+          initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="mt-4 min-h-64 rounded-[26px] border border-white/10 bg-white/[0.025] p-4 backdrop-blur-xl sm:p-6"
+        >
+          {tab === 'lists' && <div>
+            <div className="mb-4 flex items-center gap-2"><ListVideo className="h-4 w-4 text-rose-300" aria-hidden="true" /><h2 className="text-[15px] font-semibold text-white">Public Lists</h2></div>
+            {publicLists.length
+              ? <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">{publicLists.map((list) => {
+                const image = imageUrl(list.coverImage || list.coverBackdrops?.[0] || '');
+                return <Link key={list.folderId} to={'/shared-list/' + uid + '/' + list.folderId} className="group relative isolate flex min-h-40 w-[260px] shrink-0 snap-start items-end overflow-hidden rounded-[22px] border border-white/10 bg-zinc-900 p-4 transition-colors hover:border-white/20 sm:w-auto focus-ring">
+                  {image && <img src={image} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
+                  <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black via-black/70 to-transparent" />
+                  <div><span className="mb-1 inline-flex rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-emerald-100">{list.visibility || 'public'}</span><h3 className="text-[14px] font-semibold text-white">{list.listName}</h3><p className="mt-1 line-clamp-2 text-[12px] text-zinc-300">{list.description}</p><p className="mt-2 text-[10px] text-zinc-400">{countLabel(list.itemCount)}</p></div>
+                </Link>;
+              })}</div>
+              : <EmptyState icon={<ListVideo className="h-5 w-5" />} title="No public lists" description="This member has not shared any My Lists collections publicly." className="min-h-0 py-10" />}
+          </div>}
+
+          {tab === 'activity' && <div>
+            <div className="mb-4 flex items-center gap-2"><ActivityIcon className="h-4 w-4 text-rose-300" aria-hidden="true" /><h2 className="text-[15px] font-semibold text-white">Activity</h2></div>
+            {recentActivity.length
+              ? <ol className="divide-y divide-white/[0.06]">{recentActivity.map((event) => <li key={event.id} className="flex items-start gap-3 py-3"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400"><ActivityIcon className="h-3.5 w-3.5" aria-hidden="true" /></span><p className="text-[13px] leading-relaxed text-zinc-400">{event.type === 'list_shared' && event.folderId ? <>Shared public collection <Link to={'/shared-list/' + uid + '/' + event.folderId} className="font-semibold text-zinc-200 hover:text-white">{event.listName || event.title}</Link></> : <>Added <Link to={`/${event.mediaType === 'tv' ? 'tv' : 'movie'}/${normalizeMediaRouteId(event.movieId)}`} className="font-semibold text-zinc-200 hover:text-white">{event.title}</Link> to <span className="text-zinc-300">{event.listName || 'a shared list'}</span></>}</p></li>)}</ol>
+              : <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title="No recent activity" description="Shared activity will appear here." className="min-h-0 py-10" />}
+          </div>}
+
+          {tab === 'watched' && <div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2"><Film className="h-4 w-4 text-rose-300" aria-hidden="true" /><h2 className="text-[15px] font-semibold text-white">Recently Watched</h2></div>
+              <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 backdrop-blur-xl">{([['movie', 'Movies'], ['tv', 'Series']] as const).map(([kind, label]) => <button key={kind} type="button" onClick={() => setWatchedType(kind)} aria-pressed={watchedType === kind} className={watchedType === kind ? 'min-h-8 rounded-full bg-white/15 px-3 text-[12px] font-semibold text-white transition-colors focus-ring' : 'min-h-8 rounded-full px-3 text-[12px] font-semibold text-zinc-400 transition-colors hover:text-white focus-ring'}>{kind === 'tv' && <Tv className="mr-1 inline h-3 w-3" aria-hidden="true" />}{label}</button>)}</div>
+            </div>
+            {showcase
+              ? watched.length
+                ? <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-6">{watched.map((item, index) => titleCard(item, 'watched-' + index))}</div>
+                : <EmptyState icon={<Film className="h-5 w-5" />} title={'No recent ' + (watchedType === 'tv' ? 'series' : 'movies')} description="Recently watched titles appear here." className="min-h-0 py-10" />
+              : <EmptyState icon={<Film className="h-5 w-5" />} title="Watch history is private" description="This member has not enabled profile showcase sharing." className="min-h-0 py-10" />}
+          </div>}
+        </motion.section>
+      </div>
+    </main>
+  );
+};
+
+export default MemberProfile;

@@ -1,11 +1,15 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, Tv, User, Loader2, AlertCircle, SearchX, ListPlus, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, } from 'lucide-react';
+import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, Tv, User, Loader2, AlertCircle, SearchX, ListPlus, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, BookmarkMinus, Check, Activity, Keyboard } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
-import { db } from '../firebase.ts';
+import { db } from '../config/firebase.ts';
 import { getAuth, signOut } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from '../components/UserAvatar.tsx';
+import { PublicProfileRecord, searchPublicProfiles } from '../services/socialService.ts';
+
+type FolderOption = { id: string; name: string; smartList?: boolean };
 
 interface SearchResult {
   id: number;
@@ -17,21 +21,46 @@ interface SearchResult {
   first_air_date?: string;
   media_type: string;
   known_for_department?: string;
+  ownerUid?: string;
+  username?: string;
+  avatarUrl?: string | null;
+  followersCount?: number;
 }
+
+const mediaKey = (item: SearchResult) => `${item.media_type === 'tv' ? 'tv' : 'movie'}-${item.id}`;
+
+const storedKey = (data: Record<string, any> | undefined, docId: string) => {
+  const fallback = docId.match(/^(movie|tv)[-_](\d+)$/i);
+  const numeric = Number(data?.movieId ?? data?.mediaId ?? data?.id ?? fallback?.[2]);
+  if (!Number.isFinite(numeric) || numeric <= 0) return '';
+  const rawType = data?.mediaType ?? data?.type ?? fallback?.[1];
+  return `${rawType === 'tv' ? 'tv' : 'movie'}-${numeric}`;
+};
+
+const libraryState = () => ({ watchlist: {} as Record<string, string>, history: {} as Record<string, string>, favourite: {} as Record<string, string> });
 
 const Navbar: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [memberResults, setMemberResults] = useState<PublicProfileRecord[]>([]);
+  const [memberLoading, setMemberLoading] = useState(false);
+  const [memberError, setMemberError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isTrayOpen, setIsTrayOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchTab, setSearchTab] = useState<'movie' | 'tv' | 'person'>('movie');
+  const [searchTab, setSearchTab] = useState<'movie' | 'tv' | 'person' | 'members'>('movie');
   const [profileOpen, setProfileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [profileName, setProfileName] = useState('');
   const [avatarMode, setAvatarMode] = useState<AvatarMode>('initial');
+  const [profilePrivate, setProfilePrivate] = useState(false);
+  const [library, setLibrary] = useState(libraryState);
+  const [actionBusy, setActionBusy] = useState('');
+  const [listPickerKey, setListPickerKey] = useState('');
+  const [folderOptions, setFolderOptions] = useState<FolderOption[]>([]);
+  const [folderMember, setFolderMember] = useState<Record<string, boolean>>({});
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -50,7 +79,9 @@ const Navbar: React.FC = () => {
       setAvatarMode(mode);
       setPhotoUrl(mode === 'custom' ? customPhoto : mode === 'google' ? googlePhoto : null);
       setProfileName(getGoogleName(user));
-    }, () => { setPhotoUrl(getGooglePhoto(user)); setAvatarMode(getGooglePhoto(user) ? 'google' : 'initial'); setProfileName(getGoogleName(user)); });
+      setProfilePrivate(data?.profileVisibility === 'private');
+    }, () => { setPhotoUrl(getGooglePhoto(user)); setAvatarMode(getGooglePhoto(user) ? 'google' : 'initial'); setProfileName(getGoogleName(user)); setProfilePrivate(false); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
   useEffect(() => {
@@ -102,7 +133,7 @@ const Navbar: React.FC = () => {
       setLoading(true);
       setError('');
       try {
-        const key = '859afbb4b98e3b467da9c99ac390e950';
+        const key = TMDB_API_KEY;
         const response = await fetch(`https://api.themoviedb.org/3/search/multi?api_key=${key}&query=${encodeURIComponent(searchQuery.trim())}`, { signal: controller.signal });
         if (!response.ok) throw new Error('Search failed');
         const data = await response.json();
@@ -116,12 +147,68 @@ const Navbar: React.FC = () => {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [searchQuery, searchOpen]);
 
+  useEffect(() => {
+    const term = searchQuery.trim();
+    if (!searchOpen || term.replace(/^@/, '').length < 2) {
+      setMemberResults([]);
+      setMemberLoading(false);
+      setMemberError('');
+      return;
+    }
+    if (!user?.uid) {
+      setMemberResults([]);
+      setMemberLoading(false);
+      setMemberError('Sign in to search members.');
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setMemberLoading(true);
+      setMemberError('');
+      void searchPublicProfiles(term, user.uid).then((results) => {
+        if (active) setMemberResults(results);
+      }).catch(() => {
+        if (active) setMemberError('Member search is unavailable. Please try again.');
+      }).finally(() => {
+        if (active) setMemberLoading(false);
+      });
+    }, 220);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [searchQuery, searchOpen, user?.uid]);
+
+  // Keep the saved-state of Watchlist, History and Favorites in step with the
+  // rest of the app while the search panel is open.
+  useEffect(() => {
+    if (!searchOpen || !user?.uid) return;
+    const uid = user.uid;
+    const watch = (name: string, apply: (values: Record<string, string>) => void) => onSnapshot(
+      collection(db, 'users', uid, name),
+      (snapshot) => {
+        const next: Record<string, string> = {};
+        snapshot.docs.forEach((entry) => {
+          const key = storedKey(entry.data(), entry.id);
+          if (key) next[key] = entry.id;
+        });
+        apply(next);
+      },
+      () => apply({}),
+    );
+    const stops = [
+      watch('watchlist', (values) => setLibrary((current) => ({ ...current, watchlist: values }))),
+      watch('history', (values) => setLibrary((current) => ({ ...current, history: values }))),
+      watch('favouriteMedia', (values) => setLibrary((current) => ({ ...current, favourite: values }))),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [searchOpen, user?.uid]);
+
+  useEffect(() => { setListPickerKey(''); }, [searchOpen, searchTab]);
+
   const closePanels = () => { setIsTrayOpen(false); setSearchOpen(false); setProfileOpen(false); };
   const openSearch = () => { setIsTrayOpen(false); setProfileOpen(false); setSearchOpen(true); };
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    navigate(`/search?query=${encodeURIComponent(searchQuery.trim())}`);
+    navigate(`/search?query=${encodeURIComponent(searchQuery.trim())}${searchTab === 'members' ? '&category=members' : ''}`);
     setSearchQuery('');
     closePanels();
   };
@@ -135,38 +222,205 @@ const Navbar: React.FC = () => {
     catch (e) { setError('Unable to sign out. Please try again.'); }
   };
 
+  const canEditLibrary = () => {
+    if (user?.uid) return true;
+    setError('Sign in to save titles to your library.');
+    return false;
+  };
+
+  const payloadFor = (item: SearchResult) => ({
+    movieId: item.id,
+    mediaId: item.id,
+    mediaType: item.media_type === 'tv' ? 'tv' : 'movie',
+    title: item.title || item.name || 'Untitled',
+    name: item.name || '',
+    posterPath: item.poster_path || '',
+    releaseDate: item.release_date || '',
+    first_air_date: item.first_air_date || '',
+    overview: item.overview || '',
+    vote_average: Number(item.vote_average) || 0,
+  });
+
+  const toggleWatchlist = async (item: SearchResult) => {
+    if (!canEditLibrary() || !user?.uid) return;
+    const key = mediaKey(item);
+    const existingDoc = library.watchlist[key];
+    setActionBusy('watchlist:' + key);
+    setLibrary((current) => {
+      const next = { ...current.watchlist };
+      if (existingDoc) delete next[key]; else next[key] = key;
+      return { ...current, watchlist: next };
+    });
+    try {
+      if (existingDoc) await deleteDoc(doc(db, `users/${user.uid}/watchlist/${existingDoc}`));
+      else await setDoc(doc(db, `users/${user.uid}/watchlist/${key}`), { ...payloadFor(item), addedAt: serverTimestamp() }, { merge: true });
+      setError('');
+    } catch {
+      setError('Could not update Watchlist.');
+    } finally { setActionBusy(''); }
+  };
+
+  const toggleHistory = async (item: SearchResult) => {
+    if (!canEditLibrary() || !user?.uid) return;
+    const key = mediaKey(item);
+    const existingDoc = library.history[key];
+    setActionBusy('history:' + key);
+    setLibrary((current) => {
+      const next = { ...current.history };
+      if (existingDoc) delete next[key]; else next[key] = key;
+      return { ...current, history: next };
+    });
+    try {
+      if (existingDoc) await deleteDoc(doc(db, `users/${user.uid}/history/${existingDoc}`));
+      else await setDoc(doc(db, `users/${user.uid}/history/${key}`), { ...payloadFor(item), watchedDate: new Date().toISOString(), watchedDates: [new Date().toISOString()], timestamp: serverTimestamp() }, { merge: true });
+      setError('');
+    } catch {
+      setError('Could not update History.');
+    } finally { setActionBusy(''); }
+  };
+
+  const toggleFavorite = async (item: SearchResult) => {
+    if (!canEditLibrary() || !user?.uid) return;
+    const key = mediaKey(item);
+    const existingDoc = library.favourite[key];
+    setActionBusy('favourite:' + key);
+    setLibrary((current) => {
+      const next = { ...current.favourite };
+      if (existingDoc) delete next[key]; else next[key] = key;
+      return { ...current, favourite: next };
+    });
+    try {
+      if (existingDoc) await deleteDoc(doc(db, `users/${user.uid}/favouriteMedia/${existingDoc}`));
+      else await setDoc(doc(db, `users/${user.uid}/favouriteMedia/${key}`), { ...payloadFor(item), addedAt: serverTimestamp() }, { merge: true });
+      setError('');
+    } catch {
+      setError('Could not update Favorites.');
+    } finally { setActionBusy(''); }
+  };
+
+  const openListPicker = async (item: SearchResult) => {
+    if (!canEditLibrary() || !user?.uid) return;
+    const key = mediaKey(item);
+    if (listPickerKey === key) { setListPickerKey(''); return; }
+    setError('');
+    setListPickerKey(key);
+    setFolderOptions([]);
+    setFolderMember({});
+    try {
+      const snapshot = await getDocs(collection(db, `users/${user.uid}/customWatchlists`));
+      const folders = snapshot.docs
+        .map((entry) => ({ id: entry.id, name: String(entry.data().name || 'Untitled List'), smartList: Boolean(entry.data().smartList) }))
+        .filter((folder) => !folder.smartList);
+      setFolderOptions(folders);
+      const pairs = await Promise.all(folders.map(async (folder) => {
+        const stored = await getDoc(doc(db, `users/${user.uid}/customWatchlists/${folder.id}/items/${key}`)).catch(() => null);
+        return [folder.id, Boolean(stored?.exists())] as const;
+      }));
+      setFolderMember(Object.fromEntries(pairs));
+    } catch {
+      setError('Could not load your lists.');
+    }
+  };
+
+  const toggleFolderItem = async (item: SearchResult, folder: FolderOption) => {
+    if (!user?.uid) return;
+    const key = mediaKey(item);
+    const present = Boolean(folderMember[folder.id]);
+    setActionBusy('folder:' + folder.id + ':' + key);
+    try {
+      if (present) await deleteDoc(doc(db, `users/${user.uid}/customWatchlists/${folder.id}/items/${key}`));
+      else await setDoc(doc(db, `users/${user.uid}/customWatchlists/${folder.id}/items/${key}`), {
+        id: item.id,
+        movieId: item.id,
+        mediaId: item.id,
+        type: item.media_type === 'tv' ? 'tv' : 'movie',
+        mediaType: item.media_type === 'tv' ? 'tv' : 'movie',
+        title: item.title || item.name || 'Untitled',
+        poster: item.poster_path || '',
+        posterPath: item.poster_path || '',
+        releaseYear: (item.release_date || item.first_air_date || '').slice(0, 4),
+        releaseDate: item.release_date || item.first_air_date || '',
+        overview: item.overview || '',
+        voteAverage: Number(item.vote_average) || 0,
+        genres: [],
+        addedAt: serverTimestamp(),
+      }, { merge: true });
+      await updateDoc(doc(db, `users/${user.uid}/customWatchlists/${folder.id}`), { updatedAt: serverTimestamp() }).catch(() => undefined);
+      setFolderMember((current) => ({ ...current, [folder.id]: !present }));
+    } catch {
+      setError('Could not update that list.');
+    } finally { setActionBusy(''); }
+  };
+
   const navItems = [
     { label: 'Explore', path: '/explore', sectionId: 'explore', icon: Compass },
     { label: 'Top Rated', path: '/top-rated', sectionId: 'top-rated', icon: Award },
     { label: 'My List', path: '/mylist', sectionId: 'mylist', icon: ListPlus },
     { label: 'Talents', path: '/talents', sectionId: 'talents', icon: Users },
-    { label: 'Favorites', path: '/favourites', sectionId: 'favourites', icon: Heart }
+    { label: 'Favorites', path: '/favourites', sectionId: 'favourites', icon: Heart },
+    { label: 'Activity', path: '/activity', sectionId: 'activity', icon: Activity },
   ];
   const movies = searchResults.filter(result => result.media_type === 'movie');
   const tvShows = searchResults.filter(result => result.media_type === 'tv');
   const talents = searchResults.filter(result => result.media_type === 'person');
+  const members: SearchResult[] = memberResults.map((person, index) => ({
+    id: index,
+    media_type: 'member',
+    name: person.displayName,
+    ownerUid: person.ownerUid,
+    username: person.username,
+    avatarUrl: person.avatarUrl,
+    followersCount: person.followersCount,
+  }));
 
   const searchGroups = [
     { id: 'movie' as const, label: 'Films', icon: Clapperboard, items: movies, tone: 'text-rose-300', active: 'border-rose-400/30 bg-gradient-to-r from-rose-500/25 via-rose-400/10 to-black/15 text-rose-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(244,63,94,0.08)]', dot: 'bg-rose-400' },
     { id: 'tv' as const, label: 'Shows', icon: Tv, items: tvShows, tone: 'text-sky-300', active: 'border-sky-400/30 bg-gradient-to-r from-sky-500/25 via-sky-400/10 to-black/15 text-sky-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(14,165,233,0.08)]', dot: 'bg-sky-400' },
-    { id: 'person' as const, label: 'Talents', icon: Users, items: talents, tone: 'text-emerald-300', active: 'border-emerald-400/30 bg-gradient-to-r from-emerald-500/25 via-emerald-400/10 to-black/15 text-emerald-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(16,185,129,0.08)]', dot: 'bg-emerald-400' }
+    { id: 'person' as const, label: 'Talents', icon: User, items: talents, tone: 'text-emerald-300', active: 'border-emerald-400/30 bg-gradient-to-r from-emerald-500/25 via-emerald-400/10 to-black/15 text-emerald-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(16,185,129,0.08)]', dot: 'bg-emerald-400' },
+    { id: 'members' as const, label: 'Members', icon: Users, items: members, tone: 'text-violet-300', active: 'border-violet-400/30 bg-gradient-to-r from-violet-500/25 via-violet-400/10 to-black/15 text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(139,92,246,0.08)]', dot: 'bg-violet-400' }
   ];
   const activeGroup = searchGroups.find(group => group.id === searchTab) || searchGroups[0];
   const SearchDropdownContent = () => (
     <div className="mt-2 overflow-hidden rounded-2xl border border-white/[0.13] bg-white/[0.035] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_35px_rgba(0,0,0,0.28)] backdrop-blur-2xl">
-      <div className="grid grid-cols-3 gap-1.5 border-b border-white/10 px-1.5 py-2 sm:gap-2 sm:px-2">
-        {searchGroups.map(group => <button key={group.id} type="button" onClick={() => setSearchTab(group.id)} className={`flex min-w-0 items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-semibold transition-all duration-200 sm:gap-1.5 sm:px-3 sm:text-xs ${searchTab === group.id ? group.active : 'border-transparent bg-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}><group.icon className={`h-3.5 w-3.5 ${searchTab === group.id ? group.tone : ''}`} />{group.label}<span className={`rounded-full px-1.5 py-0.5 text-[9px] tabular-nums sm:text-[10px] ${searchTab === group.id ? "border border-white/10 bg-black/25 text-zinc-200" : "text-zinc-500"}`}>{group.items.length}</span></button>)}
+      <div className="grid grid-cols-4 gap-1 border-b border-white/10 px-1.5 py-2 sm:gap-2 sm:px-2">
+        {searchGroups.map(group => <button key={group.id} type="button" onClick={() => setSearchTab(group.id)} className={`flex min-w-0 items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[9px] font-semibold transition-all duration-200 sm:gap-1.5 sm:px-2 sm:text-xs ${searchTab === group.id ? group.active : 'border-transparent bg-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}><group.icon className={`h-3.5 w-3.5 ${searchTab === group.id ? group.tone : ''}`} />{group.label}<span className={`rounded-full px-1.5 py-0.5 text-[9px] tabular-nums sm:text-[10px] ${searchTab === group.id ? "border border-white/10 bg-black/25 text-zinc-200" : "text-zinc-500"}`}>{group.items.length}</span></button>)}
       </div>
+      {searchTab === 'members' && <p className="border-b border-white/5 px-3 py-2 text-[10px] leading-snug text-zinc-500">Members who set their profile to Public appear here{user?.uid ? '' : ' (sign in to search)'}.</p>}
       <div className="max-h-[min(55dvh,490px)] overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin] [scrollbar-color:#555_transparent]">
-        {loading ? <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin text-red-400" />Searching...</div> : error ? <div className="flex items-center gap-2 px-3 py-8 text-sm text-rose-300"><AlertCircle className="h-4 w-4" />{error}</div> : activeGroup.items.length === 0 ? <div className="flex flex-col items-center gap-2 py-10 text-sm text-zinc-500"><SearchX className="h-6 w-6" />No {activeGroup.label.toLowerCase()} found</div> : activeGroup.items.map(result => {
+        {searchTab === 'members' ? memberLoading ? <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin text-violet-300" />Searching members...</div> : memberError ? <div className="flex items-center gap-2 px-3 py-8 text-sm text-rose-300"><AlertCircle className="h-4 w-4" />{memberError}</div> : memberResults.length === 0 ? <div className="flex flex-col items-center gap-2 py-10 text-sm text-zinc-500"><SearchX className="h-6 w-6" />No members found</div> : memberResults.map(person => <button type="button" key={person.ownerUid} onClick={() => { navigate('/members/' + person.ownerUid); closePanels(); }} className="group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.075] focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400/60"><span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-zinc-900 text-zinc-500">{person.avatarUrl ? <img src={person.avatarUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <User className="h-4 w-4" />}</span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-zinc-200 group-hover:text-white">{person.displayName}</span><span className="mt-0.5 block truncate text-[10px] text-zinc-500">{person.username ? '@' + person.username : 'Cinescape Member'}{person.memberSinceYear ? ' · Member since ' + person.memberSinceYear : ''} · {person.followersCount || 0} followers</span></span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" /></button>) : loading ? <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin text-red-400" />Searching...</div> : error ? <div className="flex items-center gap-2 px-3 py-8 text-sm text-rose-300"><AlertCircle className="h-4 w-4" />{error}</div> : activeGroup.items.length === 0 ? <div className="flex flex-col items-center gap-2 py-10 text-sm text-zinc-500"><SearchX className="h-6 w-6" />No {activeGroup.label.toLowerCase()} found</div> : activeGroup.items.map(result => {
           const imagePath = result.media_type === 'person' ? result.profile_path : result.poster_path;
           const year = (result.release_date || result.first_air_date || '').slice(0, 4);
           const department = result.known_for_department?.trim() || 'Talent';
-          return <button type="button" key={`${result.media_type}-${result.id}`} onClick={() => handleResultClick(result.id, result.media_type)} className="group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.075] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60">
-            <div className="h-12 w-9 shrink-0 overflow-hidden rounded-md border border-white/10 bg-zinc-900">{imagePath ? <img src={`https://image.tmdb.org/t/p/w92${imagePath}`} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-zinc-600"><Film className="h-4 w-4" /></div>}</div>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 transition group-hover:text-white">{result.title || result.name}</span>
-            <span className="max-w-[88px] shrink-0 text-right text-[10px] leading-tight text-zinc-400 sm:max-w-[110px] sm:text-[11px]">{result.media_type === 'person' ? department : (year || '—')}</span>
-          </button>;
+          const key = mediaKey(result);
+          const isTitle = result.media_type !== 'person';
+          const inWatchlist = Boolean(library.watchlist[key]);
+          const inHistory = Boolean(library.history[key]);
+          const isFavorite = Boolean(library.favourite[key]);
+          const actionButton = 'flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white/[0.09] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60 disabled:opacity-40';
+          return <div key={`${result.media_type}-${result.id}`} className="rounded-xl transition-colors hover:bg-white/[0.075]">
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => handleResultClick(result.id, result.media_type)} className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60">
+                <div className="h-12 w-9 shrink-0 overflow-hidden rounded-md border border-white/10 bg-zinc-900">{imagePath ? <img src={`https://image.tmdb.org/t/p/w92${imagePath}`} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-zinc-600"><Film className="h-4 w-4" /></div>}</div>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 transition group-hover:text-white">{result.title || result.name}</span>
+                <span className="max-w-[70px] shrink-0 text-right text-[10px] leading-tight text-zinc-400 sm:max-w-[110px] sm:text-[11px]">{result.media_type === 'person' ? department : (year || '—')}</span>
+              </button>
+              {isTitle && <div className="flex shrink-0 items-center gap-0.5 pr-1">
+                <button type="button" disabled={actionBusy === 'watchlist:' + key} onClick={() => void toggleWatchlist(result)} aria-pressed={inWatchlist} aria-label={inWatchlist ? `Remove ${result.title || result.name} from Watchlist` : `Add ${result.title || result.name} to Watchlist`} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} className={`${actionButton} ${inWatchlist ? 'text-blue-300' : ''}`}>{inWatchlist ? <BookmarkMinus className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}</button>
+                <button type="button" disabled={actionBusy === 'history:' + key} onClick={() => void toggleHistory(result)} aria-pressed={inHistory} aria-label={inHistory ? `Remove ${result.title || result.name} from History` : `Mark ${result.title || result.name} as watched`} title={inHistory ? 'Remove from History' : 'Mark as watched'} className={`${actionButton} ${inHistory ? 'text-emerald-300' : ''}`}><Check className="h-4 w-4" /></button>
+                <button type="button" disabled={actionBusy === 'favourite:' + key} onClick={() => void toggleFavorite(result)} aria-pressed={isFavorite} aria-label={isFavorite ? `Remove ${result.title || result.name} from Favorites` : `Add ${result.title || result.name} to Favorites`} title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={`${actionButton} ${isFavorite ? 'text-rose-300' : ''}`}><Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} /></button>
+                <button type="button" onClick={() => void openListPicker(result)} aria-expanded={listPickerKey === key} aria-label={`Manage lists for ${result.title || result.name}`} title="Manage list" className={`${actionButton} ${listPickerKey === key ? 'text-violet-300' : ''}`}><ListPlus className="h-4 w-4" /></button>
+              </div>}
+            </div>
+            {isTitle && listPickerKey === key && <div className="mx-2.5 mb-2 rounded-xl border border-white/10 bg-black/45 p-2">
+              <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Manage list</p>
+              {folderOptions.length
+                ? folderOptions.map((folder) => <button key={folder.id} type="button" disabled={Boolean(actionBusy)} onClick={() => void toggleFolderItem(result, folder)} aria-pressed={Boolean(folderMember[folder.id])} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-zinc-300 transition-colors hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60">
+                  <span className={folderMember[folder.id] ? 'flex h-4 w-4 items-center justify-center rounded border border-emerald-400/40 bg-emerald-400/15 text-emerald-300' : 'flex h-4 w-4 items-center justify-center rounded border border-white/15 text-transparent'}><Check className="h-3 w-3" /></span>
+                  <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                </button>)
+                : <p className="px-1 py-1 text-[11px] text-zinc-500">No custom lists yet. Create one in My List.</p>}
+            </div>}
+          </div>;
         })}
       </div>
     </div>
@@ -176,7 +430,8 @@ const Navbar: React.FC = () => {
     { label: 'My List', detail: 'Saved for later', icon: ListPlus, path: '/mylist' },
     { label: 'Watched', detail: 'Your viewing history', icon: Eye, path: '/history' },
     { label: 'Watchlist', detail: 'Your watchlist', icon: Bookmark, path: '/watchlist' },
-    { label: 'Favorites', detail: 'Loved it', icon: Heart, path: '/favourites' }
+    { label: 'Favorites', detail: 'Loved it', icon: Heart, path: '/favourites' },
+    { label: "Director's Cut", detail: 'Cinematic lineage map', icon: Clapperboard, path: '/directors-cut' }
   ];
 
   return (
@@ -205,8 +460,10 @@ const Navbar: React.FC = () => {
               </button>
               {profileOpen && <div className="absolute right-0 top-full mt-3 w-[min(300px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-white/10 bg-[#090909] p-2 shadow-[0_20px_65px_rgba(0,0,0,0.8)]">
                 <div className="border-b border-white/10 px-3 py-3"><p className="truncate text-sm font-semibold text-white">{profileName || user?.displayName || 'Cinescape account'}</p><p className="mt-1 truncate text-xs text-zinc-500">{user?.email || 'Your account'}</p></div>
+                {profilePrivate && <Link to="/settings" onClick={closePanels} className="mt-2 flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] leading-snug text-amber-200 hover:bg-amber-400/15"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>Your profile is private. Turn it public to show up in member search and activity.</span></Link>}
                 <Link to="/profile" onClick={closePanels} className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white"><User className="h-4 w-4" />Profile</Link>
-                <div className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-500"><Settings className="h-4 w-4" />Settings <span className="ml-auto text-[10px]">Coming soon</span></div>
+                <Link to="/settings" onClick={closePanels} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white"><Settings className="h-4 w-4" />Settings</Link>
+                <button type="button" onClick={() => { closePanels(); window.dispatchEvent(new CustomEvent('cinescape:shortcuts')); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-zinc-300 hover:bg-white/10 hover:text-white"><Keyboard className="h-4 w-4" />Keyboard shortcuts<span className="ml-auto rounded border border-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500">?</span></button>
                 <button type="button" onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-zinc-300 hover:bg-red-500/10 hover:text-red-400"><LogOut className="h-4 w-4" />Sign out</button>
                 {error && <p className="px-3 py-2 text-xs text-red-400">{error}</p>}
               </div>}
@@ -224,6 +481,7 @@ const Navbar: React.FC = () => {
             {navItems.map(item => { const active = location.pathname === item.path; return <Link key={item.path} to={item.path} onClick={closePanels} className={`flex items-center gap-4 rounded-xl px-3 py-2.5 text-[14px] transition ${active ? 'border border-red-400/20 bg-gradient-to-r from-red-500/15 to-white/[0.035] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]' : 'border border-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}><item.icon className={`h-[19px] w-[19px] ${active ? 'text-red-500' : ''}`} /><span>{item.label}</span>{active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-red-500" />}</Link>; })}
           </div>
           <div className="my-2 h-px bg-white/10" />
+          <button type="button" onClick={() => { closePanels(); window.dispatchEvent(new CustomEvent('cinescape:shortcuts')); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-zinc-400 hover:bg-white/5 hover:text-white"><Keyboard className="h-[18px] w-[18px]" /><span>Keyboard shortcuts</span><span className="ml-auto rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-500">?</span></button>
           <Link to="/profile" onClick={closePanels} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] text-zinc-300 hover:bg-white/5 hover:text-white"><UserAvatar name={profileName || getGoogleName(user)} photo={photoUrl} mode={avatarMode} className="h-8 w-8 rounded-full text-sm" /><span className="min-w-0 flex-1 truncate font-medium">{profileName || user?.displayName || user?.email?.split("@")[0] || "Profile"}</span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" /></Link>
           <div className="mt-2 flex items-center justify-center gap-2">
             <img src="/Cinescape_Logo.svg" alt="" className="h-4 w-4 object-contain" />

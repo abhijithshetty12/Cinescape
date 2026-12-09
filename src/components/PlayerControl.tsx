@@ -181,10 +181,11 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
                       onChange(item.id);
                       setIsOpen(false);
                     }}
-                    className={`flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[11px] transition-all duration-200 active:scale-[0.98] ${isItemActive
-                      ? 'border border-white/[0.09] bg-white/[0.09] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
-                      : 'border border-transparent font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-white'
-                      }`}
+                    className={`flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[11px] transition-all duration-200 active:scale-[0.98] ${
+                      isItemActive
+                        ? 'border border-white/[0.09] bg-white/[0.09] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                        : 'border border-transparent font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-white'
+                    }`}
                   >
                     <span className={isItemActive ? 'text-white' : 'text-zinc-500'}>
                       {item.icon}
@@ -205,8 +206,9 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
 
       <div
         ref={containerRef}
-        className={`hidden sm:flex flex-wrap relative bg-zinc-950/40 backdrop-blur-md rounded-xl border border-white/[0.04] shadow-2xl ${vertical ? 'flex-col p-1.5 w-full gap-1' : 'items-center justify-center p-1 w-fit max-w-full'
-          }`}
+        className={`hidden sm:flex flex-wrap relative bg-zinc-950/40 backdrop-blur-md rounded-xl border border-white/[0.04] shadow-2xl ${
+          vertical ? 'flex-col p-1.5 w-full gap-1' : 'items-center justify-center p-1 w-fit max-w-full'
+        }`}
       >
         <div
           style={sliderStyle}
@@ -221,11 +223,13 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
               data-source={id}
               onClick={() => onChange(id)}
               disabled={disabled}
-              className={`relative z-10 flex items-center rounded-lg font-medium tracking-wide transition-all duration-300 select-none disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.97] ${vertical ? 'w-full gap-2.5 px-3 py-2.5 text-[12px]' : 'gap-1.5 px-3.5 py-1.5 text-[11px]'
-                } ${isActive
+              className={`relative z-10 flex items-center rounded-lg font-medium tracking-wide transition-all duration-300 select-none disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.97] ${
+                vertical ? 'w-full gap-2.5 px-3 py-2.5 text-[12px]' : 'gap-1.5 px-3.5 py-1.5 text-[11px]'
+              } ${
+                isActive
                   ? 'text-white font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
                   : 'text-zinc-500 hover:text-zinc-300'
-                }`}
+              }`}
             >
               <span className={`transition-transform duration-300 ${isActive ? 'scale-105 text-white' : 'text-zinc-600'}`}>
                 {icon}
