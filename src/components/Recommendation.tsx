@@ -1,9 +1,14 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { motion } from "framer-motion";
 import { Film, Gem, RefreshCw, Star, Tv } from "lucide-react";
+import {
+  buildTasteProfile,
+  genreSimilarity as tasteGenreSimilarity,
+  scoreCandidate as scoreTasteCandidate,
+} from "../services/tasteModel.ts";
 
-const TMDB_API_KEY = "859afbb4b98e3b467da9c99ac390e950";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
 const CACHE_TTL = 5 * 60 * 1000;
@@ -242,59 +247,11 @@ const mergeCandidate = (
   });
 };
 
-const cosineGenreSimilarity = (
-  candidateGenreIds: number[],
-  profile: GenreProfile,
-) => {
-  if (!candidateGenreIds.length || profile.magnitude === 0) return 0;
-
-  const dot = candidateGenreIds.reduce(
-    (sum, genreId) => sum + (profile.weights[genreId] ?? 0),
-    0,
-  );
-  const candidateMagnitude = Math.sqrt(candidateGenreIds.length);
-  return clamp(dot / (profile.magnitude * candidateMagnitude));
-};
-
-const scoreCandidate = (
-  candidate: Candidate,
-  profile: GenreProfile,
-  hasFavouriteTalents: boolean,
-  hasRatedSeeds: boolean,
-  hasHistorySeeds: boolean,
-) => {
-  const genreScore = cosineGenreSimilarity(candidate.genreIds, profile);
-  const talentScore = candidate.source.talentNames.length
-    ? clamp(candidate.source.talentNames.length / 2)
-    : 0;
-  const ratedScore = candidate.source.ratedSeed ? 1 : 0;
-  const historyScore = candidate.source.historySeed ? 1 : 0;
-  const discoverScore = candidate.source.discover ? 1 : 0;
-  const qualityConfidence = clamp(Math.log10(candidate.voteCount + 1) / 3.2);
-  const qualityScore = clamp(candidate.voteAverage / 10) *
-    (0.55 + 0.45 * qualityConfidence);
-  const popularityScore = clamp(Math.log10(candidate.popularity + 1) / 3.2);
-
-  const components = [
-    { score: genreScore, weight: profile.magnitude > 0 ? 0.46 : 0 },
-    { score: talentScore, weight: hasFavouriteTalents ? 0.28 : 0 },
-    { score: ratedScore, weight: hasRatedSeeds ? 0.11 : 0 },
-    { score: historyScore, weight: hasHistorySeeds ? 0.07 : 0 },
-    { score: discoverScore, weight: profile.magnitude > 0 ? 0.03 : 0 },
-    { score: qualityScore, weight: 0.04 },
-    { score: popularityScore, weight: 0.01 },
-  ];
-
-  const totalWeight = components.reduce((sum, item) => sum + item.weight, 0);
-  const weightedScore = totalWeight
-    ? components.reduce(
-        (sum, item) => sum + item.score * item.weight,
-        0,
-      ) / totalWeight
-    : qualityScore;
-
-  return clamp(weightedScore);
-};
+/** Map the TMDB genre ids of a candidate to names the taste model knows. */
+const genreNamesFor = (candidate: Candidate, idToName: Map<number, string>) =>
+  candidate.genreIds
+    .map((genreId) => idToName.get(genreId))
+    .filter((name): name is string => Boolean(name));
 
 
 const hashSeed = (value: string) => {
@@ -471,6 +428,60 @@ export const RecommendationSection = ({
       const profile = await buildGenreProfile(type, history);
       const candidates = new Map<string, Candidate>();
 
+      // Shared taste model. It learns from the watch history and from the
+      // genres of the titles the user rated. The parent passes live Firestore
+      // data, so this profile is rebuilt whenever the user rates or watches
+      // something and the ranking follows right away.
+      const genreLookup = await getGenreMap(type).catch(
+        () => new Map<string, number>(),
+      );
+      const idToGenreName = new Map<number, string>();
+      genreLookup.forEach((genreId, genreName) =>
+        idToGenreName.set(genreId, genreName),
+      );
+      const ratedGenreSignals = (
+        await Promise.all(
+          ratedMovies
+            .filter((item) => item.mediaType === type && item.rating > 0)
+            .sort((left, right) => right.rating - left.rating)
+            .slice(0, 5)
+            .map(async (item) => {
+              try {
+                const response = await axios.get(
+                  `${TMDB_BASE}/${type}/${item.id}`,
+                  {
+                    params: { api_key: TMDB_API_KEY, language: "en-US" },
+                  },
+                );
+                const genres = (response.data.genres ?? [])
+                  .map((genre: any) => String(genre?.name || ""))
+                  .filter(Boolean);
+                if (!genres.length) return null;
+                return {
+                  id: item.id,
+                  mediaType: type,
+                  genres,
+                  rating: item.rating,
+                  source: "rating" as const,
+                };
+              } catch {
+                return null;
+              }
+            }),
+        )
+      ).filter((signal): signal is NonNullable<typeof signal> => signal !== null);
+
+      const tasteProfile = buildTasteProfile([
+        ...history.map((item) => ({
+          id: item.id,
+          mediaType: (item.mediaType === "tv" ? "tv" : "movie") as MediaType,
+          genres: item.genres || [],
+          watchedAt: item.watchedDate,
+          source: "history" as const,
+        })),
+        ...ratedGenreSignals,
+      ]);
+
       const addResults = (
         results: any[],
         sourcePatch: Partial<CandidateSource>,
@@ -615,24 +626,23 @@ export const RecommendationSection = ({
 
       if (!mountedRef.current || seq !== seqRef.current) return;
 
-      const hasFavouriteTalents = favouriteTalents.length > 0;
-      const hasRatedSeeds = ratedSeeds.length > 0;
-      const hasHistorySeeds = historySeeds.length > 0;
-
       const scoredCandidates = Array.from(candidates.values())
         .filter((candidate) => candidate.posterPath)
         .map((candidate) => {
-          const score = scoreCandidate(
-            candidate,
-            profile,
-            hasFavouriteTalents,
-            hasRatedSeeds,
-            hasHistorySeeds,
+          const genres = genreNamesFor(candidate, idToGenreName);
+          const score = scoreTasteCandidate(
+            {
+              genres,
+              voteAverage: candidate.voteAverage,
+              voteCount: candidate.voteCount,
+              popularity: candidate.popularity,
+              talentMatch: candidate.source.talentNames.length
+                ? Math.min(1, candidate.source.talentNames.length / 2)
+                : 0,
+            },
+            tasteProfile,
           );
-          const genreSimilarity = cosineGenreSimilarity(
-            candidate.genreIds,
-            profile,
-          );
+          const genreSimilarity = tasteGenreSimilarity(genres, tasteProfile);
 
           return {
             candidate,
@@ -669,8 +679,8 @@ export const RecommendationSection = ({
         percentile(popularityValues, 0.62) ||
         (type === "movie" ? 55 : 40);
       const minVotes = type === "movie" ? 100 : 50;
-      const minSimilarity = profile.magnitude > 0 ? 0.34 : 0;
-      const minScore = profile.magnitude > 0 ? 0.38 : 0.2;
+      const minSimilarity = tasteProfile.interactions > 0 ? 0.34 : 0;
+      const minScore = tasteProfile.interactions > 0 ? 0.38 : 0.2;
 
       const scoreHiddenGem = ({
         candidate,

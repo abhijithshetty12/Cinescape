@@ -1,3 +1,4 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useState, useCallback } from "react";
 import { Play, Star, Calendar, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -48,7 +49,7 @@ const Hero = () => {
   const [trendingMovies, setTrendingMovies] = useState<Movie[]>([]);
   const [direction, setDirection] = useState(1);
 
-  const API_KEY = "859afbb4b98e3b467da9c99ac390e950";
+  const API_KEY = TMDB_API_KEY;
   const TRENDING_MOVIES_URL = `https://api.themoviedb.org/3/trending/movie/week?api_key=${API_KEY}`;
   const POPULAR_TV_URL = `https://api.themoviedb.org/3/tv/popular?api_key=${API_KEY}`;
 
@@ -103,6 +104,7 @@ const Hero = () => {
     };
 
     fetchTrendingContent();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

@@ -3,7 +3,7 @@ import {
   auth,
   googleProvider,
   facebookProvider
-} from '../firebase.ts';
+} from '../config/firebase.ts';
 import {
   User,
   onAuthStateChanged,
@@ -13,6 +13,7 @@ import {
   signInWithPopup
 } from 'firebase/auth';
 import Loading from '../components/Loading.tsx';
+import { syncPublicDirectoryProfile } from '../services/socialService.ts';
 
 interface AuthContextType {
   user: User | null;
@@ -37,6 +38,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
+      if (currentUser) {
+        void syncPublicDirectoryProfile(currentUser).catch((error) => {
+          console.warn('Could not sync your public search profile:', error);
+        });
+      }
     });
 
     return () => unsubscribe();

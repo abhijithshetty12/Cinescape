@@ -1,0 +1,459 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function profileIsPublic(uid) {
+      let profilePath = /databases/$(database)/documents/publicProfiles/$(uid);
+      return exists(profilePath)
+        && (!('profileVisibility' in get(profilePath).data)
+          || get(profilePath).data.profileVisibility == 'public');
+    }
+
+    function follows(ownerUid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(ownerUid));
+    }
+
+    function sharingEnabled(ownerUid) {
+      let metaPath = /databases/$(database)/documents/users/$(ownerUid)/sharedWatchlists/main;
+      return profileIsPublic(ownerUid) && exists(metaPath) && get(metaPath).data.enabled == true;
+    }
+
+    function validPublicDirectoryProfile(uid) {
+      return request.resource.data.keys().hasAll([
+          'ownerUid', 'profileVisibility', 'displayName', 'username', 'avatarUrl', 'bio', 'location',
+          'displayNameSearch', 'profileSlug', 'usernameSearch', 'searchTokens', 'updatedAt', 'followersCount',
+          'tasteSharingEnabled', 'tasteKeys', 'followingCount', 'showcaseEnabled',
+          'profileBannerUrl', 'profileBannerTitle', 'profileScenePosition', 'memberSinceYear', 'profileLinks',
+          'favouriteMedia', 'favouriteTalents', 'topFiveFilms', 'topFiveShows', 'topFiveActors',
+          'recentlyWatched', 'highestRated', 'seenCount', 'verdictCount', 'queuedCount', 'averageRating'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'profileVisibility', 'displayName', 'username', 'avatarUrl',
+          'bio', 'location', 'displayNameSearch', 'profileSlug', 'usernameSearch', 'searchTokens', 'updatedAt',
+          'followersCount', 'followingCount', 'tasteSharingEnabled', 'tasteKeys', 'showcaseEnabled',
+          'profileBannerUrl', 'profileBannerTitle', 'profileScenePosition', 'memberSinceYear', 'profileLinks',
+          'favouriteMedia', 'favouriteTalents', 'topFiveFilms', 'topFiveShows', 'topFiveActors',
+          'recentlyWatched', 'highestRated', 'seenCount', 'verdictCount', 'queuedCount', 'averageRating'
+        ])
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.profileVisibility in ['public', 'private']
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.username is string
+        && request.resource.data.username.size() <= 32
+        && (request.resource.data.avatarUrl == null || request.resource.data.avatarUrl is string)
+        && (!('bio' in request.resource.data)
+          || (request.resource.data.bio is string && request.resource.data.bio.size() <= 280))
+        && (!('location' in request.resource.data)
+          || (request.resource.data.location is string && request.resource.data.location.size() <= 100))
+        && request.resource.data.displayNameSearch is string
+        && request.resource.data.displayNameSearch.size() > 0
+        && request.resource.data.displayNameSearch.size() <= 100
+        && request.resource.data.profileSlug is string
+        && request.resource.data.profileSlug.size() <= 100
+        && request.resource.data.usernameSearch is string
+        && request.resource.data.usernameSearch.size() <= 32
+        && request.resource.data.searchTokens is list
+        && request.resource.data.searchTokens.size() <= 250
+        && (!('followersCount' in request.resource.data)
+          || (request.resource.data.followersCount is int && request.resource.data.followersCount >= 0))
+        && (!('followingCount' in request.resource.data)
+          || (request.resource.data.followingCount is int && request.resource.data.followingCount >= 0))
+        && (!('tasteSharingEnabled' in request.resource.data)
+          || request.resource.data.tasteSharingEnabled is bool)
+        && (!('tasteKeys' in request.resource.data)
+          || (request.resource.data.tasteKeys is list
+            && request.resource.data.tasteKeys.size() <= 500
+            && (request.resource.data.tasteSharingEnabled == true || request.resource.data.tasteKeys.size() == 0)))
+        && request.resource.data.showcaseEnabled is bool
+        && request.resource.data.profileBannerUrl is string
+        && request.resource.data.profileBannerUrl.size() <= 150000
+        && request.resource.data.profileBannerTitle is string
+        && request.resource.data.profileBannerTitle.size() <= 100
+        && request.resource.data.profileScenePosition in ['top', 'center', 'bottom']
+        && request.resource.data.memberSinceYear is string
+        && request.resource.data.memberSinceYear.size() <= 4
+        && request.resource.data.profileLinks is list
+        && request.resource.data.profileLinks.size() <= 10
+        && request.resource.data.favouriteMedia is list
+        && request.resource.data.favouriteMedia.size() <= 100
+        && request.resource.data.favouriteTalents is list
+        && request.resource.data.favouriteTalents.size() <= 100
+        && request.resource.data.topFiveFilms is list
+        && request.resource.data.topFiveFilms.size() <= 5
+        && request.resource.data.topFiveShows is list
+        && request.resource.data.topFiveShows.size() <= 5
+        && request.resource.data.topFiveActors is list
+        && request.resource.data.topFiveActors.size() <= 5
+        && request.resource.data.recentlyWatched is list
+        && request.resource.data.recentlyWatched.size() <= 20
+        && request.resource.data.highestRated is list
+        && request.resource.data.highestRated.size() <= 10
+        && request.resource.data.seenCount is int
+        && request.resource.data.seenCount >= 0
+        && request.resource.data.verdictCount is int
+        && request.resource.data.verdictCount >= 0
+        && request.resource.data.queuedCount is int
+        && request.resource.data.queuedCount >= 0
+        && request.resource.data.averageRating is number
+        && request.resource.data.averageRating >= 0
+        && request.resource.data.averageRating <= 10
+        && (request.resource.data.showcaseEnabled == true
+          || (request.resource.data.profileBannerUrl.size() == 0
+            && request.resource.data.profileBannerTitle.size() == 0
+            && request.resource.data.profileScenePosition == 'center'
+            && request.resource.data.memberSinceYear.size() == 0
+            && request.resource.data.profileLinks.size() == 0
+            && request.resource.data.favouriteMedia.size() == 0
+            && request.resource.data.favouriteTalents.size() == 0
+            && request.resource.data.topFiveFilms.size() == 0
+            && request.resource.data.topFiveShows.size() == 0
+            && request.resource.data.topFiveActors.size() == 0
+            && request.resource.data.recentlyWatched.size() == 0
+            && request.resource.data.highestRated.size() == 0
+            && request.resource.data.seenCount == 0
+            && request.resource.data.verdictCount == 0
+            && request.resource.data.queuedCount == 0
+            && request.resource.data.averageRating == 0))
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function validFollowerCountUpdate(uid) {
+      let followerPath = /databases/$(database)/documents/users/$(uid)/followers/$(request.auth.uid);
+      let followingPath = /databases/$(database)/documents/users/$(request.auth.uid)/following/$(uid);
+      let currentCount = resource.data.followersCount is int ? resource.data.followersCount : 0;
+      let nextCount = request.resource.data.followersCount;
+      return signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount'])
+        && nextCount is int
+        && nextCount >= 0
+        && ((nextCount == currentCount + 1
+            && !exists(followerPath)
+            && existsAfter(followerPath)
+            && existsAfter(followingPath))
+          || (nextCount == currentCount - 1
+            && exists(followerPath)
+            && !existsAfter(followerPath)
+            && !existsAfter(followingPath)));
+    }
+
+    function validFollowingRecord(ownerUid) {
+      let profilePath = /databases/$(database)/documents/publicProfiles/$(ownerUid);
+      return exists(profilePath)
+        && (!('profileVisibility' in get(profilePath).data) || get(profilePath).data.profileVisibility == 'public')
+        && request.resource.data.keys().hasAll([
+          'ownerUid', 'displayName', 'username', 'avatarUrl', 'followedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'displayName', 'username', 'avatarUrl', 'followedAt'
+        ])
+        && request.resource.data.ownerUid == ownerUid
+        && request.resource.data.displayName == get(profilePath).data.displayName
+        && request.resource.data.username == get(profilePath).data.username
+        && request.resource.data.avatarUrl == get(profilePath).data.avatarUrl
+        && request.resource.data.followedAt == request.time;
+    }
+
+    function validSharedWatchlistMeta(ownerUid) {
+      return request.resource.data.keys().hasAll([
+          'ownerUid', 'enabled', 'listName', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'enabled', 'listName', 'updatedAt'
+        ])
+        && request.resource.data.ownerUid == ownerUid
+        && request.resource.data.enabled is bool
+        && request.resource.data.listName is string
+        && request.resource.data.listName.size() > 0
+        && request.resource.data.listName.size() <= 40
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function validSharedItem(itemId) {
+      return request.resource.data.keys().hasAll([
+          'id', 'movieId', 'mediaType', 'title', 'posterPath', 'releaseDate', 'genres', 'addedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'movieId', 'mediaType', 'title', 'posterPath', 'releaseDate', 'genres', 'addedAt'
+        ])
+        && request.resource.data.id == itemId
+        && request.resource.data.movieId is int
+        && request.resource.data.movieId > 0
+        && request.resource.data.mediaType in ['movie', 'tv']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.posterPath is string
+        && request.resource.data.releaseDate is string
+        && request.resource.data.genres is list
+        && request.resource.data.addedAt == request.time;
+    }
+
+    function validActivity(ownerUid) {
+      return request.resource.data.actorUid == ownerUid
+        && request.resource.data.actorName is string
+        && request.resource.data.actorName.size() > 0
+        && request.resource.data.profileVisibility == 'public'
+        && request.resource.data.createdAt == request.time
+        && ((request.resource.data.type == 'shared_watchlist_item_added'
+          && request.resource.data.keys().hasAll(['type', 'actorUid', 'actorName', 'title', 'movieId', 'mediaType', 'listName', 'profileVisibility', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'title', 'movieId', 'mediaType', 'posterPath', 'listName', 'profileVisibility', 'createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.movieId is int
+          && request.resource.data.movieId > 0
+          && request.resource.data.mediaType in ['movie', 'tv']
+          && request.resource.data.listName is string
+          && request.resource.data.listName.size() > 0
+          && request.resource.data.listName.size() <= 40
+          && (!('posterPath' in request.resource.data) || request.resource.data.posterPath is string))
+        || (request.resource.data.type == 'list_shared'
+          && request.resource.data.keys().hasAll(['type', 'actorUid', 'actorName', 'title', 'folderId', 'listName', 'visibility', 'profileVisibility', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'title', 'folderId', 'listName', 'visibility', 'profileVisibility', 'createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.folderId is string
+          && request.resource.data.folderId.size() > 0
+          && request.resource.data.listName is string
+          && request.resource.data.listName.size() > 0
+          && request.resource.data.visibility == 'public'
+          && exists(/databases/$(database)/documents/users/$(ownerUid)/customWatchlists/$(request.resource.data.folderId))
+          && get(/databases/$(database)/documents/users/$(ownerUid)/customWatchlists/$(request.resource.data.folderId)).data.visibility == 'public'));
+    }
+
+    function validSharedListDirectory(ownerUid) {
+      return request.resource.data.keys().hasAll(['ownerUid', 'ownerName', 'avatarUrl', 'listName', 'itemCount', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['ownerUid', 'ownerName', 'avatarUrl', 'listName', 'itemCount', 'updatedAt'])
+        && request.resource.data.ownerUid == ownerUid
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() > 0
+        && (request.resource.data.avatarUrl == null || request.resource.data.avatarUrl is string)
+        && request.resource.data.listName is string
+        && request.resource.data.listName.size() > 0
+        && request.resource.data.listName.size() <= 40
+        && request.resource.data.itemCount is int
+        && request.resource.data.itemCount >= 0
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /socialFeed/{eventId} {
+      allow get: if signedIn()
+        && (resource.data.actorUid == request.auth.uid
+          || (resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.actorUid)));
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 50
+        && (resource.data.actorUid == request.auth.uid
+          || (resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.actorUid)));
+      allow create: if signedIn()
+        && request.resource.data.actorUid == request.auth.uid
+        && profileIsPublic(request.auth.uid)
+        && validActivity(request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.actorUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileVisibility'])
+        && request.resource.data.profileVisibility in ['public', 'private'];
+      allow delete: if signedIn()
+        && resource.data.actorUid == request.auth.uid
+        && resource.data.type == 'list_shared';
+    }
+
+    match /memberDirectory/{uid} {
+      // Card-level directory for every member. Private profiles expose only
+      // the picture, name, username and join year that the member chose to show.
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 200;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasAll([
+          'ownerUid', 'displayName', 'username', 'avatarUrl', 'memberSinceYear', 'profileVisibility', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'displayName', 'username', 'avatarUrl', 'memberSinceYear', 'profileVisibility', 'updatedAt'
+        ])
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.username is string
+        && request.resource.data.username.size() <= 32
+        && (request.resource.data.avatarUrl == null || request.resource.data.avatarUrl is string)
+        && request.resource.data.memberSinceYear is string
+        && request.resource.data.memberSinceYear.size() <= 4
+        && request.resource.data.profileVisibility in ['public', 'private']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(uid);
+    }
+
+    match /sharedListDirectory/{ownerUid} {
+      allow get: if signedIn() && (isOwner(ownerUid) || profileIsPublic(ownerUid));
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && (resource.data.ownerUid == request.auth.uid || profileIsPublic(resource.data.ownerUid));
+      allow create, update: if isOwner(ownerUid) && validSharedListDirectory(ownerUid);
+      allow delete: if isOwner(ownerUid);
+    }
+
+    match /sharedCollections/{collectionId} {
+      allow get: if signedIn()
+        && (resource.data.ownerUid == request.auth.uid
+          || (resource.data.visibility == 'public' && resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.ownerUid)));
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && (resource.data.ownerUid == request.auth.uid
+          || (resource.data.visibility == 'public' && resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.ownerUid)));
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.folderId is string
+        && request.resource.data.folderId.size() > 0
+        && request.resource.data.folderId.size() <= 150
+        && collectionId == request.auth.uid + '_' + request.resource.data.folderId
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/customWatchlists/$(request.resource.data.folderId))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/customWatchlists/$(request.resource.data.folderId)).data.visibility == 'public'
+        && profileIsPublic(request.auth.uid)
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() > 0
+        && request.resource.data.ownerName.size() <= 100
+        && (request.resource.data.avatarUrl == null || request.resource.data.avatarUrl is string)
+        && request.resource.data.listName is string
+        && request.resource.data.listName.size() > 0
+        && request.resource.data.listName.size() <= 80
+        && request.resource.data.visibility == 'public'
+        && request.resource.data.profileVisibility == 'public'
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 280
+        && request.resource.data.itemCount is int
+        && request.resource.data.itemCount >= 0
+        && (request.resource.data.coverImage == null
+          || (request.resource.data.coverImage is string && request.resource.data.coverImage.size() <= 1000))
+        && request.resource.data.coverBackdrops is list
+        && request.resource.data.coverBackdrops.size() <= 10
+        && request.resource.data.coverMode is string
+        && request.resource.data.coverMode.size() <= 20
+        && request.resource.data.accent is string
+        && request.resource.data.accent.size() <= 20;
+      allow update: if (signedIn()
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileVisibility', 'visibility'])
+          && request.resource.data.profileVisibility in ['public', 'private']
+          && request.resource.data.visibility in ['public', 'private', 'unlisted'])
+        || (signedIn()
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.profileVisibility == 'public'
+          && profileIsPublic(request.auth.uid)
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid)/customWatchlists/$(request.resource.data.folderId))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)/customWatchlists/$(request.resource.data.folderId)).data.visibility == 'public');
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /sharedCollectionLikes/{collectionId}/members/{memberUid} {
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 500;
+      allow create: if isOwner(memberUid)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == memberUid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(memberUid);
+    }
+
+    match /publicProfiles/{uid} {
+      allow get: if isOwner(uid) || (signedIn() && resource.data.profileVisibility == 'public');
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 50
+        && resource.data.profileVisibility == 'public';
+      allow create: if isOwner(uid) && validPublicDirectoryProfile(uid);
+      allow update: if (isOwner(uid) && validPublicDirectoryProfile(uid)) || validFollowerCountUpdate(uid);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid} {
+      // User documents and all non-social data remain private to their owner.
+      allow read, write: if isOwner(uid);
+
+      match /following/{ownerUid} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && ownerUid != uid
+          && validFollowingRecord(ownerUid);
+        allow update: if false;
+        allow delete: if isOwner(uid);
+      }
+
+      match /followers/{followerUid} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(followerUid)
+          && followerUid != uid
+          && validFollowingRecord(followerUid);
+        allow update: if false;
+        allow delete: if isOwner(uid) || isOwner(followerUid);
+      }
+
+      match /sharedWatchlists/{listId} {
+        allow get: if isOwner(uid) || (signedIn() && profileIsPublic(uid) && listId == 'main' && resource.data.enabled == true);
+        allow list: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && listId == 'main'
+          && validSharedWatchlistMeta(uid);
+        allow delete: if isOwner(uid) && listId == 'main';
+
+        match /items/{itemId} {
+          allow read: if isOwner(uid) || (signedIn() && sharingEnabled(uid));
+          allow create: if isOwner(uid)
+            && sharingEnabled(uid)
+            && validSharedItem(itemId);
+          allow update: if false;
+          allow delete: if isOwner(uid);
+        }
+      }
+
+      match /customWatchlists/{folderId} {
+        allow get: if isOwner(uid) || (signedIn() && profileIsPublic(uid) && resource.data.visibility in ['public', 'unlisted']);
+        allow list: if isOwner(uid);
+        allow create, update, delete: if isOwner(uid);
+
+        match /items/{itemId} {
+          let folderPath = /databases/$(database)/documents/users/$(uid)/customWatchlists/$(folderId);
+          allow read: if isOwner(uid)
+            || (signedIn() && profileIsPublic(uid) && exists(folderPath) && get(folderPath).data.visibility in ['public', 'unlisted']);
+          allow create, update, delete: if isOwner(uid);
+        }
+      }
+
+      match /activity/{eventId} {
+        allow read: if isOwner(uid) || (follows(uid) && sharingEnabled(uid));
+        allow create: if isOwner(uid)
+          && sharingEnabled(uid)
+          && validActivity(uid);
+        allow update, delete: if false;
+      }
+
+      // Existing user-owned collections, including unknown legacy collections, stay private.
+      // Exclude social collections because Firestore combines matching allows with OR semantics.
+      match /{collection}/{document=**} {
+        allow read, write: if isOwner(uid)
+          && collection != 'following'
+          && collection != 'followers'
+          && collection != 'sharedWatchlists'
+          && collection != 'customWatchlists'
+          && collection != 'activity';
+      }
+    }
+
+    // There is intentionally no catch-all allow. All unspecified paths are denied.
+  }
+}

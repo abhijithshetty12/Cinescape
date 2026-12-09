@@ -1,7 +1,8 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useState } from "react";
 import { Star, } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase.ts";
+import { db } from "../config/firebase.ts";
 import PosterImage from './PosterImage.tsx';
 
 interface MovieCardProps {
@@ -25,7 +26,7 @@ const genreMapping: Record<number, string> = {
   10770: "TV Movie", 53: "Thriller", 10752: "War", 37: "Western",
 };
 
-const API_KEY = "859afbb4b98e3b467da9c99ac390e950";
+const API_KEY = TMDB_API_KEY;
 
 const MovieCard: React.FC<MovieCardProps> = ({
   id,

@@ -1,3 +1,4 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Share2, Copy, Check, X, Link2, Star, Loader2, Clapperboard, Tv, Download, Image as ImageIcon, Pencil, RotateCcw, Sparkles, Eye, Heart } from 'lucide-react';
@@ -45,7 +46,6 @@ const STATUS_OPTIONS = [
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 const TMDB_API_BASE = 'https://api.themoviedb.org/3';
-const TMDB_API_KEY = '859afbb4b98e3b467da9c99ac390e950';
 
 const getYear = (date?: string) => {
   if (!date) return '';

@@ -1,13 +1,14 @@
+import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Award, Calendar, Check, ChevronDown, Clapperboard, Copy, Download, Eye, Flame, Heart, Image as ImageIcon, Link2, Loader2, Pencil, RotateCcw, Search, Share2, Sparkles, Star, Trash2, Tv, Tv2, Film, X, Settings2, Type, CheckCircle2 } from "lucide-react";
+import { Award, Calendar, Check, ChevronDown, Clapperboard, Download, Flame, Heart, Image as ImageIcon, Loader2, Pencil, RotateCcw, Search, Share2, Sparkles, Star, Trash2, Tv, Tv2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toPng } from "html-to-image";
 import axios from "axios";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import { collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { db } from "../firebase.ts";
+import { db } from "../config/firebase.ts";
 import { RatedMovie } from "./Recommendation.tsx";
 
 type MediaTypeFilter = "movie" | "tv";
@@ -50,7 +51,7 @@ type ArtworkTab = "poster" | "backdrop";
 type MovieShareTheme = 'minimal' | 'cinematic' | 'poster' | 'backdrop';
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
-const tmdbAPIKey = "859afbb4b98e3b467da9c99ac390e950";
+const tmdbAPIKey = TMDB_API_KEY;
 const releaseYearCache = new Map<string, string>();
 
 const sortOptions: { key: SortKey; label: string }[] = [
@@ -113,25 +114,6 @@ const preloadImage = (src?: string) =>
     image.onerror = () => resolve();
     image.src = src;
   });
-
-const ExactRatingStars = ({ rating, size = 18, gap = 3 }: { rating: number; size?: number; gap?: number }) => (
-  <div className="flex items-center" style={{ gap }}>
-    {Array.from({ length: 10 }, (_, index) => {
-      const starNumber = index + 1;
-      const fill = rating >= starNumber ? 1 : rating >= starNumber - 0.5 ? 0.5 : 0;
-      return (
-        <div key={starNumber} className="relative shrink-0" style={{ width: size, height: size }}>
-          <Star className="absolute inset-0 text-white/20 fill-white/[0.08]" style={{ width: size, height: size }} strokeWidth={1.7} />
-          {fill > 0 && (
-            <div className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
-              <Star className="absolute left-0 top-0 text-amber-300 fill-amber-300 drop-shadow-[0_0_8px_rgba(252,211,77,0.34)]" style={{ width: size, height: size, maxWidth: "none" }} strokeWidth={1.7} />
-            </div>
-          )}
-        </div>
-      );
-    })}
-  </div>
-);
 
 const getMediaType = (item: RatedMovieExt): MediaTypeFilter => {
   const rawType = String(item.mediaType || "").toLowerCase();
@@ -1293,6 +1275,7 @@ export const UserRatingSection = ({
     return () => {
       cancelled = true;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ratedMovies, deletedRatingKeys]);
 
   const getReleaseYear = (item: RatedMovieExt) => {
@@ -1308,6 +1291,7 @@ export const UserRatingSection = ({
       const year = getReleaseYear(item);
       return title.includes(searchTerm.trim().toLowerCase()) && ratingRangeMatch(withComputedRating(item), ratingRange) && decadeMatch(year, decade);
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBaseList, searchTerm, ratingRange, decade, releaseYears, editedRatings]);
 
   const sortedList = useMemo(() => {
@@ -1318,6 +1302,7 @@ export const UserRatingSection = ({
     if (sortKey === "az") list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     if (sortKey === "recent") list.sort((a, b) => new Date(extractRatedAt(b)).getTime() - new Date(extractRatedAt(a)).getTime());
     return list;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredList, sortKey, releaseYears, editedRatings]);
 
   const avgRating = sortedList.length ? (sortedList.reduce((acc, item) => acc + withComputedRating(item), 0) / sortedList.length).toFixed(1) : "0.0";
@@ -1333,6 +1318,7 @@ export const UserRatingSection = ({
       if (yb !== ya) return yb - ya;
       return new Date(extractRatedAt(b)).getTime() - new Date(extractRatedAt(a)).getTime();
     })[0];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedList, releaseYears, editedRatings]);
 
   const remainingMovies = spotlightMovie ? sortedList.filter((item) => item.id !== spotlightMovie.id) : sortedList;
