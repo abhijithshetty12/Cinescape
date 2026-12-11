@@ -320,8 +320,6 @@ export const syncPublicDirectoryProfile = async (user: User): Promise<PublicProf
       ...showcase,
       updatedAt: serverTimestamp(),
     }, { merge: true }),
-    // A small directory entry for every member, private or public. It holds
-    // only the card fields members agreed to show: picture, name, username.
     setDoc(memberDirectoryDoc(user.uid), {
       ownerUid: user.uid,
       displayName: profile.displayName,
@@ -371,11 +369,6 @@ export const setMemberProfileVisibility = async (user: User, visibility: 'public
   await syncPublicDirectoryProfile(user);
 };
 
-/** Prefix search on display name and username. Email is deliberately not indexed or returned. */
-/**
- * Resolve a readable member URL (`/members/jane-doe`) to a profile uid.
- * Direct uid segments still work, so older links keep resolving.
- */
 export const findMemberUidByName = async (segment: string): Promise<string | null> => {
   const raw = decodeURIComponent(String(segment ?? '').trim());
   if (!raw) return null;
@@ -386,9 +379,6 @@ export const findMemberUidByName = async (segment: string): Promise<string | nul
   const slug = slugify(raw);
   if (!slug) return null;
 
-  // A slug query can return any document with the same name, so each match is
-  // checked against its own display name. That stops a member URL from opening
-  // a different member when two profiles share a slug.
   const matchesSlug = (data: Record<string, unknown>) => slugify(String(data?.displayName ?? '')) === slug;
 
   try {
@@ -412,7 +402,6 @@ export const findMemberUidByName = async (segment: string): Promise<string | nul
   return null;
 };
 
-/** Resolve `/shared-list/jane-doe/best-of-2024` to the owner uid and list document id. */
 export const findSharedListByName = async (
   ownerSegment: string,
   listSegment: string
@@ -431,7 +420,6 @@ export const findSharedListByName = async (
     }
   } catch { /* fall back to treating the segment as a legacy list id */ }
 
-  // Legacy links carry the raw list document id in the second segment.
   return wanted ? { ownerUid, folderId: decodeURIComponent(String(listSegment ?? '').trim()) } : null;
 };
 
@@ -461,12 +449,6 @@ const matchesTermLocally = (record: PublicProfileRecord, data: Record<string, an
   return tokens.some((token) => typeof token === 'string' && token.startsWith(term));
 };
 
-/**
- * Search public member profiles by display name or username.
- * The indexed query is tried first. If the index is still building (or not
- * deployed yet) the search falls back to reading public profiles and
- * filtering them in the browser, so the tab never shows "unavailable".
- */
 export const searchPublicProfiles = async (rawTerm: string, excludedUid: string): Promise<PublicProfileRecord[]> => {
   const term = normalizeSearchTerm(rawTerm);
   if (term.length < 2) return [];
@@ -493,8 +475,6 @@ export const searchPublicProfiles = async (rawTerm: string, excludedUid: string)
       if (record) profiles.set(entry.id, record);
     });
   } catch {
-    // Missing or still-building index, or a query error: use the simple
-    // public-profiles read and filter it locally instead.
   }
 
   if (profiles.size === 0) {
@@ -505,7 +485,6 @@ export const searchPublicProfiles = async (rawTerm: string, excludedUid: string)
         if (record && matchesTermLocally(record, entry.data(), term)) profiles.set(entry.id, record);
       });
     } catch {
-      // Keep the empty result; the caller shows the offline message.
     }
   }
 
@@ -674,7 +653,6 @@ export const searchPopularMembers = async (): Promise<PublicProfileRecord[]> => 
   });
 };
 
-/** Every member, including private profiles, with only card-level details. */
 export const listAllMembers = async (excludedUid: string): Promise<PublicProfileRecord[]> => {
   const snapshot = await getDocs(query(memberDirectoryRef, limit(100)));
   return snapshot.docs
@@ -725,12 +703,6 @@ export const searchMembersForYou = async (viewerUid: string): Promise<PublicProf
     .sort((left, right) => (right.tasteMatchPercent || 0) - (left.tasteMatchPercent || 0) || (right.matchedTitleCount || 0) - (left.matchedTitleCount || 0));
 };
 
-/**
- * Report whether a member is visible to others.
- * The owner document and the public directory can be out of date for a moment
- * after a visibility change, so the public copy wins when either copy says
- * "public". A failed read returns "unknown" instead of a wrong "private".
- */
 export const getMemberVisibility = async (uid: string): Promise<'public' | 'private' | 'unknown'> => {
   const [ownSnapshot, directorySnapshot] = await Promise.all([
     getDoc(profileRef(uid)).catch(() => null),
@@ -947,13 +919,6 @@ export const subscribeSocialActivity = (
   (error) => onError(error),
 );
 
-/**
- * Public activity feed.
- * The filtered query needs a composite index. If the index is missing or still
- * building, resubscribe without the filter and drop private events in the
- * browser instead of showing "unavailable".
- */
-/** One member's public activity, without reading the whole community feed. */
 export const subscribeMemberFeed = (
   ownerUid: string,
   onData: (events: SocialActivity[]) => void,
@@ -993,11 +958,6 @@ export const subscribeGlobalSocialFeed = (
   return () => { active = false; stop?.(); };
 };
 
-/**
- * Public collections directory.
- * Falls back to the single-field query when the composite index is not ready,
- * so a public My List still shows up for other members.
- */
 export const subscribeSharedListsDirectory = (
   onData: (records: SharedListDirectoryRecord[]) => void,
   onError: (error: Error) => void,

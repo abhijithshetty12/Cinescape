@@ -270,7 +270,6 @@ const DailyPicks: React.FC = () => {
         };
     }, [user?.uid]);
 
-    // Live taste signals: watching, rating and queueing all change the model.
     const signals = useMemo<TasteSignal[]>(() => [
         ...history.map((item) => ({
             id: item.id,
@@ -515,8 +514,6 @@ const DailyPicks: React.FC = () => {
 
                 const ranked = [...candidates.values()]
                     .map((pick) => {
-                        // Learned score: genre affinity from the live taste
-                        // profile, plus quality, popularity and favourite talent.
                         const modelScore = scoreCandidate(
                             {
                                 genres: pick.sourceGenres,
@@ -635,7 +632,6 @@ const DailyPicks: React.FC = () => {
                                                     {item.voteAverage > 0 && (
                                                         <>
                                                             <span className="flex items-center gap-0.5">
-                                                                {/* Shiny Gold Star */}
                                                                 <Star className="h-3 w-3 fill-amber-400 text-amber-400 drop-shadow-[0_0_4px_rgba(251,191,36,0.8)]" />
                                                                 {item.voteAverage.toFixed(1)}
                                                             </span>
@@ -657,7 +653,6 @@ const DailyPicks: React.FC = () => {
                                 );
                             })}
                             
-                            {/* Load More Button */}
                             {items.length > visibleCount && (
                                 <div className="flex w-32 shrink-0 items-center justify-center sm:w-36 md:w-40 h-[192px] sm:h-[216px] md:h-[240px]">
                                     <button 

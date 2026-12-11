@@ -182,7 +182,6 @@ const HeroBanner = ({
     return () => {
       cancelled = true;
     };
-// eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, mediaType]);
 
   if (!current) return null;
@@ -390,7 +389,6 @@ const Explore = () => {
     setPage(1);
     setHasMore(true);
     loadMedia(1, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaType, searchQuery, sortBy, selectedGenre]);
 
   useEffect(() => {
@@ -440,7 +438,7 @@ const Explore = () => {
 
   if (initialLoading && movies.length === 0) {
     return (
-      <div role="status" className="min-h-screen bg-[#09090b]">
+      <div role="status" className="min-h-[100dvh] bg-[#09090b]">
         <div className="container mx-auto px-3 sm:px-4 py-4 sm:py-6">
           <div className="mb-4 h-[42vh] rounded-[20px] bg-white/[0.03] animate-pulse" />
           <div className="flex items-center gap-2 mb-4">
@@ -456,7 +454,7 @@ const Explore = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] pb-24">
+    <div className="min-h-[100dvh] bg-[#09090b] pb-24">
       <div className="container mx-auto px-3 sm:px-4 pt-2 sm:pt-4 md:pt-6">
         {!searchQuery && <HeroBanner featured={featured} mediaType={mediaType} />}
 

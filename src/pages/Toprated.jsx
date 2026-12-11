@@ -55,7 +55,6 @@ const TopRated = () => {
     };
 
     fetchTopRated();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, mediaType]);
 
   useEffect(() => {
@@ -128,8 +127,7 @@ const TopRated = () => {
   const remainingMedia = media.slice(3);
 
   return (
-    <div className="min-h-screen bg-black text-white relative overflow-hidden font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Segoe_UI',Roboto,sans-serif] tracking-tight selection:bg-amber-500/30">
-      {/* Pitch Black Ambient Golden Glows */}
+    <div className="min-h-[100dvh] bg-black text-white relative overflow-hidden font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Segoe_UI',Roboto,sans-serif] tracking-tight selection:bg-amber-500/30">
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[500px] sm:w-[800px] h-[350px] bg-amber-500/10 blur-[140px] rounded-full opacity-60" />
         <div className="absolute top-1/3 -left-32 w-72 sm:w-80 h-72 sm:h-80 bg-amber-500/5 rounded-full blur-[120px]" />
@@ -168,7 +166,6 @@ const TopRated = () => {
                 </h1>
               </div>
 
-              {/* Media Type Toggle */}
               <div className="relative flex items-center p-1 bg-black/80 backdrop-blur-2xl rounded-2xl border border-white/10 shadow-2xl self-start md:self-auto">
                 <button
                   onClick={() => handleMediaTypeChange("movie")}

@@ -1,12 +1,202 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Globe2, LockKeyhole, Shield } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Clapperboard,
+  Eye,
+  EyeOff,
+  Film,
+  Globe2,
+  Heart,
+  ListChecks,
+  LockKeyhole,
+  SlidersHorizontal,
+  Star,
+  UserCheck,
+} from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
-import { doc, getDoc } from 'firebase/firestore';
+import { TMDB_API_KEY } from '../config/env.ts';
 import { setMemberProfileVisibility } from '../services/socialService.ts';
+import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from '../components/UserAvatar.tsx';
 
 type ProfileVisibility = 'public' | 'private';
+
+interface MemberSnapshot {
+  displayName: string;
+  username: string;
+  joinedYear: string;
+  photoUrl: string | null;
+  avatarMode: AvatarMode;
+}
+
+interface BackdropFrame {
+  id: string;
+  backdropPath: string;
+}
+
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+const SEEN_BACKDROPS_KEY = 'cinescape:settings:seen-backdrops';
+const MAX_SEEN_HISTORY = 90;
+const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/original';
+
+const PROFILE_ITEMS = [
+  {
+    icon: UserCheck,
+    title: 'Member search & discovery',
+    detail: 'Findable by display name or @username',
+  },
+  {
+    icon: Star,
+    title: 'Top Five & ratings',
+    detail: 'Signature picks, scores, and reviews',
+  },
+  {
+    icon: ListChecks,
+    title: 'Watchlists & collections',
+    detail: 'Public lists and curated lineups',
+  },
+  {
+    icon: Heart,
+    title: 'Watch history & taste match',
+    detail: 'Recent logs and compatibility scores',
+  },
+];
+
+const QUICK_ROUTES = [
+  {
+    to: '/profile',
+    icon: Film,
+    accent: 'from-rose-500/25 to-rose-500/5 text-rose-300',
+    title: 'Profile & Top Five',
+    subtitle: 'Update your scene, bio, and favorite films',
+  },
+  {
+    to: '/mylist',
+    icon: ListChecks,
+    accent: 'from-sky-500/25 to-sky-500/5 text-sky-300',
+    title: 'Collections & Lists',
+    subtitle: 'Organize watchlists and custom film folders',
+  },
+  {
+    to: '/directors-cut',
+    icon: Clapperboard,
+    accent: 'from-amber-500/25 to-amber-500/5 text-amber-300',
+    title: "Director's Cut",
+    subtitle: 'Explore filmmaker lineage and connections',
+  },
+];
+
+function shuffleFrames<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function readSeenBackdropIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SEEN_BACKDROPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberBackdropId(id: string) {
+  try {
+    const existing = readSeenBackdropIds().filter((item) => item !== id);
+    existing.push(id);
+    window.localStorage.setItem(SEEN_BACKDROPS_KEY, JSON.stringify(existing.slice(-MAX_SEEN_HISTORY)));
+  } catch {
+    return;
+  }
+}
+
+const CinemaBackdropLayer: React.FC<{
+  isPublic: boolean;
+  frames: BackdropFrame[];
+  activeIndex: number;
+}> = ({ isPublic, frames, activeIndex }) => {
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollY } = useScroll();
+  const opacity = useTransform(scrollY, [0, 500], [1, 0]);
+  const y = useTransform(scrollY, [0, 500], [0, -48]);
+
+  const currentFrame = frames.length > 0 ? frames[activeIndex % frames.length] : null;
+  const nextFrame = frames.length > 1 ? frames[(activeIndex + 1) % frames.length] : null;
+
+  useEffect(() => {
+    if (!nextFrame?.backdropPath) return;
+    const img = new Image();
+    img.src = `${TMDB_BACKDROP_BASE}${nextFrame.backdropPath}`;
+  }, [nextFrame?.backdropPath]);
+
+  return (
+    <motion.div
+      style={{ opacity, y }}
+      className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[580px] overflow-hidden sm:h-[680px]"
+      aria-hidden="true"
+    >
+      <div className="absolute inset-0 bg-[#07080b]" />
+
+      <div
+        className="absolute inset-0"
+        style={{
+          maskImage:
+            'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.96) 56%, rgba(0,0,0,0) 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.96) 56%, rgba(0,0,0,0) 100%)',
+        }}
+      >
+        <AnimatePresence mode="sync">
+          {currentFrame && (
+            <motion.div
+              key={currentFrame.id}
+              initial={{ opacity: 0, scale: prefersReducedMotion ? 1 : 1.05 }}
+              animate={{ opacity: isPublic ? 0.9 : 0.52, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{
+                opacity: { duration: 1.25, ease: EASE_OUT },
+                scale: { duration: 7.5, ease: 'linear' },
+              }}
+              className="absolute inset-0"
+            >
+              <img
+                src={`${TMDB_BACKDROP_BASE}${currentFrame.backdropPath}`}
+                alt=""
+                decoding="async"
+                fetchPriority="high"
+                className={`h-full w-full object-cover object-[center_20%] transition-[filter] duration-700 ${
+                  isPublic ? 'saturate-[1.1] contrast-[1.04]' : 'saturate-[0.42] contrast-[1.05]'
+                }`}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 100% 80% at 50% 24%, transparent 46%, rgba(7,8,11,0.52) 84%, #07080b 100%)',
+        }}
+      />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#07080b]/45 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#07080b] via-[#07080b]/85 to-transparent" />
+    </motion.div>
+  );
+};
 
 const Settings: React.FC = () => {
   const { user } = useAuth();
@@ -15,6 +205,103 @@ const Settings: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [frames, setFrames] = useState<BackdropFrame[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [member, setMember] = useState<MemberSnapshot>({
+    displayName: '',
+    username: '',
+    joinedYear: String(new Date().getFullYear()),
+    photoUrl: null,
+    avatarMode: 'initial',
+  });
+
+  useEffect(() => {
+    let active = true;
+    const fetchCinemaBackdrops = async () => {
+      const randomPage = (max: number) => Math.floor(Math.random() * max) + 1;
+      const urls = [
+        `https://api.themoviedb.org/3/trending/movie/week?api_key=${TMDB_API_KEY}&language=en-US`,
+        `https://api.themoviedb.org/3/trending/tv/week?api_key=${TMDB_API_KEY}&language=en-US`,
+        `https://api.themoviedb.org/3/movie/popular?api_key=${TMDB_API_KEY}&language=en-US&page=${randomPage(4)}`,
+        `https://api.themoviedb.org/3/tv/popular?api_key=${TMDB_API_KEY}&language=en-US&page=${randomPage(4)}`,
+        `https://api.themoviedb.org/3/movie/top_rated?api_key=${TMDB_API_KEY}&language=en-US&page=${randomPage(4)}`,
+        `https://api.themoviedb.org/3/tv/top_rated?api_key=${TMDB_API_KEY}&language=en-US&page=${randomPage(4)}`,
+        `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&language=en-US&sort_by=vote_count.desc&page=${randomPage(4)}`,
+        `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_API_KEY}&language=en-US&sort_by=vote_count.desc&page=${randomPage(3)}`,
+      ];
+
+      try {
+        const responses = await Promise.all(urls.map((url) => fetch(url).catch(() => null)));
+        const payloads = await Promise.all(
+          responses.map((res) => (res && res.ok ? res.json().catch(() => ({ results: [] })) : { results: [] })),
+        );
+
+        const uniqueById = new Map<string, BackdropFrame>();
+        const usedPaths = new Set<string>();
+
+        payloads.forEach((payload, index) => {
+          const fallbackKind = index % 2 === 0 ? 'movie' : 'tv';
+          const list = Array.isArray(payload?.results) ? payload.results : [];
+          list.forEach((entry: any) => {
+            if (typeof entry?.backdrop_path !== 'string' || !entry.backdrop_path) return;
+            const kind = entry.media_type === 'tv' || entry.media_type === 'movie' ? entry.media_type : fallbackKind;
+            const key = `${kind}-${entry.id}`;
+            if (uniqueById.has(key) || usedPaths.has(entry.backdrop_path)) return;
+            usedPaths.add(entry.backdrop_path);
+            uniqueById.set(key, {
+              id: key,
+              backdropPath: entry.backdrop_path,
+            });
+          });
+        });
+
+        const allUnique = Array.from(uniqueById.values());
+        const seenHistory = new Set(readSeenBackdropIds());
+        const freshPool = allUnique.filter((frame) => !seenHistory.has(frame.id));
+        const selectedPool = freshPool.length >= 8 ? freshPool : allUnique;
+        const randomized = shuffleFrames(selectedPool);
+
+        if (active && randomized.length > 0) {
+          rememberBackdropId(randomized[0].id);
+          setActiveIndex(0);
+          setFrames(randomized);
+        }
+      } catch {
+        if (active) setFrames([]);
+      }
+    };
+
+    void fetchCinemaBackdrops();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (frames.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => {
+        const next = current + 1;
+        if (next >= frames.length) {
+          setFrames((prev) => {
+            if (prev.length <= 1) return prev;
+            const lastShown = prev[prev.length - 1];
+            const reshuffled = shuffleFrames(prev);
+            if (reshuffled[0]?.id === lastShown?.id) {
+              const swapIdx = Math.floor(Math.random() * (reshuffled.length - 1)) + 1;
+              [reshuffled[0], reshuffled[swapIdx]] = [reshuffled[swapIdx], reshuffled[0]];
+            }
+            if (reshuffled[0]) rememberBackdropId(reshuffled[0].id);
+            return reshuffled;
+          });
+          return 0;
+        }
+        if (frames[next]) rememberBackdropId(frames[next].id);
+        return next;
+      });
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [frames]);
 
   useEffect(() => {
     if (!user?.uid) {
@@ -27,13 +314,43 @@ const Settings: React.FC = () => {
       .then(async (snapshot) => {
         const data = snapshot.data();
         const savedVisibility: ProfileVisibility = data?.profileVisibility === 'private' ? 'private' : 'public';
-        if (active) setVisibility(savedVisibility);
+        const customPhoto = typeof data?.photoDataUrl === 'string' && data.photoDataUrl ? data.photoDataUrl : null;
+        const googlePhoto = getGooglePhoto(user);
+        const removed = data?.avatarMode === 'removed' || data?.photoRemoved === true;
+        const mode: AvatarMode = removed
+          ? 'removed'
+          : data?.avatarMode === 'initial'
+            ? 'initial'
+            : data?.avatarMode === 'google'
+              ? 'google'
+              : customPhoto
+                ? 'custom'
+                : googlePhoto
+                  ? 'google'
+                  : 'initial';
+        const yearValue =
+          typeof data?.memberSinceYear === 'number' || typeof data?.memberSinceYear === 'string'
+            ? String(data.memberSinceYear)
+            : user.metadata?.creationTime
+              ? String(new Date(user.metadata.creationTime).getFullYear())
+              : String(new Date().getFullYear());
+
+        if (active) {
+          setVisibility(savedVisibility);
+          setMember({
+            displayName: String(data?.displayName || getGoogleName(user) || 'Member'),
+            username: typeof data?.username === 'string' ? data.username : '',
+            joinedYear: yearValue,
+            photoUrl: mode === 'custom' ? customPhoto : mode === 'google' ? googlePhoto : null,
+            avatarMode: mode,
+          });
+        }
         if (data?.profileVisibility !== 'private' && !('profileVisibility' in (data || {}))) {
           await setMemberProfileVisibility(user, 'public');
         }
       })
       .catch(() => {
-        if (active) setError('Could not load your privacy settings.');
+        if (active) setError('Unable to load your privacy preferences.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -51,126 +368,357 @@ const Settings: React.FC = () => {
     try {
       await setMemberProfileVisibility(user, nextVisibility);
       setVisibility(nextVisibility);
-      setMessage(nextVisibility === 'public' ? 'Your profile is now public.' : 'Your profile is now private.');
+      setMessage(
+        nextVisibility === 'public'
+          ? 'Your profile is now public.'
+          : 'Your profile is now private.',
+      );
     } catch {
-      setError('Could not update your privacy settings. Please try again.');
+      setError('Could not update profile visibility. Please try again.');
     } finally {
       setSaving(false);
     }
   };
 
   const isPublic = visibility === 'public';
+  const resolvedName = member.displayName || getGoogleName(user) || 'Member';
 
   return (
-    <main className="min-h-screen overflow-x-clip bg-black px-4 pb-16 pt-20 text-white sm:px-6 sm:pt-24">
-      <div className="mx-auto max-w-3xl">
-        <Link
-          to="/profile"
-          className="mb-5 inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-zinc-500 transition hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Profile
-        </Link>
+    <main className="relative min-h-[100dvh] overflow-x-clip bg-[#07080b] px-4 pb-24 pt-36 text-white sm:px-6 sm:pt-48 md:pt-56">
+      <CinemaBackdropLayer isPublic={isPublic} frames={frames} activeIndex={activeIndex} />
 
-        <header className="mb-6 flex items-center gap-3.5 sm:mb-7">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-rose-400/20 bg-rose-500/10 text-rose-200">
-            <Shield className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[9px] font-black uppercase tracking-[.2em] text-rose-300/75">Account</p>
-            <h1 className="mt-0.5 text-2xl font-black tracking-tight sm:text-3xl">Settings</h1>
-            <p className="mt-1 text-xs text-zinc-400 sm:text-sm">Manage how your Cinescape profile appears to members.</p>
+      <div className="relative z-10 mx-auto max-w-[720px]">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, ease: EASE_OUT }}
+          className="mb-5 flex items-center justify-between gap-3"
+        >
+          <Link
+            to="/profile"
+            className="group inline-flex min-h-10 items-center gap-2 rounded-full bg-black/50 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-2xl transition duration-200 hover:bg-black/70 hover:text-white active:scale-[0.97]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />
+            Profile
+          </Link>
+        </motion.div>
+
+        <motion.header
+          initial={{ opacity: 0, y: 14, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.44, delay: 0.04, ease: EASE_OUT }}
+          className="relative mb-5 overflow-hidden rounded-[28px] bg-[#0d0f15]/72 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.09)] backdrop-blur-3xl backdrop-saturate-[1.65] sm:p-7"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
+          />
+
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-white/[0.14] to-white/[0.04] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_0_0_1px_rgba(255,255,255,0.1)]">
+                <SlidersHorizontal className="h-5 w-5 text-rose-300" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Account
+                </p>
+                <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-white sm:text-[28px]">
+                  Settings
+                </h1>
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-300/85 sm:text-sm">
+                  Control who can view your profile, watch diary, lists, and film ratings across Cinescape.
+                </p>
+              </div>
+            </div>
+
+            {user && (
+              <div className="flex shrink-0 items-center gap-3 rounded-2xl bg-white/[0.045] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-2xl">
+                <UserAvatar
+                  name={resolvedName}
+                  photo={member.photoUrl}
+                  mode={member.avatarMode}
+                  className="h-10 w-10 rounded-full text-sm ring-1 ring-white/15"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-white">{resolvedName}</p>
+                  <p className="truncate text-[11px] text-zinc-400">
+                    {member.username ? `@${member.username}` : user.email || 'Cinescape'}
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-medium text-zinc-500">
+                    Since {member.joinedYear}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
-        </header>
+        </motion.header>
 
-        <section
+        <motion.section
+          initial={{ opacity: 0, y: 14, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.44, delay: 0.09, ease: EASE_OUT }}
           aria-labelledby="privacy-heading"
-          className="rounded-3xl border border-white/[0.08] bg-[#050505]/95 p-4 shadow-[0_20px_70px_rgba(0,0,0,.45)] backdrop-blur-2xl sm:p-6"
+          className="relative overflow-hidden rounded-[28px] bg-[#0d0f15]/78 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.56),inset_0_1px_0_rgba(255,255,255,0.14),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl backdrop-saturate-[1.6] sm:p-7"
         >
-          <div className="mb-4 flex items-center gap-2 sm:mb-5">
-            <LockKeyhole className="h-4 w-4 text-rose-300" />
-            <h2 id="privacy-heading" className="text-sm font-bold text-white">Privacy</h2>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+          />
+
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="privacy-heading" className="text-base font-semibold tracking-tight text-white">
+                Profile visibility
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Choose whether other members can find and explore your profile
+              </p>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors duration-200 ${
+                isPublic
+                  ? 'bg-emerald-500/15 text-emerald-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_0_1px_rgba(52,211,153,0.25)]'
+                  : 'bg-white/[0.07] text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_0_0_1px_rgba(255,255,255,0.1)]'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isPublic ? 'bg-emerald-400' : 'bg-zinc-400'
+                }`}
+              />
+              {saving ? 'Saving…' : isPublic ? 'Public' : 'Private'}
+            </span>
           </div>
 
           {loading ? (
-            <div role="status" className="py-10 text-center text-xs text-zinc-500">
-              Loading privacy settings…
+            <div role="status" className="space-y-3 py-2">
+              <div className="media-skeleton h-14 rounded-2xl" />
+              <div className="media-skeleton h-40 rounded-2xl" />
             </div>
           ) : (
             <>
-              <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                <div className="flex min-w-0 items-start gap-3">
+              <div
+                role="radiogroup"
+                aria-label="Profile visibility"
+                className="grid grid-cols-1 gap-2.5 rounded-2xl bg-black/40 p-1.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.06)] sm:grid-cols-2"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isPublic}
+                  disabled={saving || !user?.uid}
+                  onClick={() => void changeVisibility('public')}
+                  className="relative flex min-h-[72px] cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isPublic && (
+                    <motion.span
+                      layoutId="visibility-segment"
+                      transition={{ type: 'spring', duration: 0.45, bounce: 0.14 }}
+                      className="pointer-events-none absolute inset-0 rounded-[14px] bg-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_20px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.1)]"
+                    />
+                  )}
                   <span
-                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                    className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
                       isPublic
-                        ? 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300'
-                        : 'border-white/[0.08] bg-white/[0.035] text-zinc-400'
+                        ? 'bg-emerald-500/20 text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                        : 'bg-white/[0.04] text-zinc-400'
                     }`}
                   >
-                    {isPublic ? <Globe2 className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
+                    <Globe2 className="h-4 w-4" />
                   </span>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-white">Profile visibility</h3>
-                    <p className="mt-1 max-w-xl text-xs leading-relaxed text-zinc-400">
-                      {isPublic
-                        ? 'Your profile can appear in member search and discovery. Public collections and shared activity can be viewed by signed-in members.'
-                        : 'Your profile is hidden from member search, discovery, public collections, and community activity.'}
+                  <div className="relative min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white">Public</p>
+                    <p className="mt-0.5 text-xs leading-snug text-zinc-400">
+                      Visible in member search and community activity
                     </p>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3 sm:shrink-0 sm:justify-end sm:border-t-0 sm:pt-0">
                   <span
-                    className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                    className={`relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
                       isPublic
-                        ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
-                        : 'border-white/10 bg-white/[0.04] text-zinc-400'
+                        ? 'bg-emerald-400 text-zinc-950'
+                        : 'bg-white/[0.06] text-transparent ring-1 ring-white/15'
                     }`}
                   >
-                    {saving ? 'Saving…' : isPublic ? 'Public' : 'Private'}
+                    <Check className="h-3 w-3 stroke-[2.8]" />
                   </span>
+                </button>
 
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isPublic}
-                    aria-label="Make profile public"
-                    disabled={saving || !user?.uid}
-                    onClick={() => void changeVisibility(isPublic ? 'private' : 'public')}
-                    className="inline-flex min-h-11 min-w-12 cursor-pointer items-center justify-end focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isPublic}
+                  disabled={saving || !user?.uid}
+                  onClick={() => void changeVisibility('private')}
+                  className="relative flex min-h-[72px] cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {!isPublic && (
+                    <motion.span
+                      layoutId="visibility-segment"
+                      transition={{ type: 'spring', duration: 0.45, bounce: 0.14 }}
+                      className="pointer-events-none absolute inset-0 rounded-[14px] bg-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_20px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.1)]"
+                    />
+                  )}
+                  <span
+                    className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
+                      !isPublic
+                        ? 'bg-amber-400/20 text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                        : 'bg-white/[0.04] text-zinc-400'
+                    }`}
                   >
-                    <span
-                      className={`relative block h-7 w-12 rounded-full border transition-colors duration-200 ${
-                        isPublic ? 'border-emerald-400/40 bg-emerald-500/75' : 'border-white/15 bg-zinc-800'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none absolute left-0.5 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                          isPublic ? 'translate-x-[22px]' : 'translate-x-0'
-                        }`}
-                      />
-                    </span>
-                  </button>
-                </div>
+                    <LockKeyhole className="h-4 w-4" />
+                  </span>
+                  <div className="relative min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white">Private</p>
+                    <p className="mt-0.5 text-xs leading-snug text-zinc-400">
+                      Hidden from member search, feeds, and public lists
+                    </p>
+                  </div>
+                  <span
+                    className={`relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+                      !isPublic
+                        ? 'bg-amber-300 text-zinc-950'
+                        : 'bg-white/[0.06] text-transparent ring-1 ring-white/15'
+                    }`}
+                  >
+                    <Check className="h-3 w-3 stroke-[2.8]" />
+                  </span>
+                </button>
               </div>
 
-              <div className="mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs leading-relaxed text-zinc-500 sm:p-4">
-                Your public profile includes your scene, profile links, Top Five picks, ratings, recent watch history, taste matches, lists, and activity. Set your profile to private here to hide it from other members.
+              <div className="mt-5 overflow-hidden rounded-2xl bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_0_1px_rgba(255,255,255,0.06)]">
+                <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    {isPublic ? (
+                      <Eye className="h-3.5 w-3.5 text-emerald-300" />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5 text-zinc-400" />
+                    )}
+                    <span className="text-xs font-medium text-zinc-300">
+                      {isPublic
+                        ? 'Included on your public profile'
+                        : 'Hidden while your profile is private'}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-medium text-zinc-500">
+                    {isPublic ? 'Visible' : 'Off'}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-white/[0.06]">
+                  {PROFILE_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.title}
+                        className="flex items-center justify-between gap-3 px-4 py-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
+                              isPublic
+                                ? 'bg-white/[0.06] text-zinc-200'
+                                : 'bg-white/[0.03] text-zinc-500'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p
+                              className={`truncate text-xs font-semibold transition-colors duration-200 ${
+                                isPublic ? 'text-white' : 'text-zinc-400'
+                              }`}
+                            >
+                              {item.title}
+                            </p>
+                            <p className="truncate text-[11px] text-zinc-500">{item.detail}</p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors duration-200 ${
+                            isPublic
+                              ? 'bg-emerald-500/12 text-emerald-300'
+                              : 'bg-white/[0.05] text-zinc-500'
+                          }`}
+                        >
+                          {isPublic ? 'Shared' : 'Hidden'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </>
           )}
 
-          {message && (
-            <p role="status" className="mt-4 text-xs font-medium text-emerald-300">
-              {message}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="mt-4 text-xs font-medium text-red-300">
-              {error}
-            </p>
-          )}
-        </section>
+          <AnimatePresence mode="wait">
+            {message && (
+              <motion.p
+                key={message}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+                role="status"
+                className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/12 px-3.5 py-2.5 text-xs font-medium text-emerald-200 shadow-[0_0_0_1px_rgba(52,211,153,0.22)]"
+              >
+                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                <span>{message}</span>
+              </motion.p>
+            )}
+
+            {error && (
+              <motion.p
+                key={error}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl bg-rose-500/12 px-3.5 py-2.5 text-xs font-medium text-rose-200 shadow-[0_0_0_1px_rgba(244,63,94,0.24)]"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                <span>{error}</span>
+              </motion.p>
+            )}
+          </AnimatePresence>
+        </motion.section>
+
+        <motion.section
+          initial={{ opacity: 0, y: 14, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.44, delay: 0.14, ease: EASE_OUT }}
+          aria-label="Quick navigation"
+          className="mt-5 overflow-hidden rounded-[26px] bg-[#0d0f15]/76 shadow-[0_20px_60px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.12),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl backdrop-saturate-[1.5]"
+        >
+          <div className="divide-y divide-white/[0.06]">
+            {QUICK_ROUTES.map((route) => {
+              const Icon = route.icon;
+              return (
+                <Link
+                  key={route.to}
+                  to={route.to}
+                  className="group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-white/[0.045] active:scale-[0.995] sm:px-5"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b ${route.accent} shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.08)]`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">{route.title}</p>
+                      <p className="truncate text-xs text-zinc-400">{route.subtitle}</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:text-zinc-200" />
+                </Link>
+              );
+            })}
+          </div>
+        </motion.section>
       </div>
     </main>
   );

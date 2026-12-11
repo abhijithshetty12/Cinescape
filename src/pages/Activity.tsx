@@ -278,7 +278,7 @@ const Activity: React.FC = () => {
 
   if (!user) return null;
 
-  return <main className="relative min-h-[calc(100dvh-76px)] overflow-x-clip bg-[#08080a] pb-24 text-zinc-100">
+  return <main className="relative min-h-[calc(100dvh-var(--navbar-height,76px))] overflow-x-clip bg-[#08080a] pb-24 text-zinc-100">
     <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px] overflow-hidden">
       <div className="absolute -top-52 left-1/2 h-[440px] w-[760px] -translate-x-1/2 rounded-full bg-rose-500/[0.13] blur-[130px]" />
       <div className="absolute -top-40 right-0 h-[320px] w-[460px] rounded-full bg-indigo-500/[0.10] blur-[110px]" />

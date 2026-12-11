@@ -27,12 +27,14 @@ pnpm-debug.log*
 Thumbs.db
 Desktop.ini
 .idea/
-.vscode
+.vscode/
 .eslintcache
 
 # Agent / tooling state (not part of the project)
+.kombai
 .freebuff
 .kilo
+.cloud-attachments/
 
 # Temporary files and archives
 *.zip

@@ -1,8 +1,3 @@
-/* IndexedDB-backed queue for watchlist operations.
-
-Ops are enqueued by the app when offline.
-A service worker drains them on Background Sync or when triggered via postMessage.
-*/
 
 export type WatchlistOpType = 'watchlist_add' | 'watchlist_remove';
 
@@ -53,7 +48,6 @@ function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => P
 }
 
 function makeId() {
-  // Good enough uniqueness for a local queue.
   return `${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
 
@@ -113,8 +107,6 @@ export async function registerWatchlistSync() {
   if (!('serviceWorker' in navigator)) return false;
   const reg = await navigator.serviceWorker.ready;
 
-  // Background Sync is not supported on all browsers.
-  // If unavailable, the app will attempt to flush when coming online.
   const anyReg = reg as any;
   if (anyReg && 'sync' in anyReg) {
     try {
@@ -133,7 +125,6 @@ export async function flushWatchlistOpsFromClient(apply: (op: WatchlistOp) => Pr
   const ops = await getWatchlistOps();
   if (!ops.length) return;
 
-  // Apply sequentially to avoid race conditions
   const succeededIds: string[] = [];
   for (const op of ops) {
     try {
@@ -141,7 +132,6 @@ export async function flushWatchlistOpsFromClient(apply: (op: WatchlistOp) => Pr
       if (op.id) succeededIds.push(op.id);
     } catch (e) {
       console.error('Failed to apply queued watchlist op', op, e);
-      // Stop on first failure to prevent diverging state
       break;
     }
   }

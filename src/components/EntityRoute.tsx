@@ -6,10 +6,6 @@ import { findMemberUidByName, findSharedListByName } from '../services/socialSer
 
 type Resolution<T> = { key: string; value: T | null; failed: boolean };
 
-/**
- * Resolve an async lookup while `key` stays unchanged. The returned value is
- * null until the lookup for the current key settles.
- */
 function useResolved<T>(key: string, load: () => Promise<T | null>): Resolution<T> {
   const [state, setState] = useState<Resolution<T>>({ key: '', value: null, failed: false });
 
@@ -24,15 +20,13 @@ function useResolved<T>(key: string, load: () => Promise<T | null>): Resolution<
         if (active) setState({ key, value: null, failed: true });
       });
     return () => { active = false; };
-    // `load` is rebuilt every render; the key captures what actually changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   return state.key === key ? state : { key, value: null, failed: false };
 }
 
 const Centered = ({ children }: { children: React.ReactNode }) => (
-  <main className="flex min-h-screen items-center justify-center bg-black px-6 text-center text-sm text-zinc-400">
+  <main className="flex min-h-[100dvh] items-center justify-center bg-black px-6 text-center text-sm text-zinc-400">
     {children}
   </main>
 );

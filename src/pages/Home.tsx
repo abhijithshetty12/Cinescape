@@ -212,7 +212,7 @@ const Home = () => {
   };
 
   return (
-    <div className="bg-black min-h-screen text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif] selection:bg-white/20 antialiased relative overflow-x-hidden">
+    <div className="bg-black min-h-[100dvh] text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif] selection:bg-white/20 antialiased relative overflow-x-hidden">
       <div className="fixed top-[-150px] left-1/2 -translate-x-1/2 w-[350px] sm:w-[700px] h-[350px] sm:h-[500px] bg-gradient-to-br from-pink-500/15 via-red-500/10 to-purple-600/10 rounded-full blur-[120px] pointer-events-none z-0" />
       <div className="fixed top-[50%] -left-[150px] w-[300px] h-[300px] bg-blue-500/10 rounded-full blur-[100px] pointer-events-none z-0" />
       <Hero />

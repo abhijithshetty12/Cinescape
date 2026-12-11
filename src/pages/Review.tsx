@@ -14,7 +14,7 @@ const Review: React.FC = () => {
 
   if (!userId) {
     return (
-      <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-14 text-[#F7F8F8] sm:px-6 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif]">
+      <main className="relative isolate flex min-h-[100dvh] items-center justify-center overflow-hidden bg-black px-4 py-14 text-[#F7F8F8] sm:px-6 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif]">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-1/4 top-1/4 h-[300px] w-[300px] rounded-full bg-[#2563EB]/10 blur-[120px]" />
           <div className="absolute bottom-1/4 right-1/4 h-[300px] w-[300px] rounded-full bg-[#A1A1AA]/5 blur-[120px]" />
@@ -45,7 +45,7 @@ const Review: React.FC = () => {
   }
 
   return (
-    <main className="relative isolate min-h-screen overflow-x-hidden bg-black px-4 pb-20 pt-6 text-[#F7F8F8] sm:px-6 sm:pb-24 sm:pt-10 lg:px-8 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif]">
+    <main className="relative isolate min-h-[100dvh] overflow-x-hidden bg-black px-4 pb-20 pt-6 text-[#F7F8F8] sm:px-6 sm:pb-24 sm:pt-10 lg:px-8 font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif]">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute left-1/2 top-0 h-[400px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#2563EB]/5 blur-[120px]" />
       </div>

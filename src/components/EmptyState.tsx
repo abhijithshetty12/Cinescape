@@ -16,23 +16,35 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   action,
   tone = 'neutral',
   className = '',
-}) => (
-  <section
-    role={tone === 'error' ? 'alert' : 'status'}
-    aria-live={tone === 'error' ? 'assertive' : 'polite'}
-    aria-atomic="true"
-    className={`flex min-h-[280px] flex-col items-center justify-center rounded-3xl border border-dashed border-white/[0.09] bg-white/[0.018] px-5 py-12 text-center backdrop-blur-xl ${className}`}
-  >
-    <div
-      aria-hidden="true"
-      className={`mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border ${tone === 'error' ? 'border-red-400/20 bg-red-500/[0.08] text-red-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-500'}`}
+}) => {
+  const isError = tone === 'error';
+
+  return (
+    <section
+      role={isError ? 'alert' : 'status'}
+      aria-live={isError ? 'assertive' : 'polite'}
+      aria-atomic="true"
+      className={`glass-panel flex min-h-[280px] flex-col items-center justify-center rounded-[26px] px-6 py-12 text-center ${className}`}
     >
-      {icon}
-    </div>
-    <h2 className="text-base font-bold tracking-tight text-white">{title}</h2>
-    {description && <p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-500">{description}</p>}
-    {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
-  </section>
-);
+      <div
+        aria-hidden="true"
+        className={`mb-5 flex h-14 w-14 items-center justify-center rounded-full ${
+          isError
+            ? 'bg-red-500/[0.12] text-red-300'
+            : 'bg-white/[0.07] text-zinc-400'
+        }`}
+      >
+        {icon}
+      </div>
+      <h2 className="type-title-3 text-white">{title}</h2>
+      {description && (
+        <p className="type-footnote mt-2 max-w-[34ch] text-balance text-zinc-400">
+          {description}
+        </p>
+      )}
+      {action && <div className="mt-6 flex flex-wrap justify-center gap-2">{action}</div>}
+    </section>
+  );
+};
 
 export default EmptyState;

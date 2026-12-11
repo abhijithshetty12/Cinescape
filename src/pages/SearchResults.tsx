@@ -2,9 +2,9 @@ import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Grid3X3, Heart, Info, List, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Star, Trash2, Tv, User, Users, X, } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Grid3X3, Heart, Info, List, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Star, Trash2, Tv, User, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import Toast from '../components/Toast.tsx';
@@ -196,7 +196,10 @@ const providerLogoUrl = (path: string) => `https://image.tmdb.org/t/p/w92${path.
 const valueToDate = (value: any): Date | null => {
   if (!value) return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  if (typeof value?.toDate === 'function') { const date = value.toDate(); return Number.isNaN(date.getTime()) ? null : date; }
+  if (typeof value?.toDate === 'function') {
+    const date = value.toDate();
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 };
@@ -407,12 +410,12 @@ const SearchResults = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('query') || '';
+  const [searchDraft, setSearchDraft] = useState(query);
   const genreParam = searchParams.get('genre') || '';
   const genreLabel = searchParams.get('genreLabel') || '';
   const searchContext = query || genreLabel;
   const initialPrefs = useMemo(() => readPrefs(), []);
 
-  const [inputVal, setInputVal] = useState(query);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [memberResults, setMemberResults] = useState<PublicProfileRecord[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -431,10 +434,11 @@ const SearchResults = () => {
     if (stored.length) return [...new Set(stored)];
     return initialPrefs.statusFilter && initialPrefs.statusFilter !== 'all' ? [initialPrefs.statusFilter] : [];
   });
-  const [searchFocused, setSearchFocused] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [stickyMobile, setStickyMobile] = useState(false);
+
+  useEffect(() => {
+    setSearchDraft(query);
+  }, [query]);
 
   useEffect(() => {
     const category = searchParams.get('category');
@@ -473,30 +477,25 @@ const SearchResults = () => {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const [trendingItems, setTrendingItems] = useState<SearchResult[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(false);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
 
-  const [providers, setProviders] = useState<Map<string, ProviderInfo[]>>(new Map());
+  const [providers, setProviders] = useState(() => new Map<string, ProviderInfo[]>());
   const [quickPeekItem, setQuickPeekItem] = useState<SearchResult | null>(null);
   const [quickPeekDetails, setQuickPeekDetails] = useState<QuickPeekDetails | null>(null);
   const [quickPeekLoading, setQuickPeekLoading] = useState(false);
   const [showQuickPeekTrailer, setShowQuickPeekTrailer] = useState(false);
 
-  const [watchlistKeys, setWatchlistKeys] = useState<Set<string>>(new Set());
-  const [watchlistDocIds, setWatchlistDocIds] = useState<Map<string, string>>(new Map());
-  const [historyKeys, setHistoryKeys] = useState<Set<string>>(new Set());
-  const [historyDocIds, setHistoryDocIds] = useState<Map<string, string>>(new Map());
-  const [historyEntries, setHistoryEntries] = useState<Map<string, HistoryEntry>>(new Map());
-  const [favoriteKeys, setFavoriteKeys] = useState<Set<string>>(new Set());
-  const [favoriteDocIds, setFavoriteDocIds] = useState<Map<string, string>>(new Map());
-  const [favoriteTalentIds, setFavoriteTalentIds] = useState<Set<string>>(new Set());
-  const [favoriteTalentDocIds, setFavoriteTalentDocIds] = useState<Map<string, string>>(new Map());
-  const [userRatings, setUserRatings] = useState<Map<string, number>>(new Map());
-  const [myListKeys, setMyListKeys] = useState<Set<string>>(new Set());
+  const [watchlistKeys, setWatchlistKeys] = useState(() => new Set<string>());
+  const [watchlistDocIds, setWatchlistDocIds] = useState(() => new Map<string, string>());
+  const [historyKeys, setHistoryKeys] = useState(() => new Set<string>());
+  const [historyEntries, setHistoryEntries] = useState(() => new Map<string, HistoryEntry>());
+  const [favoriteKeys, setFavoriteKeys] = useState(() => new Set<string>());
+  const [favoriteDocIds, setFavoriteDocIds] = useState(() => new Map<string, string>());
+  const [favoriteTalentIds, setFavoriteTalentIds] = useState(() => new Set<string>());
+  const [favoriteTalentDocIds, setFavoriteTalentDocIds] = useState(() => new Map<string, string>());
+  const [userRatings, setUserRatings] = useState(() => new Map<string, number>());
+  const [myListKeys, setMyListKeys] = useState(() => new Set<string>());
   const [myListFolders, setMyListFolders] = useState<MyListFolder[]>([]);
-  const [myListFolderKeys, setMyListFolderKeys] = useState<Map<string, Set<string>>>(new Map());
+  const [myListFolderKeys, setMyListFolderKeys] = useState(() => new Map<string, Set<string>>());
 
   const [actionItem, setActionItem] = useState<SearchResult | null>(null);
   const [folderPickerItem, setFolderPickerItem] = useState<SearchResult | null>(null);
@@ -516,7 +515,7 @@ const SearchResults = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const providerFetchedRef = useRef<Set<string>>(new Set());
+  const providerFetchedRef = useRef(new Set<string>());
   const actionMenuOpenedAtRef = useRef(0);
 
   const haptic = useCallback((duration = 8) => {
@@ -555,7 +554,6 @@ const SearchResults = () => {
     const keepMemberSearch = activeTab === 'members';
     if (!keepMemberSearch) setActiveTab('all');
     setSearchParams({ query: clean, ...(keepMemberSearch ? { category: 'members' } : {}) });
-    setSearchFocused(false);
   }, [activeTab, rememberSearch, setSearchParams]);
 
   const fetchPage = useCallback(async (pageNumber: number, append: boolean) => {
@@ -610,7 +608,6 @@ const SearchResults = () => {
   }, [genreParam, query]);
 
   useEffect(() => {
-    setInputVal(query);
     setResults([]);
     setPage(1);
     setTotalPages(1);
@@ -634,36 +631,6 @@ const SearchResults = () => {
   }, [query, genreParam]);
 
   useEffect(() => {
-    const value = inputVal.trim();
-    if (!searchFocused || value.length < 2 || value.toLowerCase() === query.trim().toLowerCase()) {
-      setSuggestions([]);
-      setSuggestionsLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setSuggestionsLoading(true);
-      try {
-        const response = await fetch(
-          `https://api.themoviedb.org/3/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(value)}&include_adult=false&language=en-US&page=1`,
-          { signal: controller.signal },
-        );
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        setSuggestions((data.results || []).filter((item: SearchResult) => ['movie', 'tv', 'person'].includes(item.media_type)).slice(0, 12));
-      } catch {
-        if (!controller.signal.aborted) setSuggestions([]);
-      } finally {
-        if (!controller.signal.aborted) setSuggestionsLoading(false);
-      }
-    }, 260);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [inputVal, query, searchFocused]);
-
-  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
@@ -674,24 +641,6 @@ const SearchResults = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  useEffect(() => {
-    const onScroll = () => {
-      if (window.innerWidth >= 640) {
-        setStickyMobile(false);
-        return;
-      }
-      const bottom = headerRef.current?.getBoundingClientRect().bottom ?? 999;
-      setStickyMobile(bottom < 8);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
   }, []);
 
   useEffect(() => {
@@ -759,25 +708,21 @@ const SearchResults = () => {
   useEffect(() => {
     if (!user?.uid) {
       setHistoryKeys(new Set());
-      setHistoryDocIds(new Map());
       setHistoryEntries(new Map());
       return;
     }
     return onSnapshot(collection(db, `users/${user.uid}/history`), (snapshot) => {
       const keys = new Set<string>();
-      const ids = new Map<string, string>();
       const entries = new Map<string, HistoryEntry>();
       snapshot.docs.forEach((entry) => {
         const data = entry.data();
         const key = storedMediaKey(data, entry.id);
         if (key) {
           keys.add(key);
-          ids.set(key, entry.id);
           entries.set(key, { docId: entry.id, watchedDate: data.watchedDate, watchedDates: data.watchedDates, data });
         }
       });
       setHistoryKeys(keys);
-      setHistoryDocIds(ids);
       setHistoryEntries(entries);
     });
   }, [user?.uid]);
@@ -990,11 +935,11 @@ const SearchResults = () => {
     return best && best.toLowerCase() !== query.toLowerCase() && bestDistance <= threshold ? best : '';
   }, [query, results.length, recentSearches, trendingItems]);
 
-  const ensureSignedIn = () => {
+  const ensureSignedIn = useCallback(() => {
     if (user?.uid) return true;
     flash('Sign in to manage your library.', 'info');
     return false;
-  };
+  }, [flash, user?.uid]);
 
   const payloadFor = (item: SearchResult) => ({
     movieId: item.id,
@@ -1011,12 +956,12 @@ const SearchResults = () => {
 
   const setMembershipOptimistic = useCallback((folderId: string, key: string, present: boolean) => {
     setMyListFolderKeys((current) => {
-      const next = new Map<string, Set<string>>(current as Map<string, Set<string>>);
-      const folderKeys = new Set<string>(next.get(folderId) || []);
+      const next = new Map(current);
+      const folderKeys = new Set(next.get(folderId) || []);
       if (present) folderKeys.add(key); else folderKeys.delete(key);
       next.set(folderId, folderKeys);
       const combined = new Set<string>();
-      next.forEach((keys: Set<string>) => keys.forEach((entry: string) => combined.add(entry)));
+      next.forEach((keys) => keys.forEach((entry) => combined.add(entry)));
       setMyListKeys(combined);
       return next;
     });
@@ -1127,43 +1072,6 @@ const SearchResults = () => {
     }
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const toggleHistory = async (item: SearchResult) => {
-    if (!ensureSignedIn()) return;
-    const key = mediaKey(item);
-    const exists = historyKeys.has(key);
-    const existingDocId = historyDocIds.get(key) || key;
-    setBusyAction(`history:${key}`);
-    setHistoryKeys((current) => {
-      const next = new Set(current);
-      if (exists) next.delete(key); else next.add(key);
-      return next;
-    });
-    haptic();
-    try {
-      if (exists) {
-        await deleteDoc(doc(db, `users/${user!.uid}/history/${existingDocId}`));
-        flash('Removed from History.', 'delete');
-      } else {
-        await setDoc(doc(db, `users/${user!.uid}/history/${key}`), {
-          ...payloadFor(item),
-          watchedDate: new Date().toISOString(),
-          timestamp: serverTimestamp(),
-        }, { merge: true });
-        flash('Marked as watched.');
-      }
-    } catch {
-      setHistoryKeys((current) => {
-        const next = new Set(current);
-        if (exists) next.add(key); else next.delete(key);
-        return next;
-      });
-      flash('Could not update History.', 'error');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
   const toggleItemInFolder = async (item: SearchResult, folder: MyListFolder) => {
     if (!ensureSignedIn() || folder.smartList) return;
     const key = mediaKey(item);
@@ -1232,8 +1140,7 @@ const SearchResults = () => {
     setWatchDateMonth(new Date(initialDate.getFullYear(), initialDate.getMonth(), 1));
     setWatchDateSelectedKey(dateKey(initialDate));
     setShowMonthYearPicker(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getItemWatchedDates]);
+  }, [ensureSignedIn, getItemWatchedDates]);
 
   const saveWatchDateAt = async (
     item: SearchResult,
@@ -1373,12 +1280,6 @@ const SearchResults = () => {
     event.stopPropagation();
     openActionMenu(item);
   }, [openActionMenu]);
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const handleSearchSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    performSearch(inputVal);
-  };
 
   const renderDesktopDock = (item: SearchResult) => {
     const key = mediaKey(item);
@@ -1669,6 +1570,51 @@ const SearchResults = () => {
             {(query || genreParam) && <span className="hidden rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[10px] font-semibold text-zinc-500 sm:inline">{results.length} loaded</span>}
           </div>
 
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              performSearch(searchDraft);
+            }}
+            role="search"
+            className="mt-5 sm:mt-6"
+          >
+            <label htmlFor="cinescape-page-search" className="sr-only">Search films, shows and talents</label>
+            <div className="group flex min-h-12 items-center gap-3 rounded-2xl border border-white/[0.10] bg-black/35 px-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.035)] transition focus-within:border-red-400/35 focus-within:bg-black/45 focus-within:shadow-[0_0_0_3px_rgba(239,68,68,.08)] sm:min-h-[54px] sm:px-4">
+              <Search className="h-4 w-4 shrink-0 text-zinc-500 transition group-focus-within:text-red-300" />
+              <input
+                id="cinescape-page-search"
+                ref={searchInputRef}
+                type="search"
+                value={searchDraft}
+                onChange={(event) => setSearchDraft(event.target.value)}
+                placeholder="Search films, shows, talents..."
+                autoComplete="off"
+                className="h-full min-w-0 flex-1 bg-transparent py-3 text-sm font-medium text-white outline-none placeholder:text-zinc-600 sm:text-[15px]"
+              />
+              {searchDraft && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchDraft('');
+                    searchInputRef.current?.focus();
+                  }}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/[0.07] hover:text-white ${FOCUS_RING}`}
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={!searchDraft.trim()}
+                className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-red-500 to-red-700 px-3.5 text-[11px] font-black text-white shadow-[0_5px_16px_rgba(220,38,38,.18)] transition hover:from-red-400 hover:to-red-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:px-4 ${FOCUS_RING}`}
+              >
+                Search
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </form>
+
           <div className="mt-5 space-y-3 sm:mt-6 sm:flex sm:items-center sm:gap-3 sm:space-y-0">
             <div className="inline-grid w-full min-w-0 grid-cols-5 gap-0.5 rounded-[18px] border border-white/[0.10] bg-white/[0.045] p-1 backdrop-blur-2xl sm:inline-flex sm:w-fit sm:max-w-full sm:flex-none sm:items-center sm:gap-0.5">
               {TAB_CONFIG.map((tab) => {
@@ -1804,8 +1750,8 @@ const SearchResults = () => {
 
       {showFilterSheet && createPortal(
         <div className="fixed inset-0 z-[10035] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close filters" onClick={() => setShowFilterSheet(false)} className="absolute inset-0 bg-black/70 backdrop-blur-lg" />
-          <motion.div initial={{ y: 55, opacity: 0, scale: .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-zinc-950/96 p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] backdrop-blur-3xl sm:rounded-[30px] sm:p-5">
+          <button type="button" aria-label="Close filters" onClick={() => setShowFilterSheet(false)} className="absolute inset-0 bg-[#000000]" />
+          <motion.div initial={{ y: 55, opacity: 0, scale: .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-[#000000] p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px] sm:p-5">
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-amber-400/70">Search filters</p><h3 className="mt-1 text-base font-black text-white">{activeTab === 'talents' ? 'Talent status' : 'Library status'}</h3></div><button type="button" onClick={() => setShowFilterSheet(false)} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 ${FOCUS_RING}`} aria-label="Close filters"><X className="h-4 w-4" /></button></div>
             <div className="mt-4">
@@ -1843,8 +1789,8 @@ const SearchResults = () => {
 
       {actionItem && createPortal(
         <div className="fixed inset-0 z-[2147483000] flex items-end justify-center pointer-events-auto sm:items-center sm:p-5">
-          <button type="button" aria-label="Close actions" onClick={closeActionMenuFromBackdrop} className="absolute inset-0 bg-black/72 backdrop-blur-lg" />
-          <motion.div initial={{ y: 55, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 390, damping: 34 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-zinc-950/95 p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] backdrop-blur-3xl sm:rounded-[30px] sm:p-5">
+          <button type="button" aria-label="Close actions" onClick={closeActionMenuFromBackdrop} className="absolute inset-0 bg-[#000000]" />
+          <motion.div initial={{ y: 55, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 390, damping: 34 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-[#000000] p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px] sm:p-5">
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="flex items-center gap-3">
               <div className={`relative h-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 ${actionItem.media_type === 'person' ? 'w-16' : 'w-14'}`}><ResultImage item={actionItem} /></div>
@@ -1905,13 +1851,13 @@ const SearchResults = () => {
             type="button"
             aria-label="Close date picker"
             onClick={() => setWatchEditor(null)}
-            className="absolute inset-0 bg-black/70 backdrop-blur-md transition-opacity"
+            className="absolute inset-0 bg-[#000000] transition-opacity"
           />
 
           <motion.div
             initial={{ opacity: 0, y: 40, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            className="relative z-10 flex w-full max-w-[400px] flex-col overflow-hidden rounded-t-[32px] border border-white/10 bg-zinc-950/95 shadow-[0_30px_100px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-3xl sm:rounded-[32px]"
+            className="relative z-10 flex w-full max-w-[400px] flex-col overflow-hidden rounded-t-[32px] border border-white/10 bg-[#000000] shadow-[0_30px_100px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.1)] sm:rounded-[32px]"
           >
             <div className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-white/15 sm:hidden" />
 
@@ -2023,7 +1969,7 @@ const SearchResults = () => {
                     <ChevronLeft className="h-3.5 w-3.5" />Back
                   </button>
 
-                  <div className="relative w-full overflow-hidden rounded-[32px] border border-white/10 bg-[#0a0a0a] shadow-[0_24px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.1)]">
+                  <div className="relative w-full overflow-hidden rounded-[32px] border border-white/10 bg-[#000000] shadow-[0_24px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.1)]">
                     <div className="pointer-events-none absolute left-1/2 top-0 h-32 w-[80%] -translate-x-1/2 rounded-full bg-emerald-500/20 blur-[60px]" />
 
                     <div className="relative p-4">
@@ -2066,7 +2012,7 @@ const SearchResults = () => {
                               animate={{ opacity: 1, y: 0, scale: 1 }}
                               exit={{ opacity: 0, y: -10, scale: 0.95 }}
                               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                              className="absolute left-4 right-4 top-[64px] z-50 overflow-hidden rounded-3xl border border-white/10 bg-[#111]/95 shadow-[0_30px_60px_rgba(0,0,0,0.9),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl"
+                              className="absolute left-4 right-4 top-[64px] z-50 overflow-hidden rounded-3xl border border-white/10 bg-[#000000] shadow-[0_30px_60px_rgba(0,0,0,0.9),inset_0_1px_1px_rgba(255,255,255,0.1)]"
                             >
                               <div className="p-3">
                                 <div className="mb-2 flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -2194,12 +2140,12 @@ const SearchResults = () => {
 
       {quickPeekItem && createPortal(
         <div className="fixed inset-0 z-[10055] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close Quick Peek" onClick={() => setQuickPeekItem(null)} className="absolute inset-0 bg-black/78 backdrop-blur-xl" />
-          <motion.div initial={{ y: 60, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[30px] border border-white/[0.1] bg-zinc-950/96 shadow-[0_28px_90px_rgba(0,0,0,.8)] backdrop-blur-3xl sm:rounded-[30px]">
+          <button type="button" aria-label="Close Quick Peek" onClick={() => setQuickPeekItem(null)} className="absolute inset-0 bg-[#000000]" />
+          <motion.div initial={{ y: 60, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[30px] border border-white/[0.1] bg-[#000000] shadow-[0_28px_90px_rgba(0,0,0,.8)] sm:rounded-[30px]">
             <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="relative h-44 overflow-hidden sm:h-56">
-              {backdropUrl(quickPeekDetails?.backdropPath || quickPeekItem.backdrop_path) ? <img src={backdropUrl(quickPeekDetails?.backdropPath || quickPeekItem.backdrop_path)!} alt="" className="h-full w-full object-cover opacity-55" /> : <div className="h-full w-full bg-gradient-to-br from-zinc-900 to-black" />}
-              <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/45 to-black/15" />
+              {backdropUrl(quickPeekDetails?.backdropPath || quickPeekItem.backdrop_path) ? <img src={backdropUrl(quickPeekDetails?.backdropPath || quickPeekItem.backdrop_path)!} alt="" className="h-full w-full object-cover opacity-55" /> : <div className="h-full w-full bg-gradient-to-br from-zinc-900 to-[#000000]" />}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#000000] via-[#000000]/45 to-black/15" />
               <button type="button" onClick={() => setQuickPeekItem(null)} className={`absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/55 text-zinc-300 backdrop-blur-xl ${FOCUS_RING}`} aria-label="Close Quick Peek"><X className="h-4 w-4" /></button>
               <div className="absolute inset-x-4 bottom-4 flex items-end gap-3 sm:inset-x-5">
                 <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 shadow-xl"><ResultImage item={quickPeekItem} /></div>
@@ -2238,8 +2184,8 @@ const SearchResults = () => {
 
       {showFolderPicker && folderPickerItem && createPortal(
         <div className="fixed inset-0 z-[10060] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close My List picker" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className="absolute inset-0 bg-black/72 backdrop-blur-lg" />
-          <motion.div initial={{ y: 55, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative z-10 flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-zinc-950/96 shadow-[0_28px_90px_rgba(0,0,0,.75)] backdrop-blur-3xl sm:rounded-[30px]">
+          <button type="button" aria-label="Close My List picker" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className="absolute inset-0 bg-[#000000]" />
+          <motion.div initial={{ y: 55, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative z-10 flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-[#000000] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px]">
             <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="flex items-center justify-between border-b border-white/[0.07] p-4 sm:p-5">
               <div><p className="text-[9px] font-black uppercase tracking-[.18em] text-violet-400/80">My List</p><h3 className="mt-1 text-base font-black text-white">Manage List</h3><p className="mt-0.5 text-[10px] text-zinc-600">Add or remove this title from your collections.</p></div>

@@ -323,7 +323,6 @@ const ProfilePage = () => {
     if (!user?.uid) return;
     const timer = window.setTimeout(() => { void syncPublicDirectoryProfile(user).catch(() => undefined); }, 600);
     return () => window.clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, profileLinks, topFiveFilmIds, topFiveShowIds, topFiveActorIds, topFiveCatalog, topFiveTalentCatalog, history, favouriteMedia, favouriteTalents, ratedMovies, watchlist, bannerUrl, bannerTitle, scenePosition]);
 
   useEffect(() => {
@@ -487,7 +486,6 @@ const ProfilePage = () => {
     ];
 
     return () => unsubs.forEach((u) => u());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
   useEffect(() => {
@@ -520,7 +518,6 @@ const ProfilePage = () => {
     if (history.length > 0) {
       fetchRuntimes();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [history]);
 
   const bannerCandidates = useMemo(() => {
@@ -554,7 +551,6 @@ const ProfilePage = () => {
     };
     load();
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bannerOpen, bannerCandidates]);
 
   useEffect(() => {
@@ -948,7 +944,6 @@ const ProfilePage = () => {
       catch { return [`${item.mediaType}-${item.id}`, "—"] as const; }
     })).then(values => { if (!cancelled) setTopFiveYears(prev => ({ ...prev, ...Object.fromEntries(values) })); });
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topFiveFilms, topFiveShows, topFiveCatalog]);
   const renderTopFiveMedia = (items: FavouriteMediaItem[]) => <div className="grid grid-cols-5 gap-2 sm:gap-3 lg:gap-3 lg:max-w-[800px]">{items.map((item, index) => <Link key={`${item.mediaType}-${item.id}`} to={`/${item.mediaType}/${item.id}`} className="group min-w-0"><div className="relative overflow-hidden rounded-lg bg-zinc-900"><div className="aspect-[2/3]">{item.posterPath && <MediaImage src={item.posterPath} alt={item.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />}</div><span className="absolute left-1.5 top-1.5 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] font-bold text-white">{index + 1}</span></div><p className="mt-2 line-clamp-2 text-[10px] leading-snug text-zinc-300 sm:text-xs">{item.title}</p><p className="mt-0.5 text-[10px] text-zinc-500">{topFiveCatalog[`${item.mediaType}-${item.id}`]?.year || topFiveYears[`${item.mediaType}-${item.id}`] || ""}</p></Link>)}{items.length === 0 && <p className="col-span-5 py-6 text-xs text-zinc-500">Choose up to five titles from favourites or search Cinescape.</p>}</div>;
 
@@ -972,7 +967,6 @@ const ProfilePage = () => {
       if (x) items.push({ label: "X", url: x.url, handle: socialHandleFromLinks(/^https?:\/\/(www\.)?(x\.com|twitter\.com)\//i) });
     }
     return items;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instagramHandleState, xHandleState, profileLinks]);
 
   const customProfileLinks = useMemo(
@@ -981,7 +975,7 @@ const ProfilePage = () => {
   );
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-black text-white">
+    <div className="relative min-h-[100dvh] overflow-x-clip bg-black text-white">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[390px] overflow-hidden sm:h-[390px] lg:h-[460px]">
         {bannerUrl ? <div className="absolute inset-0 bg-cover bg-no-repeat" style={{ backgroundImage: `url(${bannerUrl})`, backgroundPosition: `center ${scenePosition}` }} /> : <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_10%,rgba(220,38,38,0.8),transparent_65%),linear-gradient(130deg,#7f1d1d,#170507)]" />}
         <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-black/10 via-55% to-black" />

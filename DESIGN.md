@@ -1,8 +1,8 @@
 # Cinescape design system
 
-This file is the source of truth for the interface. It follows Apple's Human
-Interface Guidelines, the Liquid Glass material rules, and Emil Kowalski's
-motion rules. Read it before you add a page, a card or a button.
+This file is the source of truth for the interface. It covers type, materials,
+motion, controls and mobile rules. Read it before you add a page, a card or a
+button.
 
 ## 1. Type
 
@@ -49,7 +49,7 @@ Rules:
 
 ## 3. Motion
 
-- Curve: `ease-apple` = `cubic-bezier(0.2, 0.8, 0.2, 1)`. Enter 220 to 300ms.
+- Curve: `ease-smooth` = `cubic-bezier(0.2, 0.8, 0.2, 1)`. Enter 220 to 300ms.
   Exit 150 to 220ms.
 - Press feedback is instant (scale), then the answer follows.
 - Never animate `width`, `height`, `top` or `left`. Animate `transform` and
@@ -92,7 +92,7 @@ Rules:
 
 ## 7. What this pass changed
 
-- `tailwind.config.js`: system font stacks, `ease-apple` / `ease-spring`,
+- `tailwind.config.js`: system font stacks, `ease-smooth` / `ease-spring`,
   `shadow-glass` / `shadow-lift` / `shadow-control`, safe-area spacing,
   hover only when the device supports it.
 - `src/index.css`: design tokens, materials, press states, Dynamic Type scale,
@@ -102,7 +102,7 @@ Rules:
   overrode the system stack.
 - `public/index.html`: `viewport-fit=cover`, `color-scheme`, iOS standalone
   title and status bar.
-- `src/components/EmptyState.tsx`: Apple message pattern, glass panel, one
+- `src/components/EmptyState.tsx`: a single message pattern, glass panel and one
   action.
 - `src/components/Loading.tsx`: one quiet indicator that follows reduced motion.
 - `src/components/MovieCard.tsx`: new material, type and press answer; trailer
@@ -127,10 +127,9 @@ For each page: replace the root font, replace 9 to 10px labels, raise targets to
 
 ## 9. Known gaps
 
-- There is no bottom tab bar on a phone. Apple's tab bar pattern would suit a
-  5-tab mobile shell (Home, Explore, My List, Activity, Profile). It was not
-  added because the floating action bars in My List and the player would need a
-  layout change first.
+- There is no bottom tab bar on a phone. A 5-tab mobile shell (Home, Explore,
+  My List, Activity, Profile) would help. It was not added because the floating
+  action bars in My List and the player would need a layout change first.
 - Light mode is not designed. The app reads `theme` from storage but every
   surface is dark.
 - The interface was not reviewed in a browser in this pass. The build and the

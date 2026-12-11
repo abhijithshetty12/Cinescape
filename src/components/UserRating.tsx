@@ -1275,7 +1275,6 @@ export const UserRatingSection = ({
     return () => {
       cancelled = true;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ratedMovies, deletedRatingKeys]);
 
   const getReleaseYear = (item: RatedMovieExt) => {
@@ -1291,7 +1290,6 @@ export const UserRatingSection = ({
       const year = getReleaseYear(item);
       return title.includes(searchTerm.trim().toLowerCase()) && ratingRangeMatch(withComputedRating(item), ratingRange) && decadeMatch(year, decade);
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBaseList, searchTerm, ratingRange, decade, releaseYears, editedRatings]);
 
   const sortedList = useMemo(() => {
@@ -1302,7 +1300,6 @@ export const UserRatingSection = ({
     if (sortKey === "az") list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     if (sortKey === "recent") list.sort((a, b) => new Date(extractRatedAt(b)).getTime() - new Date(extractRatedAt(a)).getTime());
     return list;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredList, sortKey, releaseYears, editedRatings]);
 
   const avgRating = sortedList.length ? (sortedList.reduce((acc, item) => acc + withComputedRating(item), 0) / sortedList.length).toFixed(1) : "0.0";
@@ -1318,7 +1315,6 @@ export const UserRatingSection = ({
       if (yb !== ya) return yb - ya;
       return new Date(extractRatedAt(b)).getTime() - new Date(extractRatedAt(a)).getTime();
     })[0];
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedList, releaseYears, editedRatings]);
 
   const remainingMovies = spotlightMovie ? sortedList.filter((item) => item.id !== spotlightMovie.id) : sortedList;

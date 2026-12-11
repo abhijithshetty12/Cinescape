@@ -603,7 +603,6 @@ const WatchlistPage = () => {
       setError('Failed to load watchlist. Please try again.');
       setLoading(false);
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
   const watchlist = useMemo(() => fullWatchlist.filter((item) => item.mediaType === mediaType), [fullWatchlist, mediaType]);
   const availableGenres = useMemo(() => [...new Set(watchlist.flatMap((item) => item.genres))].sort((a, b) => a.localeCompare(b)), [watchlist]);
@@ -936,7 +935,7 @@ const WatchlistPage = () => {
     );
   }
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#09090b] pb-28 text-zinc-100 selection:bg-red-500/30">
+    <div className="relative min-h-[100dvh] overflow-x-clip bg-[#09090b] pb-28 text-zinc-100 selection:bg-red-500/30">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[500px] bg-gradient-to-b from-red-950/10 via-transparent to-transparent" />
       <div className="pointer-events-none absolute right-[-5%] top-[-10%] h-[600px] w-[600px] rounded-full bg-red-600/[0.02] blur-[160px]" />
       <div className="pointer-events-none absolute left-[-5%] top-[10%] h-[500px] w-[500px] rounded-full bg-orange-500/[0.01] blur-[140px]" />

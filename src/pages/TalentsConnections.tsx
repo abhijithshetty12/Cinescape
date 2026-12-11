@@ -200,7 +200,7 @@ export default function TalentsConnections({ routeId }: { routeId?: string }) {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-black text-white py-12 px-4 flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-black text-white py-12 px-4 flex items-center justify-center">
         <div className="max-w-sm w-full bg-zinc-950 border border-zinc-800 rounded-3xl p-6 text-center shadow-2xl">
           <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mx-auto mb-4 text-rose-400">
             <AlertCircle className="w-6 h-6" />
@@ -218,7 +218,7 @@ export default function TalentsConnections({ routeId }: { routeId?: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-black text-zinc-100 relative overflow-hidden pb-16">
+    <div className="min-h-[100dvh] bg-black text-zinc-100 relative overflow-hidden pb-16">
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
         <div className="flex items-center justify-between gap-4 mb-8">
           <Link

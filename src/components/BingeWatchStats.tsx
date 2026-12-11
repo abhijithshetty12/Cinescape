@@ -199,7 +199,6 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
     if (history.length > 0) {
       fetchExtraDetails();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [history]);
 
   const allSessions = useMemo<Session[]>(() => {

@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Network } from 'vis-network/standalone';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Clapperboard,
   Search,
@@ -15,6 +15,8 @@ import {
   SlidersHorizontal,
   ChevronRight,
   Loader2,
+  Maximize2,
+  Sparkles,
 } from 'lucide-react';
 
 type MediaType = 'movie' | 'tv';
@@ -52,22 +54,23 @@ type GraphEdge = {
 
 const API_KEY = TMDB_API_KEY;
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w185';
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 const nodeColors = {
   director: {
     background: '#f59e0b',
-    border: '#fbbf24',
+    border: '#fde68a',
     highlight: { background: '#fbbf24', border: '#ffffff' },
   },
   actor: {
-    background: '#e11d48',
-    border: '#fb7185',
+    background: '#f43f5e',
+    border: '#fecdd3',
     highlight: { background: '#fb7185', border: '#ffffff' },
   },
   title: {
-    background: '#18181b',
-    border: '#f59e0b',
-    highlight: { background: '#27272a', border: '#fcd34d' },
+    background: '#12141c',
+    border: 'rgba(255, 255, 255, 0.28)',
+    highlight: { background: '#1e2230', border: '#fbbf24' },
   },
 };
 
@@ -83,11 +86,31 @@ async function fetchTMDBJSON<T>(url: string) {
   return res.data as T;
 }
 
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const onChange = () => setIsDesktop(mediaQuery.matches);
+    onChange();
+    mediaQuery.addEventListener('change', onChange);
+    return () => mediaQuery.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
+
 export default function DirectorsCut() {
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const isDesktop = useIsDesktop();
+  const prefersReducedMotion = useReducedMotion();
+
+  const containerRef = useRef<HTMLDivElement>(null);
   const networkRef = useRef<Network | null>(null);
-  const searchWrapperRef = useRef<HTMLDivElement | null>(null);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchRef = useRef<HTMLDivElement>(null);
 
   const [kind, setKind] = useState<PersonKind>('director');
   const [query, setQuery] = useState('Christopher Nolan');
@@ -100,7 +123,7 @@ export default function DirectorsCut() {
   const [error, setError] = useState<string | null>(null);
   const [inspector, setInspector] = useState<GraphNode | null>(null);
   const [sidebarGallery, setSidebarGallery] = useState<GraphNode[]>([]);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
 
   const [suggestions, setSuggestions] = useState<TMDBPerson[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -108,7 +131,10 @@ export default function DirectorsCut() {
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (searchWrapperRef.current && !searchWrapperRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const insideDesktop = desktopSearchRef.current?.contains(target);
+      const insideMobile = mobileSearchRef.current?.contains(target);
+      if (!insideDesktop && !insideMobile) {
         setShowSuggestions(false);
       }
     };
@@ -129,12 +155,12 @@ export default function DirectorsCut() {
         type Resp = { results: { id: number; name: string; profile_path?: string | null }[] };
         const data = await fetchTMDBJSON<Resp>(url);
         setSuggestions((data?.results ?? []).slice(0, 5));
-      } catch (e) {
-        // Ignore
+      } catch {
+        setSuggestions([]);
       } finally {
         setIsFetchingSuggestions(false);
       }
-    }, 400);
+    }, 320);
 
     return () => clearTimeout(delayDebounce);
   }, [query, showSuggestions]);
@@ -150,7 +176,7 @@ export default function DirectorsCut() {
     }));
   }
 
-  async function fetchDirectorGraph(personId: number) {
+  async function fetchDirectorGraph(person: TMDBPerson) {
     type CreditItem = {
       id: number;
       media_type: MediaType;
@@ -163,11 +189,13 @@ export default function DirectorsCut() {
       poster_path?: string | null;
     };
 
-    const credits = await fetchTMDBJSON<{ crew: any[]; id: number }>(
-      `https://api.themoviedb.org/3/person/${personId}/combined_credits?api_key=${API_KEY}`
+    const credits = await fetchTMDBJSON<{ crew: CreditItem[]; id: number }>(
+      `https://api.themoviedb.org/3/person/${person.id}/combined_credits?api_key=${API_KEY}`
     );
 
-    const directed = (credits.crew ?? []).filter((c: CreditItem) => c.job === 'Director' || c.known_for_department === 'Directing');
+    const directed = (credits.crew ?? []).filter(
+      (c) => c.job === 'Director' || c.known_for_department === 'Directing'
+    );
     const picked = directed.slice(0, Math.max(8, depth * 6));
     const nodePeople = new Map<number, { kind: PersonKind; name: string; profilePath?: string | null }>();
     const edgeWeight = new Map<string, number>();
@@ -176,21 +204,21 @@ export default function DirectorsCut() {
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
 
-    const rootId = `person:${personId}`;
-    const directorLabel = selectedPerson?.name ?? 'Director';
+    const rootId = `person:${person.id}`;
+    const directorLabel = person.name || 'Director';
 
     nodes.push({
       id: rootId,
       label: directorLabel,
       group: 'director',
-      profilePath: selectedPerson?.profile_path,
+      profilePath: person.profile_path,
       color: nodeColors.director,
       shape: 'dot',
       title: `${directorLabel}\nDirector`,
     });
 
     for (let i = 0; i < picked.length; i++) {
-      const c = picked[i] as CreditItem;
+      const c = picked[i];
       const mediaType = c.media_type;
       const title = c.title ?? c.name ?? 'Untitled';
       const titleId = c.id;
@@ -198,14 +226,22 @@ export default function DirectorsCut() {
 
       if (nodes.length > maxNodes) break;
 
-      let titleData: any = null;
+      let titleData: {
+        genres?: { name?: string }[];
+        poster_path?: string | null;
+        credits?: { cast?: { id?: number; name?: string; profile_path?: string | null }[] };
+      } | null = null;
       try {
-        titleData = await fetchTMDBJSON<any>(`https://api.themoviedb.org/3/${mediaType}/${titleId}?api_key=${API_KEY}&append_to_response=credits`);
+        titleData = await fetchTMDBJSON(
+          `https://api.themoviedb.org/3/${mediaType}/${titleId}?api_key=${API_KEY}&append_to_response=credits`
+        );
       } catch {
         continue;
       }
 
-      const genres = Array.isArray(titleData?.genres) ? titleData.genres.map((g: any) => String(g?.name ?? '')).filter(Boolean) : [];
+      const genres = Array.isArray(titleData?.genres)
+        ? titleData.genres.map((g) => String(g?.name ?? '')).filter(Boolean)
+        : [];
       const year = safeYear(c.release_date ?? c.first_air_date);
       const titleLabel = year ? `${title} (${year})` : title;
 
@@ -228,15 +264,17 @@ export default function DirectorsCut() {
         to: titleNodeId,
         value: 1,
         width: 1.5,
-        color: { color: '#f59e0b', opacity: 0.6 },
+        color: { color: '#f59e0b', opacity: 0.55 },
         title: 'Directed',
       });
 
-      const cast = (titleData?.credits?.cast ?? []).slice(0, 10).filter((m: any) => typeof m?.id === 'number' && m?.name);
+      const cast = (titleData?.credits?.cast ?? [])
+        .slice(0, 10)
+        .filter((m): m is { id: number; name: string; profile_path?: string | null } => typeof m?.id === 'number' && Boolean(m?.name));
       const actorIds: number[] = [];
 
       for (const m of cast) {
-        const actorId = m.id as number;
+        const actorId = m.id;
         actorIds.push(actorId);
         if (!nodePeople.has(actorId)) {
           nodePeople.set(actorId, { kind: 'actor', name: m.name, profilePath: m.profile_path });
@@ -281,7 +319,7 @@ export default function DirectorsCut() {
         to: pair.to,
         value: w,
         width: Math.min(6, 1 + w * 0.8),
-        color: { color: '#e11d48', opacity: 0.4 },
+        color: { color: '#f43f5e', opacity: 0.38 },
         title: `Co-appeared ${w} times`,
       });
     }
@@ -289,23 +327,33 @@ export default function DirectorsCut() {
     return { nodes, edges };
   }
 
-  async function fetchActorGraph(personId: number) {
-    const credits = await fetchTMDBJSON<{ id: number; cast: any[] }>(
-      `https://api.themoviedb.org/3/person/${personId}/combined_credits?api_key=${API_KEY}`
+  async function fetchActorGraph(person: TMDBPerson) {
+    type CastCredit = {
+      id: number;
+      media_type: MediaType;
+      title?: string;
+      name?: string;
+      release_date?: string;
+      first_air_date?: string;
+      poster_path?: string | null;
+    };
+
+    const credits = await fetchTMDBJSON<{ id: number; cast: CastCredit[] }>(
+      `https://api.themoviedb.org/3/person/${person.id}/combined_credits?api_key=${API_KEY}`
     );
 
     const acting = (credits.cast ?? []).slice(0, Math.max(8, depth * 6));
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
 
-    const rootId = `person:${personId}`;
-    const rootLabel = selectedPerson?.name ?? 'Actor';
+    const rootId = `person:${person.id}`;
+    const rootLabel = person.name || 'Actor';
 
     nodes.push({
       id: rootId,
       label: rootLabel,
       group: 'actor',
-      profilePath: selectedPerson?.profile_path,
+      profilePath: person.profile_path,
       color: nodeColors.actor,
       shape: 'dot',
       title: `${rootLabel}\nActor`,
@@ -317,19 +365,27 @@ export default function DirectorsCut() {
     for (const c0 of acting) {
       if (nodes.length > maxNodes) break;
 
-      const mediaType = c0.media_type as MediaType;
-      const titleId = c0.id as number;
+      const mediaType = c0.media_type;
+      const titleId = c0.id;
       const title = c0.title ?? c0.name ?? 'Untitled';
       const titleNodeId = `title:${mediaType}:${titleId}`;
 
-      let titleData: any = null;
+      let titleData: {
+        genres?: { name?: string }[];
+        poster_path?: string | null;
+        credits?: { cast?: { id?: number; name?: string; profile_path?: string | null }[] };
+      } | null = null;
       try {
-        titleData = await fetchTMDBJSON<any>(`https://api.themoviedb.org/3/${mediaType}/${titleId}?api_key=${API_KEY}&append_to_response=credits`);
+        titleData = await fetchTMDBJSON(
+          `https://api.themoviedb.org/3/${mediaType}/${titleId}?api_key=${API_KEY}&append_to_response=credits`
+        );
       } catch {
         continue;
       }
 
-      const genres = Array.isArray(titleData?.genres) ? titleData.genres.map((g: any) => String(g?.name ?? '')) : [];
+      const genres = Array.isArray(titleData?.genres)
+        ? titleData.genres.map((g) => String(g?.name ?? '')).filter(Boolean)
+        : [];
       const year = safeYear(c0.release_date ?? c0.first_air_date);
       const titleLabel = year ? `${title} (${year})` : title;
 
@@ -352,12 +408,14 @@ export default function DirectorsCut() {
         to: titleNodeId,
         value: 1,
         width: 1.5,
-        color: { color: '#e11d48', opacity: 0.6 },
+        color: { color: '#f43f5e', opacity: 0.55 },
         title: 'Appeared in',
       });
 
-      const cast = (titleData?.credits?.cast ?? []).slice(0, 10).filter((m: any) => typeof m?.id === 'number' && m?.name);
-      const actorIds: number[] = [personId];
+      const cast = (titleData?.credits?.cast ?? [])
+        .slice(0, 10)
+        .filter((m): m is { id: number; name: string; profile_path?: string | null } => typeof m?.id === 'number' && Boolean(m?.name));
+      const actorIds: number[] = [person.id];
       for (const m of cast) actorIds.push(m.id);
 
       const uniqueActorIds = Array.from(new Set(actorIds));
@@ -365,22 +423,22 @@ export default function DirectorsCut() {
         if (nodes.length >= maxNodes) break;
         if (nodes.some((n) => n.id === `person:${actorId}`)) continue;
 
-        const actorObj = cast.find((m: any) => m.id === actorId);
-        const actorName = actorId === personId ? rootLabel : actorObj?.name;
+        const actorObj = cast.find((m) => m.id === actorId);
+        const actorName = actorId === person.id ? rootLabel : actorObj?.name;
         if (!actorName) continue;
 
         nodes.push({
           id: `person:${actorId}`,
           label: actorName,
           group: 'actor',
-          profilePath: actorId === personId ? selectedPerson?.profile_path : actorObj?.profile_path,
+          profilePath: actorId === person.id ? person.profile_path : actorObj?.profile_path,
           color: nodeColors.actor,
           shape: 'dot',
           title: `${actorName}\nActor`,
         });
       }
 
-      const castIdsOnly = cast.map((m: any) => m.id as number);
+      const castIdsOnly = cast.map((m) => m.id);
       for (let a = 0; a < castIdsOnly.length; a++) {
         for (let b = a + 1; b < castIdsOnly.length; b++) {
           const from = `person:${castIdsOnly[a]}`;
@@ -401,7 +459,7 @@ export default function DirectorsCut() {
         to: pair.to,
         value: w,
         width: Math.min(6, 1 + w * 0.8),
-        color: { color: '#f59e0b', opacity: 0.4 },
+        color: { color: '#f59e0b', opacity: 0.38 },
         title: `Co-appeared ${w} times`,
       });
     }
@@ -420,23 +478,28 @@ export default function DirectorsCut() {
     if (!containerRef.current) return;
     destroyNetwork();
 
-    const options: any = {
+    const options = {
       autoResize: true,
       physics: {
         enabled: true,
         stabilization: { iterations: 150 },
         solver: 'barnesHut',
-        barnesHut: { springLength: 180, springConstant: 0.03, gravitationalConstant: -4000 },
+        barnesHut: { springLength: 175, springConstant: 0.03, gravitationalConstant: -3800 },
       },
       interaction: { hover: true, multiselect: false, zoomView: true },
       nodes: {
-        font: { color: '#f4f4f5', size: 13, face: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif' },
+        font: {
+          color: '#f4f4f5',
+          size: 13,
+          face: '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
+        },
         borderWidth: 2,
-        shadow: { enabled: true, color: 'rgba(0,0,0,0.8)', size: 15, x: 0, y: 5 },
+        shapeProperties: { borderRadius: 10 },
+        shadow: { enabled: true, color: 'rgba(0,0,0,0.65)', size: 16, x: 0, y: 6 },
       },
       edges: {
         arrows: { to: { enabled: false } },
-        smooth: { type: 'continuous', roundness: 0.4 },
+        smooth: { enabled: true, type: 'continuous', roundness: 0.4 },
       },
       layout: { improvedLayout: true },
     };
@@ -444,33 +507,52 @@ export default function DirectorsCut() {
     const net = new Network(containerRef.current, { nodes, edges }, options);
     networkRef.current = net;
 
-    net.on('click', (params: any) => {
+    net.on('click', (params: { nodes?: string[] }) => {
       const nodeId = params?.nodes?.[0];
       if (!nodeId) return;
       const found = nodes.find((n) => n.id === nodeId);
       if (found) {
         setInspector(found);
         try {
-          net.focus(nodeId, { scale: 1.2, animation: { duration: 500, easingFunction: 'easeInOutCubic' } });
-        } catch { /* ignore */ }
+          net.focus(nodeId, {
+            scale: 1.18,
+            animation: { duration: 420, easingFunction: 'easeInOutCubic' },
+          });
+        } catch {
+          return;
+        }
       }
     });
   }
 
-  async function buildGraphForPerson(p: TMDBPerson) {
+  function handleFitGraph() {
+    if (!networkRef.current) return;
+    try {
+      networkRef.current.fit({
+        animation: { duration: 420, easingFunction: 'easeInOutCubic' },
+      });
+    } catch {
+      return;
+    }
+  }
+
+  async function buildGraphForPerson(p: TMDBPerson, overrideKind?: PersonKind) {
+    const activeKind = overrideKind ?? kind;
     setError(null);
     setInspector(null);
     setLoading(true);
     try {
-      const graph = kind === 'director' ? await fetchDirectorGraph(p.id) : await fetchActorGraph(p.id);
+      const graph =
+        activeKind === 'director' ? await fetchDirectorGraph(p) : await fetchActorGraph(p);
       const activeNodes = graph.nodes.slice(0, maxNodes);
 
       const itemsWithImages = activeNodes.filter((n) => n.posterPath || n.profilePath);
       setSidebarGallery(itemsWithImages.slice(0, 8));
 
       renderGraph(activeNodes, graph.edges);
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to map graph infrastructure');
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unable to generate lineage map.';
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -489,52 +571,58 @@ export default function DirectorsCut() {
         const pick = results[0] ?? null;
         if (!pick || cancelled) return;
         setSelectedPerson(pick);
-        buildGraphForPerson(pick);
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message ?? 'Initialization failure');
+        await buildGraphForPerson(pick);
+      } catch (e: unknown) {
+        if (!cancelled) {
+          const msg = e instanceof Error ? e.message : 'Unable to load initial data.';
+          setError(msg);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
-    init();
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleSelectSuggestion(person: TMDBPerson) {
     setQuery(person.name);
     setShowSuggestions(false);
-    setLoading(true);
-    setError(null);
-    try {
-      setSelectedPerson(person);
-      await buildGraphForPerson(person);
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to load graph');
-    } finally {
-      setLoading(false);
-    }
+    setIsMobileSheetOpen(false);
+    setSelectedPerson(person);
+    await buildGraphForPerson(person);
   }
 
   async function onSubmitSearch() {
     if (!query.trim()) return;
-    setLoading(true);
     setError(null);
     setShowSuggestions(false);
-    setIsMobileMenuOpen(false);
+    setIsMobileSheetOpen(false);
+    setLoading(true);
     try {
       const results = await searchPerson(query);
       const pick = results[0] ?? null;
       if (!pick) {
-        setError('Resource not found inside database.');
+        setError('No matching filmmaker or actor found.');
+        setLoading(false);
         return;
       }
       setSelectedPerson(pick);
       await buildGraphForPerson(pick);
-    } catch (e: any) {
-      setError(e?.message ?? 'Search query interrupted');
-    } finally {
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Search could not be completed.';
+      setError(msg);
       setLoading(false);
+    }
+  }
+
+  function handleKindChange(nextKind: PersonKind) {
+    if (kind === nextKind) return;
+    setKind(nextKind);
+    if (selectedPerson) {
+      void buildGraphForPerson(selectedPerson, nextKind);
     }
   }
 
@@ -557,370 +645,551 @@ export default function DirectorsCut() {
     }
   };
 
+  const renderControlsBody = (wrapperRef: React.RefObject<HTMLDivElement>, segmentId: string) => (
+    <div className="space-y-5">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+            Search
+          </span>
+          <span className="text-[11px] font-medium text-zinc-500">
+            {kind === 'director' ? 'Filmmaker' : 'Cast'}
+          </span>
+        </div>
+
+        <div ref={wrapperRef} className="relative z-50">
+          <div className="group relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 transition-colors duration-150 group-focus-within:text-amber-300" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShowSuggestions(true);
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (suggestions.length > 0 && showSuggestions) {
+                    void handleSelectSuggestion(suggestions[0]);
+                  } else {
+                    void onSubmitSearch();
+                  }
+                }
+              }}
+              className="min-h-[44px] w-full rounded-2xl bg-black/45 py-2.5 pl-10 pr-10 text-sm font-medium text-white outline-none shadow-[inset_0_1px_2px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl transition-all duration-150 placeholder:text-zinc-500 focus:bg-white/[0.06] focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_0_1px_rgba(251,191,36,0.45)]"
+              placeholder="Search name…"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('');
+                  setSuggestions([]);
+                }}
+                className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <AnimatePresence>
+            {showSuggestions && query.trim() && (
+              <motion.div
+                initial={{ opacity: 0, y: -4, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.985 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                className="absolute inset-x-0 top-full mt-2 overflow-hidden rounded-2xl bg-[#11141d]/95 shadow-[0_20px_50px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.14),0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl backdrop-saturate-[1.6]"
+              >
+                {isFetchingSuggestions ? (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
+                  </div>
+                ) : suggestions.length > 0 ? (
+                  <div className="max-h-[220px] divide-y divide-white/[0.06] overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {suggestions.map((s) => (
+                      <button
+                        type="button"
+                        key={s.id}
+                        onClick={() => void handleSelectSuggestion(s)}
+                        className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 hover:bg-white/[0.08] active:scale-[0.99]"
+                      >
+                        <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white/[0.06] ring-1 ring-white/15">
+                          {s.profile_path ? (
+                            <img
+                              src={`${TMDB_IMAGE_BASE}${s.profile_path}`}
+                              alt={s.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <User className="h-4 w-4 text-zinc-400" />
+                            </div>
+                          )}
+                        </div>
+                        <span className="truncate text-[13px] font-medium text-zinc-100">
+                          {s.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="px-4 py-3.5 text-center text-xs text-zinc-400">
+                    No matching people
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Role filter"
+          className="grid grid-cols-2 gap-1 rounded-2xl bg-black/45 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.06)]"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'director'}
+            onClick={() => handleKindChange('director')}
+            className={`relative min-h-[40px] cursor-pointer rounded-xl text-xs font-semibold transition-colors duration-150 active:scale-[0.98] ${
+              kind === 'director' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {kind === 'director' && (
+              <motion.span
+                layoutId={segmentId}
+                transition={{ type: 'spring', duration: 0.42, bounce: 0.14 }}
+                className="pointer-events-none absolute inset-0 rounded-xl bg-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.1)]"
+              />
+            )}
+            <span className="relative z-10">Director</span>
+          </button>
+
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'actor'}
+            onClick={() => handleKindChange('actor')}
+            className={`relative min-h-[40px] cursor-pointer rounded-xl text-xs font-semibold transition-colors duration-150 active:scale-[0.98] ${
+              kind === 'actor' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {kind === 'actor' && (
+              <motion.span
+                layoutId={segmentId}
+                transition={{ type: 'spring', duration: 0.42, bounce: 0.14 }}
+                className="pointer-events-none absolute inset-0 rounded-xl bg-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.1)]"
+              />
+            )}
+            <span className="relative z-10">Actor</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-4 rounded-2xl bg-white/[0.03] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_0_1px_rgba(255,255,255,0.06)]">
+        <div>
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-medium text-zinc-300">Connection depth</span>
+            <span className="rounded-md bg-white/[0.07] px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
+              {depth} Gen
+            </span>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={4}
+            value={depth}
+            onChange={(e) => setDepth(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-amber-400"
+          />
+        </div>
+
+        <div className="border-t border-white/[0.06] pt-3.5">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-medium text-zinc-300">Maximum nodes</span>
+            <span className="rounded-md bg-white/[0.07] px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
+              {maxNodes}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={25}
+            max={80}
+            value={maxNodes}
+            onChange={(e) => setMaxNodes(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-amber-400"
+          />
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => void onSubmitSearch()}
+        disabled={loading || !query.trim()}
+        className="relative flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 px-4 py-3 text-sm font-semibold text-zinc-950 shadow-[0_10px_28px_rgba(245,158,11,0.28),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all duration-150 hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        <Sparkles className="h-4 w-4" />
+        <span>Map Connections</span>
+      </button>
+
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: EASE_OUT }}
+          role="alert"
+          className="flex items-start gap-2.5 rounded-2xl bg-rose-500/12 p-3.5 text-xs font-medium text-rose-200 shadow-[0_0_0_1px_rgba(244,63,94,0.24)]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+          <span>{error}</span>
+        </motion.div>
+      )}
+
+      {sidebarGallery.length > 0 && (
+        <div className="border-t border-white/[0.07] pt-4">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+              Highlights
+            </span>
+            <span className="text-[11px] font-medium text-zinc-500">
+              {sidebarGallery.length} items
+            </span>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {sidebarGallery.map((item, i) => {
+              const imgSrc = item.posterPath
+                ? `${TMDB_IMAGE_BASE}${item.posterPath}`
+                : item.profilePath
+                  ? `${TMDB_IMAGE_BASE}${item.profilePath}`
+                  : null;
+
+              return (
+                <motion.button
+                  type="button"
+                  key={item.id}
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: i * 0.03, duration: 0.25, ease: EASE_OUT }}
+                  onClick={() => {
+                    setInspector(item);
+                    setIsMobileSheetOpen(false);
+                  }}
+                  className="group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-xl bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_0_1px_rgba(255,255,255,0.08)] transition-transform duration-150 hover:scale-[1.03] active:scale-[0.96]"
+                >
+                  {imgSrc ? (
+                    <img
+                      src={imgSrc}
+                      alt={item.label}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-zinc-900">
+                      <User className="h-4 w-4 text-zinc-500" />
+                    </div>
+                  )}
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div 
-      className="flex h-[100dvh] flex-col overflow-hidden bg-[#050505] text-zinc-100 selection:bg-amber-500/30"
-      style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}
+    <div
+      className="relative flex h-[calc(100dvh-4rem)] min-h-[520px] flex-col overflow-hidden bg-[#07080b] text-white selection:bg-amber-400/30 md:h-[calc(100dvh-4.5rem)]"
+      style={{
+        fontFamily:
+          "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+      }}
     >
       <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute left-[-10%] top-[-20%] h-[600px] w-[600px] rounded-full bg-amber-500/[0.07] blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] h-[500px] w-[500px] rounded-full bg-rose-500/[0.05] blur-[100px]" />
-        <div 
-          className="absolute inset-0 opacity-[0.03] mix-blend-overlay" 
-          style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")` }} 
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(65% 50% at 15% 0%, rgba(245,158,11,0.11) 0%, transparent 65%), radial-gradient(60% 50% at 88% 100%, rgba(244,63,94,0.08) 0%, transparent 65%)',
+          }}
         />
       </div>
 
-      <header className="relative z-40 flex items-center justify-between border-b border-white/[0.05] bg-[#050505]/80 px-4 py-4 backdrop-blur-md sm:border-none sm:bg-transparent sm:px-6 sm:backdrop-blur-none">
-        <div className="flex items-center gap-3">
-          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-amber-500/30 bg-gradient-to-br from-amber-500/20 via-white/[0.05] to-amber-900/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_4px_12px_rgba(245,158,11,0.15)] backdrop-blur-md">
-            <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.1] to-transparent rotate-12 scale-150" />
-            <Clapperboard className="relative z-10 h-5 w-5 text-amber-400 drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]" />
+      <header className="relative z-30 flex items-center justify-between gap-3 px-4 pb-3 pt-3 md:px-6 md:pt-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-white/[0.15] to-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-2xl">
+            <Clapperboard className="h-5 w-5 text-amber-300" />
           </div>
-          <div>
-            <h1 className="text-lg font-black tracking-tight text-white sm:text-xl">Director’s Cut</h1>
-            <p className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest">Lineage Map</p>
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+              Connections
+            </p>
+            <h1 className="truncate text-lg font-bold tracking-tight text-white md:text-xl">
+              Director&apos;s Cut
+            </h1>
           </div>
         </div>
 
-        <button 
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 backdrop-blur-md transition hover:bg-white/10 hover:text-white sm:hidden"
-        >
-          {isMobileMenuOpen ? <X className="h-5 w-5" /> : <SlidersHorizontal className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Fit graph to screen"
+            onClick={handleFitGraph}
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/[0.06] text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl transition duration-150 hover:bg-white/[0.11] hover:text-white active:scale-95"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </button>
+
+          {!isDesktop && (
+            <button
+              type="button"
+              aria-label="Open search and filters"
+              onClick={() => setIsMobileSheetOpen(true)}
+              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-white/[0.08] px-3.5 py-2 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-2xl transition duration-150 hover:bg-white/[0.14] active:scale-[0.97]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-amber-300" />
+              <span>Explore</span>
+            </button>
+          )}
+        </div>
       </header>
 
-      <div className="relative z-10 flex flex-1 overflow-hidden">
-        <AnimatePresence>
-          {isMobileMenuOpen && (
+      <div className="relative z-10 flex min-h-0 flex-1 gap-4 overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:pb-5">
+        {isDesktop && (
+          <aside className="relative flex w-[320px] shrink-0 flex-col overflow-hidden rounded-[28px] bg-[#0d0f15]/76 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl backdrop-saturate-[1.65]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
+            />
+            <div className="flex-1 overflow-y-auto pr-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {renderControlsBody(desktopSearchRef, 'desktop-kind-segment')}
+            </div>
+          </aside>
+        )}
+
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[26px] bg-[#0b0d13]/72 shadow-[0_24px_70px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl md:rounded-[28px]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 z-10 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+          />
+
+          <AnimatePresence>
+            {loading && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#07080b]/65 backdrop-blur-xl"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_0_0_1px_rgba(255,255,255,0.1)]">
+                  <Loader2 className="h-6 w-6 animate-spin text-amber-300" />
+                </div>
+                <p className="mt-3 text-xs font-semibold tracking-wide text-zinc-200">
+                  Building network…
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div
+            ref={containerRef}
+            className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
+          />
+
+          {selectedPerson && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isDesktop) setIsMobileSheetOpen(true);
+              }}
+              className="absolute left-3.5 top-3.5 z-20 flex max-w-[calc(100%-1.75rem)] items-center gap-2.5 rounded-full bg-[#0d0f15]/82 py-1.5 pl-1.5 pr-3.5 text-left shadow-[0_12px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.09)] backdrop-blur-3xl backdrop-saturate-[1.6] transition active:scale-[0.98] md:pointer-events-none md:left-4 md:top-4"
+            >
+              {selectedPerson.profile_path ? (
+                <img
+                  src={`${TMDB_IMAGE_BASE}${selectedPerson.profile_path}`}
+                  alt={selectedPerson.name}
+                  className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/20"
+                />
+              ) : (
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.08] ring-1 ring-white/15">
+                  <User className="h-3.5 w-3.5 text-zinc-300" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-300">
+                  {kind === 'director' ? 'Director' : 'Actor'}
+                </p>
+                <p className="truncate text-xs font-semibold text-white">
+                  {selectedPerson.name}
+                </p>
+              </div>
+            </button>
+          )}
+
+          {!isDesktop && !inspector && !isMobileSheetOpen && (
+            <div className="absolute inset-x-3 bottom-3 z-20 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsMobileSheetOpen(true)}
+                className="flex min-h-[46px] flex-1 items-center gap-3 rounded-2xl bg-[#0d0f15]/88 px-3.5 py-2.5 text-left shadow-[0_16px_40px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl backdrop-saturate-[1.65] active:scale-[0.99]"
+              >
+                <Search className="h-4 w-4 shrink-0 text-amber-300" />
+                <span className="truncate text-xs font-medium text-zinc-200">
+                  {query || 'Search filmmaker or actor…'}
+                </span>
+                <span className="ml-auto shrink-0 rounded-lg bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
+                  {kind === 'director' ? 'Director' : 'Actor'}
+                </span>
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
+
+      <AnimatePresence>
+        {inspector && (
+          <motion.div
+            initial={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : isDesktop
+                  ? { opacity: 0, y: 16, scale: 0.985 }
+                  : { y: '100%' }
+            }
+            animate={
+              prefersReducedMotion
+                ? { opacity: 1 }
+                : isDesktop
+                  ? { opacity: 1, y: 0, scale: 1 }
+                  : { y: 0 }
+            }
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : isDesktop
+                  ? { opacity: 0, y: 12, scale: 0.985 }
+                  : { y: '100%' }
+            }
+            transition={{ type: 'spring', duration: 0.44, bounce: 0.1 }}
+            className="fixed inset-x-0 bottom-0 z-50 md:inset-x-auto md:bottom-7 md:right-8 md:w-[376px]"
+          >
+            <div className="relative overflow-hidden rounded-t-[28px] bg-[#0e1017]/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.18),0_0_0_1px_rgba(255,255,255,0.11)] backdrop-blur-3xl backdrop-saturate-[1.75] md:rounded-[26px] md:p-5 md:shadow-[0_24px_64px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.18),0_0_0_1px_rgba(255,255,255,0.11)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
+              />
+
+              <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-white/25 md:hidden" />
+
+              <button
+                type="button"
+                aria-label="Close details"
+                onClick={() => setInspector(null)}
+                className="absolute right-4 top-4 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.08] text-zinc-300 transition-colors hover:bg-white/[0.14] hover:text-white active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="flex items-start gap-4 pr-9">
+                {inspector.posterPath ? (
+                  <img
+                    src={`${TMDB_IMAGE_BASE}${inspector.posterPath}`}
+                    alt={inspector.label}
+                    className="h-24 w-16 shrink-0 rounded-xl object-cover shadow-lg ring-1 ring-white/15"
+                  />
+                ) : inspector.profilePath ? (
+                  <img
+                    src={`${TMDB_IMAGE_BASE}${inspector.profilePath}`}
+                    alt={inspector.label}
+                    className="h-20 w-20 shrink-0 rounded-2xl object-cover shadow-lg ring-1 ring-white/15"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-white/[0.05] ring-1 ring-white/10">
+                    {inspector.group === 'movie' ? (
+                      <Film className="h-6 w-6 text-zinc-400" />
+                    ) : inspector.group === 'series' ? (
+                      <Tv className="h-6 w-6 text-zinc-400" />
+                    ) : (
+                      <User className="h-6 w-6 text-zinc-400" />
+                    )}
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <span className="rounded-full bg-white/[0.09] px-2.5 py-0.5 text-[10px] font-semibold capitalize text-amber-200 ring-1 ring-white/10">
+                      {inspector.group}
+                    </span>
+                    {inspector.year && (
+                      <span className="text-xs font-medium text-zinc-400">{inspector.year}</span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-bold leading-snug text-white">
+                    {inspector.label}
+                  </h3>
+                  {inspector.genres && inspector.genres.length > 0 && (
+                    <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
+                      {inspector.genres.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNavigateToDetails}
+                className="group mt-5 flex min-h-[46px] w-full cursor-pointer items-center justify-between rounded-2xl bg-white/[0.09] px-4 py-3 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.09)] transition-all duration-150 hover:bg-white/[0.14] active:scale-[0.98]"
+              >
+                <span>Open Full Page</span>
+                <ChevronRight className="h-4 w-4 text-zinc-300 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-white" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {!isDesktop && isMobileSheetOpen && (
+          <>
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm sm:hidden"
+              transition={{ duration: 0.22 }}
+              onClick={() => setIsMobileSheetOpen(false)}
+              className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm"
             />
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
-          {(isMobileMenuOpen || window.innerWidth >= 640) && (
-            <motion.aside 
-              initial={{ x: -320, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -320, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="fixed inset-y-0 left-0 z-50 flex w-[85vw] max-w-[320px] flex-col border-r border-white/[0.08] bg-[#0a0a0a]/95 p-5 shadow-[20px_0_50px_rgba(0,0,0,0.5)] backdrop-blur-3xl sm:relative sm:z-10 sm:w-[300px] sm:bg-black/20 sm:pb-5 pt-[max(1.25rem,env(safe-area-inset-top))]"
+            <motion.aside
+              initial={prefersReducedMotion ? { opacity: 0 } : { y: '100%' }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%' }}
+              transition={{ type: 'spring', duration: 0.46, bounce: 0.08 }}
+              className="fixed inset-x-0 bottom-0 z-50 flex max-h-[86dvh] flex-col rounded-t-[30px] bg-[#0d0f15]/96 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-24px_70px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.18),0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl backdrop-saturate-[1.7]"
             >
-              <div className="flex-1 space-y-6 overflow-y-auto pr-1 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <div className="space-y-4">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Search Target</label>
-                  
-                  <div ref={searchWrapperRef} className="relative z-50">
-                    <div className="group relative">
-                      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 transition-colors group-focus-within:text-amber-400" />
-                      <input
-                        type="text"
-                        value={query}
-                        onChange={(e) => {
-                          setQuery(e.target.value);
-                          setShowSuggestions(true);
-                        }}
-                        onFocus={() => setShowSuggestions(true)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            if (suggestions.length > 0 && showSuggestions) {
-                              handleSelectSuggestion(suggestions[0]);
-                            } else {
-                              onSubmitSearch();
-                            }
-                          }
-                        }}
-                        className="w-full rounded-[14px] border border-white/[0.08] bg-white/[0.02] py-3 pl-10 pr-10 text-sm font-medium text-white outline-none backdrop-blur-xl transition-all placeholder:text-zinc-600 focus:border-amber-500/40 focus:bg-white/[0.05] focus:ring-2 focus:ring-amber-500/10"
-                        placeholder="Search talent..."
-                      />
-                      {query && (
-                        <button 
-                          onClick={() => {
-                            setQuery('');
-                            setSuggestions([]);
-                          }} 
-                          className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:bg-white/10 hover:text-white"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <AnimatePresence>
-                      {showSuggestions && query.trim() && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -5, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: -5, scale: 0.98 }}
-                          transition={{ duration: 0.15 }}
-                          className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-[14px] border border-white/[0.1] bg-[#0a0a0a]/95 shadow-[0_10px_40px_rgba(0,0,0,0.6)] backdrop-blur-3xl"
-                        >
-                          {isFetchingSuggestions ? (
-                            <div className="flex items-center justify-center py-4">
-                              <Loader2 className="h-4 w-4 animate-spin text-amber-500" />
-                            </div>
-                          ) : suggestions.length > 0 ? (
-                            <div className="max-h-[220px] overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                              {suggestions.map((s) => (
-                                <button
-                                  key={s.id}
-                                  onClick={() => handleSelectSuggestion(s)}
-                                  className="flex w-full items-center gap-3 rounded-[10px] px-2 py-2 text-left transition hover:bg-white/[0.08]"
-                                >
-                                  <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-white/10 bg-zinc-900">
-                                    {s.profile_path ? (
-                                      <img src={`${TMDB_IMAGE_BASE}${s.profile_path}`} alt={s.name} className="h-full w-full object-cover" />
-                                    ) : (
-                                      <div className="flex h-full w-full items-center justify-center">
-                                        <User className="h-4 w-4 text-zinc-600" />
-                                      </div>
-                                    )}
-                                  </div>
-                                  <span className="truncate text-[13px] font-medium text-zinc-200">{s.name}</span>
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="px-4 py-3 text-center text-[11px] text-zinc-500">
-                              No talents found
-                            </div>
-                          )}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  <div className="relative flex rounded-[14px] bg-black/40 p-1 border border-white/[0.06]">
-                    <button
-                      onClick={() => setKind('director')}
-                      className={`relative flex-1 py-2.5 text-xs font-bold transition-colors ${kind === 'director' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
-                    >
-                      {kind === 'director' && (
-                        <motion.div layoutId="toggle-pill" className="absolute inset-0 rounded-[10px] bg-gradient-to-b from-amber-500/20 to-amber-500/5 border border-amber-500/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]" />
-                      )}
-                      <span className="relative z-10">Director</span>
-                    </button>
-                    <button
-                      onClick={() => setKind('actor')}
-                      className={`relative flex-1 py-2.5 text-xs font-bold transition-colors ${kind === 'actor' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
-                    >
-                      {kind === 'actor' && (
-                        <motion.div layoutId="toggle-pill" className="absolute inset-0 rounded-[10px] bg-gradient-to-b from-rose-500/20 to-rose-500/5 border border-rose-500/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]" />
-                      )}
-                      <span className="relative z-10">Actor</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-5">
-                  <div>
-                    <div className="mb-2 flex justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                      <span>Depth</span>
-                      <span className="font-mono text-amber-400">{depth} Gen</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={4}
-                      value={depth}
-                      onChange={(e) => setDepth(Number(e.target.value))}
-                      className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <div className="mb-2 flex justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                      <span>Max Nodes</span>
-                      <span className="font-mono text-amber-400">{maxNodes}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={25}
-                      max={80}
-                      value={maxNodes}
-                      onChange={(e) => setMaxNodes(Number(e.target.value))}
-                      className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-amber-500"
-                    />
-                  </div>
-                </div>
-
+              <div className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-white/25" />
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-base font-bold tracking-tight text-white">Explore Lineage</h2>
                 <button
-                  onClick={onSubmitSearch}
-                  disabled={loading || !query.trim()}
-                  className="group relative flex min-h-[48px] w-full items-center justify-center gap-2 overflow-hidden rounded-[14px] bg-gradient-to-b from-amber-400 to-amber-600 py-3 text-sm font-black text-black shadow-[0_8px_24px_rgba(245,158,11,0.25),inset_0_1px_1px_rgba(255,255,255,0.3)] transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  type="button"
+                  aria-label="Close controls"
+                  onClick={() => setIsMobileSheetOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-zinc-300 active:scale-95"
                 >
-                  <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent" />
-                  <span className="relative z-10">Generate Graph</span>
+                  <X className="h-4 w-4" />
                 </button>
-
-                {error && (
-                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="flex items-start gap-2 rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-200">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                    <span>{error}</span>
-                  </motion.div>
-                )}
               </div>
-
-              <div className="mt-4 border-t border-white/[0.08] pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-0">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Graph Gallery</span>
-                  <span className="text-[10px] text-zinc-600">{sidebarGallery.length} items</span>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {sidebarGallery.map((item, i) => {
-                    const imgSrc = item.posterPath
-                      ? `${TMDB_IMAGE_BASE}${item.posterPath}`
-                      : item.profilePath
-                        ? `${TMDB_IMAGE_BASE}${item.profilePath}`
-                        : null;
-
-                    return (
-                      <motion.button
-                        key={item.id}
-                        initial={{ opacity: 0, scale: 0.8 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: i * 0.05 }}
-                        onClick={() => {
-                          setInspector(item);
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className="group relative aspect-[2/3] overflow-hidden rounded-[8px] border border-white/[0.08] bg-black/40 transition-all hover:border-amber-500/50"
-                      >
-                        {imgSrc ? (
-                          <img src={imgSrc} alt={item.label} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-zinc-900">
-                            <User className="h-4 w-4 text-zinc-600" />
-                          </div>
-                        )}
-                      </motion.button>
-                    );
-                  })}
-                </div>
+              <div className="flex-1 overflow-y-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {renderControlsBody(mobileSearchRef, 'mobile-kind-segment')}
               </div>
             </motion.aside>
-          )}
-        </AnimatePresence>
-
-        <main className="relative flex flex-1 flex-col bg-transparent">
-          <div className="absolute inset-0 z-0 sm:p-4">
-            <div className="relative h-full w-full overflow-hidden border-white/[0.06] bg-black/20 sm:rounded-[24px] sm:border sm:shadow-[inset_0_0_40px_rgba(0,0,0,0.8)] sm:backdrop-blur-sm">
-              {loading && (
-                <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/40 backdrop-blur-md transition-all">
-                  <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-500/20 bg-amber-500/10 shadow-[0_0_30px_rgba(245,158,11,0.2)]">
-                    <Loader2 className="h-6 w-6 animate-spin text-amber-400" />
-                  </div>
-                  <p className="mt-4 text-xs font-bold uppercase tracking-widest text-amber-400 animate-pulse">Mapping Lineage</p>
-                </div>
-              )}
-              
-              <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
-              
-              <div className="pointer-events-none absolute inset-0 hidden sm:block sm:rounded-[24px] sm:border sm:border-white/[0.05] sm:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]" />
-              
-              {selectedPerson && (
-                <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2.5 rounded-full border border-white/[0.08] bg-black/60 py-1.5 pl-1.5 pr-3 shadow-lg backdrop-blur-xl sm:left-4 sm:top-4 sm:gap-3 sm:pr-4">
-                  {selectedPerson.profile_path ? (
-                    <img
-                      src={`${TMDB_IMAGE_BASE}${selectedPerson.profile_path}`}
-                      alt={selectedPerson.name}
-                      className="h-6 w-6 rounded-full object-cover border border-white/20 sm:h-7 sm:w-7"
-                    />
-                  ) : (
-                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-800 sm:h-7 sm:w-7">
-                      <User className="h-3 w-3 text-zinc-400 sm:h-3.5 sm:w-3.5" />
-                    </div>
-                  )}
-                  <div className="flex flex-col">
-                    <span className="text-[9px] font-bold uppercase tracking-widest text-amber-500/80 leading-none mb-0.5 sm:text-[10px]">Target</span>
-                    <span className="text-[11px] font-bold text-white leading-none sm:text-xs">{selectedPerson.name}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <AnimatePresence>
-            {inspector && (
-              <motion.div
-                initial={{ y: 100, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: 100, opacity: 0 }}
-                transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                className="fixed bottom-0 left-0 right-0 z-50 sm:absolute sm:bottom-4 sm:left-auto sm:right-6 sm:w-[420px]"
-              >
-                <div className="relative overflow-hidden rounded-t-[24px] border-t border-white/[0.12] bg-[#0a0a0a]/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl sm:rounded-[24px] sm:border sm:p-5 sm:pb-5">
-                  <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent" />
-                  
-                  <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
-
-                  <button 
-                    onClick={() => setInspector(null)}
-                    className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-
-                  <div className="flex items-start gap-4 pr-8">
-                    {inspector.posterPath ? (
-                      <img
-                        src={`${TMDB_IMAGE_BASE}${inspector.posterPath}`}
-                        alt={inspector.label}
-                        className="h-24 w-16 shrink-0 rounded-xl border border-white/10 object-cover shadow-lg"
-                      />
-                    ) : inspector.profilePath ? (
-                      <img
-                        src={`${TMDB_IMAGE_BASE}${inspector.profilePath}`}
-                        alt={inspector.label}
-                        className="h-20 w-20 shrink-0 rounded-2xl border border-white/10 object-cover shadow-lg"
-                      />
-                    ) : (
-                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white/5 bg-white/[0.02]">
-                        {inspector.group === 'movie' ? (
-                          <Film className="h-6 w-6 text-zinc-500" />
-                        ) : inspector.group === 'series' ? (
-                          <Tv className="h-6 w-6 text-zinc-500" />
-                        ) : (
-                          <User className="h-6 w-6 text-zinc-500" />
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex flex-col pt-1">
-                      <div className="mb-1.5 flex items-center gap-2">
-                        <span className="rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-amber-300">
-                          {inspector.group}
-                        </span>
-                        {inspector.year && <span className="text-[10px] font-bold text-zinc-500">{inspector.year}</span>}
-                      </div>
-                      <h3 className="text-base font-bold text-white leading-tight mb-1">
-                        {inspector.label}
-                      </h3>
-                      {inspector.genres && inspector.genres.length > 0 && (
-                        <p className="text-[11px] font-medium text-zinc-500 line-clamp-2">{inspector.genres.join(' • ')}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleNavigateToDetails}
-                    className="group mt-5 flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs font-bold text-zinc-300 transition-all hover:border-amber-500/30 hover:bg-amber-500/10 hover:text-white"
-                  >
-                    <span>Explore Details</span>
-                    <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </main>
-      </div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

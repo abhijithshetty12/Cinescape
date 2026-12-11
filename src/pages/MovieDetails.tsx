@@ -969,7 +969,6 @@ const ReviewShareSheet = ({
       : `${(rating as number).toFixed(1)}/10`
     : '';
 
-  // We render the exact same card component for both preview and export
   const renderCard = (isExport = false) => {
     const ref = isExport ? { ref: storyCardRef } : {};
 
@@ -1470,7 +1469,6 @@ const formatWatchDate = (value: any) => {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const formatWatchDateTime = (value: any) => {
   const date = valueToDate(value);
   if (!date) return 'Unknown date';
@@ -3212,7 +3210,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
   });
 
   return (
-    <div className="bg-black text-white min-h-screen">
+    <div className="bg-black text-white min-h-[100dvh]">
       <Toast
         message={toast.message}
         type={toast.type}

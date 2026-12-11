@@ -395,7 +395,6 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
     };
 
     fetchTalentData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user?.uid]);
 
   useEffect(() => {
@@ -732,7 +731,6 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
     return () => {
       cancelled = true;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [works, id]);
 
   const handleNextImage = useCallback(() => {
@@ -1237,7 +1235,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
   const watchDateWorkYear = watchDateReleaseRaw ? String(watchDateReleaseRaw).slice(0, 4) : 'TBD';
 
   return (
-    <div className="cinescape-liquid-glass relative min-h-screen font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif]">
+    <div className="cinescape-liquid-glass relative min-h-[100dvh] font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif]">
       <style>{`
         .filmography-card-static:hover,
         .filmography-card-static:hover > a,

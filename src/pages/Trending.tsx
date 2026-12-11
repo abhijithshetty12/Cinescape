@@ -125,7 +125,7 @@ const TrendingMovies = () => {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif] selection:bg-white/20 antialiased relative overflow-x-hidden">
+    <div className="min-h-[100dvh] bg-black text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif] selection:bg-white/20 antialiased relative overflow-x-hidden">
       <svg width="0" height="0">
         <defs>
           <linearGradient id="trending-icon-gradient" x1="0%" y1="0%" x2="100%" y2="100%">

@@ -232,10 +232,6 @@ export const fetchMediaByType = async (
   }
 };
 
-/**
- * Resolve a readable URL slug such as `inception-2010` or `breaking-bad-2008`
- * back to a TMDB id, so detail pages can load without an id in the URL.
- */
 const searchTmdbId = async (kind: 'movie' | 'tv' | 'person', slug: string): Promise<number | null> => {
   const yearMatch = slug.match(/-(\d{4})$/);
   const year = yearMatch ? yearMatch[1] : '';

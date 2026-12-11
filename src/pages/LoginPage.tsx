@@ -218,7 +218,6 @@ const LoginPage: React.FC = () => {
 
     return () => {
       if (observerTarget.current) {
-        // eslint-disable-next-line react-hooks/exhaustive-deps
         observer.unobserve(observerTarget.current);
       }
     };
@@ -316,7 +315,6 @@ const LoginPage: React.FC = () => {
     <>
       <div className="relative h-[100dvh] w-full overflow-hidden bg-[#050505] text-white flex flex-col lg:flex-row font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',Helvetica,Arial,sans-serif]">
 
-        {/* Mobile Logo */}
         <div className="absolute top-6 left-6 z-50 lg:hidden">
           <img 
             src="/Cinescape_Logo.svg" 

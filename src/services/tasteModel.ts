@@ -1,19 +1,3 @@
-/**
- * Personal taste model.
- *
- * This is the "learning" part of Cinescape's recommender. It is a small
- * content-based model that runs in the browser:
- *
- * 1. Every thing the user does (watch, rate, queue, favourite) becomes a
- *    taste signal.
- * 2. Signals are weighted by type, by age (newer activity counts more) and
- *    by the user's own rating (a low rating pushes the genres down).
- * 3. Genres form a weighted interest vector. A candidate title is scored by
- *    the cosine similarity to that vector, plus quality and popularity.
- *
- * The model is rebuilt from live Firestore data, so the ranking changes as
- * soon as the user adds or rates a title. No server round trip is needed.
- */
 
 export type MediaType = 'movie' | 'tv';
 
@@ -23,9 +7,7 @@ export type TasteSignal = {
   id: string;
   mediaType: MediaType;
   genres: string[];
-  /** User rating out of 10, when the signal comes from a rating. */
   rating?: number;
-  /** Watch date or added date. Accepts Date, ISO string, epoch, or Firestore Timestamp. */
   watchedAt?: unknown;
   source: TasteSignalSource;
 };
@@ -43,7 +25,6 @@ export type CandidateFeatures = {
   voteAverage?: number;
   voteCount?: number;
   popularity?: number;
-  /** 0..1 — how strongly a favourite talent is attached to the title. */
   talentMatch?: number;
 };
 
@@ -64,7 +45,6 @@ const toTime = (value: unknown): number => {
   return Number.isFinite(time) ? time : 0;
 };
 
-/** Older activity still matters, but less. Half-life is 90 days. */
 const recencyWeight = (watchedAt: unknown) => {
   const time = toTime(watchedAt);
   if (!time) return 0.8;
@@ -122,7 +102,6 @@ export const buildTasteProfile = (signals: TasteSignal[]): TasteProfile => {
   };
 };
 
-/** Cosine similarity between the title's genres and the user's interest vector. */
 export const genreSimilarity = (genres: string[] = [], profile: TasteProfile) => {
   if (!genres.length || profile.magnitude === 0) return 0;
   const dot = genres.reduce(
@@ -140,10 +119,6 @@ export const qualityScore = (voteAverage = 0, voteCount = 0) => {
 
 export const popularityScore = (popularity = 0) => clamp(Math.log10(popularity + 1) / 3.2);
 
-/**
- * Final 0..1 score for one candidate title.
- * Cold start (no activity yet) falls back to quality and popularity.
- */
 export const scoreCandidate = (
   features: CandidateFeatures,
   profile: TasteProfile,
@@ -168,7 +143,6 @@ export const scoreCandidate = (
   );
 };
 
-/** Short human-readable reason for a recommendation. */
 export const explainCandidate = (
   genres: string[],
   profile: TasteProfile,

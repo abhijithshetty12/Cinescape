@@ -475,7 +475,6 @@ const SimilarTitles: React.FC<SimilarTitlesProps> = ({ mediaType, currentId, gen
 
     loadInitial();
     return () => { mounted = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaType, currentId, genreIds]);
 
   const loadMore = async () => {
@@ -520,7 +519,6 @@ const SimilarTitles: React.FC<SimilarTitlesProps> = ({ mediaType, currentId, gen
     handleScroll();
     element.addEventListener("scroll", handleScroll, { passive: true });
     return () => element.removeEventListener("scroll", handleScroll);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, page, hasMore, isFetchingMore]);
 
   const requireAuth = () => {

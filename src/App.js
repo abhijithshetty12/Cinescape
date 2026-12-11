@@ -34,8 +34,13 @@ const SharedList = lazy(() => import("./pages/SharedList.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
 
 const PageLoader = () => (
-  <div className="min-h-[60vh] flex items-center justify-center">
-    <div className="w-8 h-8 border-4 border-white/20 border-t-white rounded-full animate-spin" />
+  <div
+    role="status"
+    aria-live="polite"
+    className="flex min-h-[60dvh] items-center justify-center"
+  >
+    <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-white/80" />
+    <span className="sr-only">Loading page</span>
   </div>
 );
 
@@ -121,7 +126,7 @@ function App() {
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-black text-white relative">
+      <div className="min-h-[100dvh] bg-black text-white relative">
         <AppRoutes
           isCmdMenuOpen={isCmdMenuOpen}
           setIsCmdMenuOpen={setIsCmdMenuOpen}

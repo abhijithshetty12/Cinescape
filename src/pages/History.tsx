@@ -1018,7 +1018,7 @@ const HistoryPage = () => {
   const canGoNextMonth = calendarMonthKey !== currentMonthKey;
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#09090b] pb-28 text-zinc-100 selection:bg-emerald-500/30">
+    <div className="relative min-h-[100dvh] overflow-x-clip bg-[#09090b] pb-28 text-zinc-100 selection:bg-emerald-500/30">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[500px] bg-gradient-to-b from-emerald-950/10 via-transparent to-transparent" />
       <div className="pointer-events-none absolute right-[-5%] top-[-10%] h-[560px] w-[560px] rounded-full bg-emerald-600/[0.018] blur-[150px]" />
 

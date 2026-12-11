@@ -83,7 +83,6 @@ export const ShortcutHint: React.FC = () => {
     try {
       window.localStorage.setItem('cinescape:shortcut-hint', 'hidden');
     } catch {
-      // ignore
     }
   };
 

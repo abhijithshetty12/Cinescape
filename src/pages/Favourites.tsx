@@ -426,7 +426,6 @@ const Favourites: React.FC = () => {
     movies: mediaItems.filter((item) => item.kind === 'movie').length,
     tv: mediaItems.filter((item) => item.kind === 'tv').length,
     talents: talentItems.length,
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [allItems.length, mediaItems, talentItems.length]);
 
   const filteredItems = useMemo(() => {
@@ -729,7 +728,7 @@ const Favourites: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#050506] pb-20 text-zinc-100 selection:bg-rose-500/35 selection:text-white" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
+    <div className="min-h-[100dvh] bg-[#050506] pb-20 text-zinc-100 selection:bg-rose-500/35 selection:text-white" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
       <div className="pointer-events-none fixed inset-0">
         <div className="absolute left-1/2 top-[-190px] h-[430px] w-[90vw] max-w-5xl -translate-x-1/2 rounded-full bg-rose-500/[0.055] blur-[130px]" />
       </div>

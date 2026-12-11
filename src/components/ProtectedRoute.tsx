@@ -27,7 +27,7 @@ const ProtectedRoute = () => {
     }
 
     return (
-      <div className="min-h-screen w-full flex items-start justify-center pt-8 bg-black">
+      <div className="min-h-[100dvh] w-full flex items-start justify-center pt-8 bg-black">
         <div
           className="w-full max-w-md px-4"
           style={{

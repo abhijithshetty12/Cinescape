@@ -892,7 +892,6 @@ const MyList: React.FC = () => {
         };
     }, [showSortMenu, isMobileControls, updateSortMenuPosition]);
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     const folderPath = useCallback((id: string) => `users/${user!.uid}/customWatchlists/${id}`, [user?.uid]);
     const itemsPath = useCallback((id: string) => `${folderPath(id)}/items`, [folderPath]);
     const recentStorageKey = `${RECENT_LISTS_KEY}:${user?.uid || "guest"}`;
@@ -1015,8 +1014,6 @@ const MyList: React.FC = () => {
         const timer = window.setTimeout(() => {
             void Promise.all(folders.map(async folder => {
                 if (folder.smartList) return syncPublicCollection(user.uid, { ...folder, items: getSmartFolderItems(folder) });
-                // Count the stored items directly. A list whose items are still
-                // loading must not publish "0 titles" to the shared directory.
                 const count = await getCountFromServer(collection(db, itemsPath(folder.id)))
                     .then(result => result.data().count)
                     .catch(() => folder.items.length);
@@ -1646,7 +1643,6 @@ const MyList: React.FC = () => {
             setStatus({ type: "error", message: "Failed to add title." });
         }
     };
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const removeListItem = async (item: ListItem) => {
         if (!activeFolder) return;
         const folderId = activeFolder.id;
@@ -2276,7 +2272,7 @@ const MyList: React.FC = () => {
     };
 
     if (loading) return <Loading />;
-    return <div className="min-h-screen overflow-x-hidden bg-[#08080a] pb-24 text-white antialiased" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
+    return <div className="min-h-[100dvh] overflow-x-hidden bg-[#08080a] pb-24 text-white antialiased" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
         {!activeFolderId ? <main className="relative mx-auto max-w-7xl px-3 py-5 sm:px-4 sm:py-9">
             <div className="pointer-events-none absolute left-1/2 top-0 -z-0 h-[260px] w-[92vw] max-w-5xl -translate-x-1/2 rounded-full bg-white/[0.025] blur-[115px]" />
             <motion.header initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .42, ease: "easeOut" }} className="relative z-10 mb-6 sm:mb-8">

@@ -247,7 +247,6 @@ const mergeCandidate = (
   });
 };
 
-/** Map the TMDB genre ids of a candidate to names the taste model knows. */
 const genreNamesFor = (candidate: Candidate, idToName: Map<number, string>) =>
   candidate.genreIds
     .map((genreId) => idToName.get(genreId))
@@ -428,10 +427,6 @@ export const RecommendationSection = ({
       const profile = await buildGenreProfile(type, history);
       const candidates = new Map<string, Candidate>();
 
-      // Shared taste model. It learns from the watch history and from the
-      // genres of the titles the user rated. The parent passes live Firestore
-      // data, so this profile is rebuilt whenever the user rates or watches
-      // something and the ranking follows right away.
       const genreLookup = await getGenreMap(type).catch(
         () => new Map<string, number>(),
       );

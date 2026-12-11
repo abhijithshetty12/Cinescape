@@ -42,7 +42,6 @@ const cardVariants = {
 const TalentsProfiles = () => {
   const [talents, setTalents] = useState<Talent[]>([]);
   const [loading, setLoading] = useState(true);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [fetchingMore, setFetchingMore] = useState(false);
@@ -133,7 +132,7 @@ const TalentsProfiles = () => {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white relative overflow-hidden font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Segoe_UI',Roboto,sans-serif] tracking-tight selection:bg-orange-500/30">
+    <div className="min-h-[100dvh] bg-black text-white relative overflow-hidden font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Segoe_UI',Roboto,sans-serif] tracking-tight selection:bg-orange-500/30">
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[350px] sm:w-[750px] h-[350px] bg-orange-500/10 blur-[130px] rounded-full opacity-60" />
         <div className="absolute top-1/3 -left-32 w-64 sm:w-80 h-64 sm:h-80 bg-red-500/5 rounded-full blur-[120px]" />

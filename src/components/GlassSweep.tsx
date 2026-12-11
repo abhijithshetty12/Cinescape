@@ -18,7 +18,6 @@ const GlassSweep: React.FC<GlassSweepProps> = ({
 }) => {
   const CardWrapper: React.ElementType = href ? "a" : "div";
 
-  // Consolidate classes to avoid redundant code blocks
   const baseClasses = `group relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 backdrop-blur-md shadow-lg hover:shadow-2xl transition-all duration-300 hover:scale-105 ${
     className ?? ""
   }`;
@@ -38,11 +37,9 @@ const GlassSweep: React.FC<GlassSweepProps> = ({
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-        {/* Glass sweep animation target */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
           <span
             data-glass-sweep
-            /* Changed left-[-60%] to left-[-100%] to park it completely out of bounds */
             className="absolute top-[-45%] left-[-100%] h-[190%] w-[45%] bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-0"
           />
         </div>
@@ -63,7 +60,6 @@ const GlassSweep: React.FC<GlassSweepProps> = ({
         </div>
       </div>
 
-      {/* Optimized keyframes */}
       <style>{`
         .group:hover [data-glass-sweep] {
           animation: glass-sweep 750ms cubic-bezier(.2, .7, .2, 1) both;

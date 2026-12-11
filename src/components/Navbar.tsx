@@ -1,6 +1,6 @@
 import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, Tv, User, Loader2, AlertCircle, SearchX, ListPlus, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, BookmarkMinus, Check, Activity, Keyboard } from 'lucide-react';
+import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, Tv, User, Loader2, AlertCircle, SearchX, ListPlus, ListChecks, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, BookmarkCheck, Check, Activity, Keyboard } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
@@ -19,6 +19,8 @@ interface SearchResult {
   profile_path?: string;
   release_date?: string;
   first_air_date?: string;
+  overview?: string;
+  vote_average?: number;
   media_type: string;
   known_for_department?: string;
   ownerUid?: string;
@@ -37,7 +39,7 @@ const storedKey = (data: Record<string, any> | undefined, docId: string) => {
   return `${rawType === 'tv' ? 'tv' : 'movie'}-${numeric}`;
 };
 
-const libraryState = () => ({ watchlist: {} as Record<string, string>, history: {} as Record<string, string>, favourite: {} as Record<string, string> });
+const libraryState = () => ({ watchlist: {} as Record<string, string>, history: {} as Record<string, string>, favourite: {} as Record<string, string>, favouriteTalents: {} as Record<string, string> });
 
 const Navbar: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -81,7 +83,6 @@ const Navbar: React.FC = () => {
       setProfileName(getGoogleName(user));
       setProfilePrivate(data?.profileVisibility === 'private');
     }, () => { setPhotoUrl(getGooglePhoto(user)); setAvatarMode(getGooglePhoto(user) ? 'google' : 'initial'); setProfileName(getGoogleName(user)); setProfilePrivate(false); });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
   useEffect(() => {
@@ -176,8 +177,6 @@ const Navbar: React.FC = () => {
     return () => { active = false; window.clearTimeout(timer); };
   }, [searchQuery, searchOpen, user?.uid]);
 
-  // Keep the saved-state of Watchlist, History and Favorites in step with the
-  // rest of the app while the search panel is open.
   useEffect(() => {
     if (!searchOpen || !user?.uid) return;
     const uid = user.uid;
@@ -197,6 +196,19 @@ const Navbar: React.FC = () => {
       watch('watchlist', (values) => setLibrary((current) => ({ ...current, watchlist: values }))),
       watch('history', (values) => setLibrary((current) => ({ ...current, history: values }))),
       watch('favouriteMedia', (values) => setLibrary((current) => ({ ...current, favourite: values }))),
+      onSnapshot(
+        collection(db, 'users', uid, 'favouriteTalents'),
+        (snapshot) => {
+          const values: Record<string, string> = {};
+          snapshot.docs.forEach((entry) => {
+            const data = entry.data();
+            const rawId = data.talentId ?? data.id ?? entry.id.replace(/^talent-/, '');
+            if (rawId !== undefined && rawId !== null && String(rawId)) values[String(rawId)] = entry.id;
+          });
+          setLibrary((current) => ({ ...current, favouriteTalents: values }));
+        },
+        () => setLibrary((current) => ({ ...current, favouriteTalents: {} })),
+      ),
     ];
     return () => stops.forEach((stop) => stop());
   }, [searchOpen, user?.uid]);
@@ -298,6 +310,41 @@ const Navbar: React.FC = () => {
     } finally { setActionBusy(''); }
   };
 
+  const toggleTalentFavorite = async (item: SearchResult) => {
+    if (!user?.uid) {
+      setError('Sign in to add talents to your favorites.');
+      return;
+    }
+    const talentKey = String(item.id);
+    const existingDoc = library.favouriteTalents[talentKey];
+    setActionBusy('favourite-talent:' + talentKey);
+    setLibrary((current) => {
+      const next = { ...current.favouriteTalents };
+      if (existingDoc) delete next[talentKey]; else next[talentKey] = 'talent-' + talentKey;
+      return { ...current, favouriteTalents: next };
+    });
+    try {
+      if (existingDoc) await deleteDoc(doc(db, `users/${user.uid}/favouriteTalents/${existingDoc}`));
+      else await setDoc(doc(db, `users/${user.uid}/favouriteTalents/talent-${talentKey}`), {
+        talentId: item.id,
+        id: item.id,
+        name: item.name || item.title || 'Untitled',
+        profile_path: item.profile_path || '',
+        profilePath: item.profile_path || '',
+        knownForDepartment: item.known_for_department || '',
+        addedAt: serverTimestamp(),
+      }, { merge: true });
+      setError('');
+    } catch {
+      setLibrary((current) => {
+        const next = { ...current.favouriteTalents };
+        if (existingDoc) next[talentKey] = existingDoc; else delete next[talentKey];
+        return { ...current, favouriteTalents: next };
+      });
+      setError('Could not update Favorite Talents.');
+    } finally { setActionBusy(''); }
+  };
+
   const openListPicker = async (item: SearchResult) => {
     if (!canEditLibrary() || !user?.uid) return;
     const key = mediaKey(item);
@@ -357,7 +404,6 @@ const Navbar: React.FC = () => {
     { label: 'Top Rated', path: '/top-rated', sectionId: 'top-rated', icon: Award },
     { label: 'My List', path: '/mylist', sectionId: 'mylist', icon: ListPlus },
     { label: 'Talents', path: '/talents', sectionId: 'talents', icon: Users },
-    { label: 'Favorites', path: '/favourites', sectionId: 'favourites', icon: Heart },
     { label: 'Activity', path: '/activity', sectionId: 'activity', icon: Activity },
   ];
   const movies = searchResults.filter(result => result.media_type === 'movie');
@@ -374,16 +420,43 @@ const Navbar: React.FC = () => {
   }));
 
   const searchGroups = [
-    { id: 'movie' as const, label: 'Films', icon: Clapperboard, items: movies, tone: 'text-rose-300', active: 'border-rose-400/30 bg-gradient-to-r from-rose-500/25 via-rose-400/10 to-black/15 text-rose-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(244,63,94,0.08)]', dot: 'bg-rose-400' },
-    { id: 'tv' as const, label: 'Shows', icon: Tv, items: tvShows, tone: 'text-sky-300', active: 'border-sky-400/30 bg-gradient-to-r from-sky-500/25 via-sky-400/10 to-black/15 text-sky-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(14,165,233,0.08)]', dot: 'bg-sky-400' },
-    { id: 'person' as const, label: 'Talents', icon: User, items: talents, tone: 'text-emerald-300', active: 'border-emerald-400/30 bg-gradient-to-r from-emerald-500/25 via-emerald-400/10 to-black/15 text-emerald-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(16,185,129,0.08)]', dot: 'bg-emerald-400' },
-    { id: 'members' as const, label: 'Members', icon: Users, items: members, tone: 'text-violet-300', active: 'border-violet-400/30 bg-gradient-to-r from-violet-500/25 via-violet-400/10 to-black/15 text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_18px_rgba(139,92,246,0.08)]', dot: 'bg-violet-400' }
+    { id: 'movie' as const, label: 'Films', items: movies },
+    { id: 'tv' as const, label: 'Shows', items: tvShows },
+    { id: 'person' as const, label: 'Talents', items: talents },
+    { id: 'members' as const, label: 'Members', items: members },
   ];
   const activeGroup = searchGroups.find(group => group.id === searchTab) || searchGroups[0];
   const SearchDropdownContent = () => (
-    <div className="mt-2 overflow-hidden rounded-2xl border border-white/[0.13] bg-white/[0.035] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_35px_rgba(0,0,0,0.28)] backdrop-blur-2xl">
-      <div className="grid grid-cols-4 gap-1 border-b border-white/10 px-1.5 py-2 sm:gap-2 sm:px-2">
-        {searchGroups.map(group => <button key={group.id} type="button" onClick={() => setSearchTab(group.id)} className={`flex min-w-0 items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[9px] font-semibold transition-all duration-200 sm:gap-1.5 sm:px-2 sm:text-xs ${searchTab === group.id ? group.active : 'border-transparent bg-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}><group.icon className={`h-3.5 w-3.5 ${searchTab === group.id ? group.tone : ''}`} />{group.label}<span className={`rounded-full px-1.5 py-0.5 text-[9px] tabular-nums sm:text-[10px] ${searchTab === group.id ? "border border-white/10 bg-black/25 text-zinc-200" : "text-zinc-500"}`}>{group.items.length}</span></button>)}
+    <div className="mt-2 overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0c0d10]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_12px_35px_rgba(0,0,0,0.32)] backdrop-blur-2xl">
+      <div role="tablist" aria-label="Search categories" className="flex items-center justify-between gap-1 overflow-x-auto border-b border-white/[0.08] px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-2.5">
+        {searchGroups.map(group => {
+          const isActive = searchTab === group.id;
+          return (
+            <button
+              key={group.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setSearchTab(group.id)}
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] leading-none whitespace-nowrap transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/30 sm:px-3.5 sm:py-1.5 sm:text-[12.5px] ${
+                isActive
+                  ? 'bg-white/[0.11] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                  : 'font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
+              }`}
+            >
+              <span>{group.label}</span>
+              <span
+                className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-medium tabular-nums leading-none transition-colors sm:h-5 sm:min-w-[20px] sm:text-[11px] ${
+                  isActive
+                    ? 'bg-white/[0.14] text-zinc-200'
+                    : 'bg-white/[0.07] text-zinc-400'
+                }`}
+              >
+                {group.items.length}
+              </span>
+            </button>
+          );
+        })}
       </div>
       {searchTab === 'members' && <p className="border-b border-white/5 px-3 py-2 text-[10px] leading-snug text-zinc-500">Members who set their profile to Public appear here{user?.uid ? '' : ' (sign in to search)'}.</p>}
       <div className="max-h-[min(55dvh,490px)] overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin] [scrollbar-color:#555_transparent]">
@@ -396,19 +469,24 @@ const Navbar: React.FC = () => {
           const inWatchlist = Boolean(library.watchlist[key]);
           const inHistory = Boolean(library.history[key]);
           const isFavorite = Boolean(library.favourite[key]);
-          const actionButton = 'flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white/[0.09] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60 disabled:opacity-40';
+          const isTalentFavorite = Boolean(library.favouriteTalents[String(result.id)]);
+          const listOpen = listPickerKey === key;
+          const actionButton = 'group/btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60 disabled:opacity-40';
           return <div key={`${result.media_type}-${result.id}`} className="rounded-xl transition-colors hover:bg-white/[0.075]">
             <div className="flex items-center gap-1">
-              <button type="button" onClick={() => handleResultClick(result.id, result.media_type)} className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60">
+              <button type="button" onClick={() => handleResultClick(result.id, result.media_type)} className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60 sm:gap-3 sm:px-2.5">
                 <div className="h-12 w-9 shrink-0 overflow-hidden rounded-md border border-white/10 bg-zinc-900">{imagePath ? <img src={`https://image.tmdb.org/t/p/w92${imagePath}`} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-zinc-600"><Film className="h-4 w-4" /></div>}</div>
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 transition group-hover:text-white">{result.title || result.name}</span>
                 <span className="max-w-[70px] shrink-0 text-right text-[10px] leading-tight text-zinc-400 sm:max-w-[110px] sm:text-[11px]">{result.media_type === 'person' ? department : (year || '—')}</span>
               </button>
-              {isTitle && <div className="flex shrink-0 items-center gap-0.5 pr-1">
-                <button type="button" disabled={actionBusy === 'watchlist:' + key} onClick={() => void toggleWatchlist(result)} aria-pressed={inWatchlist} aria-label={inWatchlist ? `Remove ${result.title || result.name} from Watchlist` : `Add ${result.title || result.name} to Watchlist`} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} className={`${actionButton} ${inWatchlist ? 'text-blue-300' : ''}`}>{inWatchlist ? <BookmarkMinus className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}</button>
-                <button type="button" disabled={actionBusy === 'history:' + key} onClick={() => void toggleHistory(result)} aria-pressed={inHistory} aria-label={inHistory ? `Remove ${result.title || result.name} from History` : `Mark ${result.title || result.name} as watched`} title={inHistory ? 'Remove from History' : 'Mark as watched'} className={`${actionButton} ${inHistory ? 'text-emerald-300' : ''}`}><Check className="h-4 w-4" /></button>
-                <button type="button" disabled={actionBusy === 'favourite:' + key} onClick={() => void toggleFavorite(result)} aria-pressed={isFavorite} aria-label={isFavorite ? `Remove ${result.title || result.name} from Favorites` : `Add ${result.title || result.name} to Favorites`} title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={`${actionButton} ${isFavorite ? 'text-rose-300' : ''}`}><Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} /></button>
-                <button type="button" onClick={() => void openListPicker(result)} aria-expanded={listPickerKey === key} aria-label={`Manage lists for ${result.title || result.name}`} title="Manage list" className={`${actionButton} ${listPickerKey === key ? 'text-violet-300' : ''}`}><ListPlus className="h-4 w-4" /></button>
+              {isTitle && <div className="flex shrink-0 items-center gap-0.5 pr-1.5">
+                <button type="button" disabled={actionBusy === 'watchlist:' + key} onClick={() => void toggleWatchlist(result)} aria-pressed={inWatchlist} aria-label={inWatchlist ? `Remove ${result.title || result.name} from Watchlist` : `Add ${result.title || result.name} to Watchlist`} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} className={actionButton}>{inWatchlist ? <BookmarkCheck className="h-4 w-4 shrink-0 text-blue-400 drop-shadow-[0_0_6px_rgba(96,165,250,0.65)]" /> : <Bookmark className="h-4 w-4 shrink-0 text-zinc-400 transition-colors duration-200 group-hover/btn:text-blue-400" />}</button>
+                <button type="button" disabled={actionBusy === 'history:' + key} onClick={() => void toggleHistory(result)} aria-pressed={inHistory} aria-label={inHistory ? `Remove ${result.title || result.name} from History` : `Mark ${result.title || result.name} as watched`} title={inHistory ? 'Remove from History' : 'Mark as watched'} className={actionButton}><Eye className={`h-4 w-4 shrink-0 transition-colors duration-200 ${inHistory ? 'text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.65)]' : 'text-zinc-400 group-hover/btn:text-emerald-400'}`} /></button>
+                <button type="button" disabled={actionBusy === 'favourite:' + key} onClick={() => void toggleFavorite(result)} aria-pressed={isFavorite} aria-label={isFavorite ? `Remove ${result.title || result.name} from Favorites` : `Add ${result.title || result.name} to Favorites`} title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={actionButton}><Heart className={`h-4 w-4 shrink-0 transition-colors duration-200 ${isFavorite ? 'fill-current text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)]' : 'text-zinc-400 group-hover/btn:text-red-400'}`} /></button>
+                <button type="button" onClick={() => void openListPicker(result)} aria-expanded={listOpen} aria-label={`Manage lists for ${result.title || result.name}`} title="Manage list" className={actionButton}>{listOpen ? <ListChecks className="h-4 w-4 shrink-0 text-fuchsia-400 drop-shadow-[0_0_6px_rgba(232,121,249,0.65)]" /> : <ListPlus className="h-4 w-4 shrink-0 text-zinc-400 transition-colors duration-200 group-hover/btn:text-fuchsia-400" />}</button>
+              </div>}
+              {result.media_type === 'person' && <div className="flex shrink-0 items-center pr-1.5">
+                <button type="button" disabled={actionBusy === 'favourite-talent:' + String(result.id)} onClick={() => void toggleTalentFavorite(result)} aria-pressed={isTalentFavorite} aria-label={isTalentFavorite ? `Remove ${result.name || result.title} from Favorites` : `Add ${result.name || result.title} to Favorites`} title={isTalentFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={actionButton}><Heart className={`h-4 w-4 shrink-0 transition-colors duration-200 ${isTalentFavorite ? 'fill-current text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)]' : 'text-zinc-400 group-hover/btn:text-red-400'}`} /></button>
               </div>}
             </div>
             {isTitle && listPickerKey === key && <div className="mx-2.5 mb-2 rounded-xl border border-white/10 bg-black/45 p-2">
@@ -436,14 +514,14 @@ const Navbar: React.FC = () => {
 
   return (
     <>
-      <nav className="fixed inset-x-0 top-0 z-[80] w-full border-0 bg-black/35 backdrop-blur-xl backdrop-saturate-150 text-white pointer-events-none">
+      <nav className="pointer-events-none fixed inset-x-0 top-0 z-[80] w-full border-0 bg-black/45 pt-safe text-white backdrop-blur-2xl backdrop-saturate-150">
         <div className="pointer-events-auto relative mx-auto flex h-[62px] max-w-[1500px] items-center gap-2 px-3 sm:px-6 lg:h-[76px]">
           <Link to="/home" onClick={closePanels} aria-label="Cinescape home" className="flex shrink-0 items-center gap-2 rounded-xl py-1.5">
             <img src="/Cinescape_Logo.svg" alt="" className="h-8 w-8 object-contain drop-shadow-[0_0_12px_rgba(239,68,68,0.6)]" />
             <img src="/Cinescape_Wordmark.svg" alt="Cinescape" className="hidden h-5 w-auto sm:block" />
           </Link>
           <div className="absolute left-[62px] top-0 flex h-[53px] items-center rounded-b-[23px] border border-t-0 border-white/[0.12] bg-black/90 px-2 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_-1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl sm:left-[78px] lg:hidden">
-            <button type="button" onClick={() => searchOpen ? setSearchOpen(false) : openSearch()} aria-label="Search" className="flex h-8 w-9 items-center justify-center rounded-xl text-zinc-300 transition hover:bg-white/10 hover:text-white"><Search className="h-[18px] w-[18px]" /></button>
+            <button type="button" onClick={() => searchOpen ? setSearchOpen(false) : openSearch()} aria-label="Search" className="press-sm flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 transition hover:bg-white/10 hover:text-white"><Search className="h-[18px] w-[18px]" /></button>
           </div>
           <div className="hidden lg:flex absolute left-1/2 top-0 z-10 -translate-x-1/2 items-center gap-1 rounded-b-[34px] border border-t-0 border-white/[0.08] bg-black px-4 pb-3 pt-3 shadow-[0_16px_35px_rgba(0,0,0,0.35)] before:pointer-events-none before:absolute before:-left-8 before:top-0 before:h-8 before:w-8 before:bg-[radial-gradient(circle_at_0_100%,transparent_32px,#000_33px)] after:pointer-events-none after:absolute after:-right-8 after:top-0 after:h-8 after:w-8 after:bg-[radial-gradient(circle_at_100%_100%,transparent_32px,#000_33px)]">
             <button type="button" onClick={() => searchOpen ? setSearchOpen(false) : openSearch()} aria-label="Search" className="relative flex items-center justify-center rounded-xl p-3 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"><Search className="h-[17px] w-[17px]" /></button>
@@ -453,9 +531,9 @@ const Navbar: React.FC = () => {
             })}
           </div>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            <button type="button" onClick={() => { setIsTrayOpen(v => !v); setSearchOpen(false); setProfileOpen(false); }} aria-label={isTrayOpen ? 'Close menu' : 'Open menu'} aria-expanded={isTrayOpen} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-200 transition hover:bg-black/60 lg:hidden">{isTrayOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+            <button type="button" onClick={() => { setIsTrayOpen(v => !v); setSearchOpen(false); setProfileOpen(false); }} aria-label={isTrayOpen ? 'Close menu' : 'Open menu'} aria-expanded={isTrayOpen} className="press-sm flex h-11 w-11 items-center justify-center rounded-full text-zinc-200 transition hover:bg-black/60 lg:hidden">{isTrayOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
             <div ref={profileRef} className="relative">
-              <button type="button" onClick={() => { setProfileOpen(v => !v); setIsTrayOpen(false); setSearchOpen(false); }} aria-label="Account menu" aria-expanded={profileOpen} className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-black/70 transition hover:border-white/40">
+              <button type="button" onClick={() => { setProfileOpen(v => !v); setIsTrayOpen(false); setSearchOpen(false); }} aria-label="Account menu" aria-expanded={profileOpen} className="press-sm flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-black/70 transition hover:border-white/40">
                 <UserAvatar name={profileName || getGoogleName(user)} photo={photoUrl} mode={avatarMode} className="h-full w-full rounded-full text-base" />
               </button>
               {profileOpen && <div className="absolute right-0 top-full mt-3 w-[min(300px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-white/10 bg-[#090909] p-2 shadow-[0_20px_65px_rgba(0,0,0,0.8)]">
@@ -471,10 +549,10 @@ const Navbar: React.FC = () => {
           </div>
         </div>
       </nav>
-      <div aria-hidden="true" className="h-[62px] w-full shrink-0 lg:h-[76px]" />
+      <div aria-hidden="true" className="h-[calc(62px+env(safe-area-inset-top,0px))] w-full shrink-0 lg:h-[calc(76px+env(safe-area-inset-top,0px))]" />
       <div className={`fixed inset-0 z-[75] transition-all duration-300 lg:hidden ${isTrayOpen ? 'visible opacity-100' : 'invisible pointer-events-none opacity-0'}`}>
         <button aria-label="Close navigation" onClick={() => setIsTrayOpen(false)} className="absolute inset-0 bg-black/70" />
-        <div className={`absolute inset-x-2 top-[62px] max-h-[calc(100dvh-72px)] overflow-hidden rounded-b-[28px] border border-t-0 border-white/[0.14] bg-[#08090b]/85 px-4 pb-4 pt-3 shadow-[0_24px_65px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.09)] backdrop-blur-[32px] backdrop-saturate-150 transition-transform duration-300 ${isTrayOpen ? 'translate-y-0' : '-translate-y-5'}`}>
+        <div className={`absolute inset-x-2 top-[calc(62px+env(safe-area-inset-top,0px))] max-h-[calc(100dvh-72px)] overflow-hidden rounded-b-[28px] border border-t-0 border-white/[0.14] bg-[#08090b]/85 px-4 pb-4 pt-3 shadow-[0_24px_65px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.09)] backdrop-blur-[32px] backdrop-saturate-150 transition-transform duration-300 ${isTrayOpen ? 'translate-y-0' : '-translate-y-5'}`}>
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
           <div aria-hidden="true" className="pointer-events-none absolute -right-12 top-0 h-40 w-40 rounded-full bg-red-500/[0.055] blur-[65px]" />
           <div className="relative space-y-1">
@@ -491,7 +569,7 @@ const Navbar: React.FC = () => {
       </div>
       <div className={`fixed inset-0 z-[90] transition-all duration-300 ${searchOpen ? 'visible opacity-100' : 'invisible pointer-events-none opacity-0'}`}>
         <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)} className="absolute inset-0 bg-black/45 backdrop-blur-[9px]" />
-        <div className={`absolute left-1/2 top-[70px] w-[calc(100%-28px)] max-w-[460px] -translate-x-1/2 transition-all duration-300 md:top-[90px] ${searchOpen ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-[0.98] opacity-0'}`}>
+        <div className={`absolute left-1/2 top-[calc(70px+env(safe-area-inset-top,0px))] w-[calc(100%-28px)] max-w-[460px] -translate-x-1/2 transition-all duration-300 md:top-[calc(90px+env(safe-area-inset-top,0px))] ${searchOpen ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-[0.98] opacity-0'}`}>
           <div className="relative isolate overflow-hidden rounded-[22px] border border-white/[0.18] bg-[#0a0a0d]/65 p-3 shadow-[0_30px_100px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-[36px] backdrop-saturate-[1.6] sm:p-4">
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" />
             <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-48 w-48 rounded-full bg-red-500/[0.09] blur-[65px]" />

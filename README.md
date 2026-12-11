@@ -60,7 +60,8 @@
 | Area | Technology |
 | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Create React App (`react-scripts`) |
-| **Styling and UI** | Tailwind CSS, Framer Motion, Lucide React |
+| **Styling and UI** | Tailwind CSS, Framer Motion, Lucide React, glass materials |
+| **Design rules** | Shared design system, see [DESIGN.md](DESIGN.md) |
 | **Media data** | The Movie Database (TMDB) API |
 | **Authentication and data** | Firebase Authentication, Cloud Firestore |
 | **Hosting** | Vercel |
@@ -82,7 +83,9 @@ Cinescape/
 │   ├── services/           TMDB, Firebase, and social data services
 │   ├── utils/              Shared utilities
 │   ├── App.js              Application routes and layout
+│   ├── index.css           Design tokens, glass materials, motion, mobile rules
 │   └── index.js            React entry point
+├── DESIGN.md                Design system and interface audit
 ├── .env.example            Environment variable template
 ├── firebase.json           Firebase deployment configuration
 ├── firestore.rules         Firestore security rules

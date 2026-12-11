@@ -1,6 +1,6 @@
 import { TMDB_API_KEY } from '../config/env.ts';
-import React, { useEffect, useState } from "react";
-import { Star, } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Star } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../config/firebase.ts";
 import PosterImage from './PosterImage.tsx';
@@ -20,13 +20,53 @@ interface MovieCardProps {
 }
 
 const genreMapping: Record<number, string> = {
-  28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime",
-  99: "Documentary", 18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History",
-  27: "Horror", 10402: "Music", 9648: "Mystery", 10749: "Romance", 878: "Sci-Fi",
-  10770: "TV Movie", 53: "Thriller", 10752: "War", 37: "Western",
+  28: "Action",
+  12: "Adventure",
+  16: "Animation",
+  35: "Comedy",
+  80: "Crime",
+  99: "Documentary",
+  18: "Drama",
+  10751: "Family",
+  14: "Fantasy",
+  36: "History",
+  27: "Horror",
+  10402: "Music",
+  9648: "Mystery",
+  10749: "Romance",
+  878: "Sci-Fi",
+  10770: "TV Movie",
+  53: "Thriller",
+  10752: "War",
+  37: "Western",
+  10759: "Action",
+  10762: "Kids",
+  10763: "News",
+  10764: "Reality",
+  10765: "Sci-Fi",
+  10766: "Soap",
+  10767: "Talk",
+  10768: "War",
 };
 
+const shortGenreNames: Record<string, string> = {
+  "Action & Adventure": "Action",
+  "Sci-Fi & Fantasy": "Sci-Fi",
+  "Science Fiction": "Sci-Fi",
+  "War & Politics": "War",
+};
+
+const formatGenreLabel = (raw: string): string => shortGenreNames[raw] || raw;
+
 const API_KEY = TMDB_API_KEY;
+
+const canPreview = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const GENRE_CHIP_CLASS =
+  "relative inline-flex max-w-full items-center overflow-hidden truncate rounded-[8px] border border-white/[0.06] bg-[radial-gradient(120%_120%_at_0%_0%,rgba(255,255,255,0.055)_0%,rgba(255,255,255,0.015)_65%,transparent_100%)] px-2 py-1 text-[11px] font-medium leading-none tracking-[-0.005em] text-zinc-400 shadow-[inset_0.5px_0.5px_0_rgba(255,255,255,0.09)] transition-colors duration-200 group-hover:border-white/[0.1] group-hover:text-zinc-300 sm:px-2.5 sm:py-[5px] sm:text-[11.5px]";
 
 const MovieCard: React.FC<MovieCardProps> = ({
   id,
@@ -45,6 +85,7 @@ const MovieCard: React.FC<MovieCardProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [userRating, setUserRating] = useState<number | null>(null);
   const [isHovered, setIsHovered] = useState(false);
+  const requestId = useRef(0);
 
   useEffect(() => {
     let mounted = true;
@@ -68,6 +109,8 @@ const MovieCard: React.FC<MovieCardProps> = ({
   }, [id]);
 
   const handleMouseEnter = async () => {
+    if (!canPreview()) return;
+    const token = ++requestId.current;
     setIsHovered(true);
     setIsPlaying(true);
     try {
@@ -76,6 +119,7 @@ const MovieCard: React.FC<MovieCardProps> = ({
         `https://api.themoviedb.org/3/${type}/${id}/videos?api_key=${API_KEY}`
       );
       const data = await res.json().catch(() => null);
+      if (token !== requestId.current) return;
       if (data && Array.isArray(data.results) && data.results.length) {
         const trailer =
           data.results.find((v: any) => v.type === "Trailer" && v.site === "YouTube") ||
@@ -87,107 +131,122 @@ const MovieCard: React.FC<MovieCardProps> = ({
       }
       setTrailerUrl(null);
     } catch {
-      setTrailerUrl(null);
+      if (token === requestId.current) setTrailerUrl(null);
     }
   };
 
   const handleMouseLeave = () => {
+    requestId.current += 1;
     setIsHovered(false);
     setIsPlaying(false);
     setTrailerUrl(null);
   };
 
   const imagePath = backdrop_path || poster_path || "";
-
   const date = release_date || first_air_date || "";
-  const year = date ? String(new Date(date).getFullYear()) : "—";
+  const parsedYear = date ? new Date(date).getFullYear() : NaN;
+  const year = Number.isFinite(parsedYear) ? String(parsedYear) : "";
   const displayTitle = title || name || "Untitled";
-  const rating = typeof vote_average === "number" ? vote_average.toFixed(1) : "0.0";
+  const rating = typeof vote_average === "number" && vote_average > 0 ? vote_average.toFixed(1) : null;
 
-  const genreNames: string[] =
+  const rawGenres: string[] =
     Array.isArray(genre_ids) && genre_ids.length
       ? genre_ids.map((gid) => genreMapping[gid]).filter(Boolean)
       : Array.isArray(genres) && genres.length
-        ? genres.map((g) => g.name).filter(Boolean)
+        ? genres.map((g) => genreMapping[g.id] || formatGenreLabel(g.name)).filter(Boolean)
         : [];
 
+  const genreNames = Array.from(new Set(rawGenres));
+
   return (
-    <div
+    <article
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className="group relative flex flex-col w-full overflow-hidden rounded-2xl bg-[#0d0d11] transition-all duration-500 ease-[cubic-bezier(0.25,1,0.5,1)] hover:-translate-y-2 hover:shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
-      style={{
-        boxShadow: "0 0 0 1px rgba(255, 255, 255, 0.04) inset"
-      }}
+      className="group relative flex w-full flex-col overflow-hidden rounded-[18px] bg-[#0E1013] transition-[transform,box-shadow] duration-300 ease-smooth hover:-translate-y-1 hover:shadow-lift active:scale-[0.985] sm:rounded-[20px]"
+      style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.06)' }}
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#070709] select-none">
+      <div className="relative aspect-[16/10] w-full select-none overflow-hidden bg-[#0E1013]">
         <PosterImage
           src={imagePath || null}
           size="w780"
           alt={displayTitle}
           fallbackLabel="No preview image"
-          imageClassName="transition-transform duration-700 ease-out group-hover:scale-105"
+          imageClassName="transition-transform duration-500 ease-smooth group-hover:scale-[1.04]"
         />
 
-        <div className="absolute inset-0 pointer-events-none transition-all duration-500 group-hover:bg-gradient-to-b group-hover:from-white/[0.02] group-hover:to-transparent z-10" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0E1013] via-[#0E1013]/40 to-transparent"
+        />
 
         <div
-          className={`absolute top-3.5 inset-x-3.5 flex items-center justify-between pointer-events-none z-30 transition-opacity duration-300 ${trailerUrl && isPlaying && isHovered ? "opacity-0" : "opacity-100"
-            }`}
+          className={`absolute inset-x-2.5 top-2.5 z-30 flex items-center justify-between gap-1.5 transition-opacity duration-300 sm:inset-x-3 sm:top-3 ${
+            trailerUrl && isPlaying && isHovered ? "opacity-0" : "opacity-100"
+          }`}
         >
-          <div className="flex items-center gap-1.5">
-            {userRating !== null && (
-              <div className="bg-red-500/10 backdrop-blur-xl border border-red-500/30 rounded-lg px-2 py-1 shadow-lg text-[11px] font-bold tracking-tight text-red-400">
-                ★ {userRating}
-              </div>
-            )}
-            <div className="flex items-center gap-1 bg-black/40 backdrop-blur-xl border border-white/10 rounded-lg px-2 py-1 shadow-lg">
-              <Star className="w-3 h-3 text-amber-400 fill-current" />
-              <span className="text-zinc-100 text-[11px] font-bold tracking-wide">
+          {rating ? (
+            <span className="inline-flex items-center gap-1 rounded-[9px] border border-white/[0.08] bg-black/55 px-2 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.35),inset_0.5px_0.5px_0_rgba(255,255,255,0.09)] backdrop-blur-md sm:rounded-[10px] sm:px-2.5">
+              <Star className="h-3 w-3 fill-amber-400/90 text-amber-400/90 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="text-[11px] font-semibold leading-none tabular-nums tracking-tight text-zinc-100 sm:text-[12px]">
                 {rating}
               </span>
-            </div>
-          </div>
+            </span>
+          ) : (
+            <span />
+          )}
+
+          {userRating !== null && (
+            <span className="inline-flex items-center rounded-[9px] border border-red-400/15 bg-red-950/55 px-2 py-1 text-[11px] font-medium leading-none tabular-nums text-red-200/90 shadow-[inset_0.5px_0.5px_0_rgba(255,255,255,0.08)] backdrop-blur-md sm:rounded-[10px] sm:px-2.5">
+              You {userRating}
+            </span>
+          )}
         </div>
 
         {trailerUrl && isPlaying && (
-          <div className={`absolute inset-0 z-0 h-full w-full pointer-events-none transition-opacity duration-700 ${isHovered ? "opacity-100 delay-300" : "opacity-0"}`}>
+          <div className="pointer-events-none absolute inset-0 z-0 h-full w-full">
             <iframe
               src={trailerUrl}
-              className="w-full h-full scale-[1.05] object-cover"
+              className="h-full w-full scale-[1.05] object-cover"
               allow="autoplay; fullscreen"
-              title={`${displayTitle} Engine`}
+              tabIndex={-1}
+              loading="lazy"
+              title={`${displayTitle} preview`}
             />
           </div>
         )}
       </div>
 
-      <div className="flex flex-col flex-1 p-4 bg-[#0d0d11]">
-        <div className="flex items-start justify-between gap-4 mb-2.5">
-          <h3 className="font-semibold text-[15px] text-zinc-100 leading-snug tracking-tight group-hover:text-white transition-colors duration-300 line-clamp-1">
+      <div className="flex flex-1 flex-col justify-between gap-2 bg-[#0E1013] px-3 pb-3 pt-2.5 sm:gap-2.5 sm:px-3.5 sm:pb-3.5 sm:pt-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="min-w-0 flex-1 truncate text-[14.5px] font-bold leading-snug tracking-[-0.015em] text-zinc-100 transition-colors duration-200 group-hover:text-white sm:text-[15.5px]">
             {displayTitle}
           </h3>
-          <span className="text-zinc-600 font-medium text-[12px] tracking-widest shrink-0 pt-0.5 font-mono">
-            {year}
-          </span>
+          {year && (
+            <span className="shrink-0 text-[11.5px] font-medium tabular-nums tracking-[0.04em] text-zinc-500 sm:text-[12px]">
+              {year}
+            </span>
+          )}
         </div>
 
-        {genreNames.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mt-auto">
-            {genreNames.slice(0, 2).map((name, idx) => (
-              <span
-                key={idx}
-                className="text-[10px] px-2.5 py-0.5 bg-zinc-900 border border-zinc-800/80 rounded-md text-zinc-400 font-medium tracking-wide transition-colors duration-300 group-hover:border-zinc-700/60 group-hover:text-zinc-300"
-              >
-                {name}
+        <div className="flex min-h-[24px] items-center gap-1.5 overflow-hidden">
+          {genreNames.length > 0 ? (
+            genreNames.slice(0, 2).map((genre) => (
+              <span key={genre} className={GENRE_CHIP_CLASS}>
+                {genre}
               </span>
-            ))}
-          </div>
-        )}
+            ))
+          ) : (
+            <span className={GENRE_CHIP_CLASS}>
+              {media_type === "tv" ? "Series" : "Movie"}
+            </span>
+          )}
+        </div>
       </div>
-
-      <div className="absolute inset-0 rounded-2xl border border-white/0 pointer-events-none transition-all duration-500 group-hover:border-white/[0.06] z-40" />
-    </div>
+    </article>
   );
 };
 

@@ -990,7 +990,6 @@ const ReviewShareSheet = ({
       : `${(rating as number).toFixed(1)}/10`
     : '';
 
-  // We render the exact same card component for both preview and export
   const renderCard = (isExport = false) => {
     const ref = isExport ? { ref: storyCardRef } : {};
 
@@ -2519,7 +2518,6 @@ const EpisodeHistoryControl = ({ show, seasonNumber, episode, compact = false, o
     }
     setSaving(true);
     try {
-      // Simply delete the specific episode's history document
       await deleteDoc(doc(db, `users/${user.uid}/episodeHistory/${documentId}`));
 
       onToast(`S${seasonNumber} E${episode.episode_number} removed from history`, 'info');
@@ -2785,7 +2783,9 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
     isPipSupported,
     autoPip,
     setAutoPip,
+    showAutoPrompt,
     togglePip,
+    enterPip,
     exitPip,
   } = usePictureInPicture(iframeRef, iframeContainerRef);
 
@@ -3812,7 +3812,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   });
 
   return (
-    <div className="bg-black text-white min-h-screen">
+    <div className="bg-black text-white min-h-[100dvh]">
       <Toast
         message={toast.message}
         type={toast.type}
@@ -4851,7 +4851,6 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 })}
               </div>
 
-              {/* Desktop List View */}
               <div className="hidden max-h-[520px] flex-col gap-3 overflow-y-auto pb-2 no-scrollbar sm:flex">
                 {filteredEpisodes.map((episode) => {
                   const isSelected = selectedEpisode === episode.episode_number;

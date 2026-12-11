@@ -14,11 +14,6 @@ type DocumentPictureInPictureApi = {
 
 const pipApi = () => (window as unknown as { documentPictureInPicture?: DocumentPictureInPictureApi }).documentPictureInPicture;
 
-/**
- * Document Picture-in-Picture wrapper shared by the movie and TV players.
- * Keeps one window at a time, puts the iframe back in its exact slot, and
- * offers a one-click prompt when the player scrolls out of view.
- */
 export const usePictureInPicture = (
   iframeRef: RefObject<HTMLIFrameElement | null>,
   containerRef: RefObject<HTMLDivElement | null>
@@ -77,7 +72,6 @@ export const usePictureInPicture = (
       pipWindow.document.body.style.cssText = 'margin:0;padding:0;height:100vh;width:100vw;overflow:hidden;background:#000;';
       iframe.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;max-width:none;max-height:none;background:#000;';
       pipWindow.document.body.appendChild(iframe);
-      // The browser fires pagehide when the user closes the floating window.
       pipWindow.addEventListener('pagehide', restoreIframe, { once: true });
       setIsPipActive(true);
       setShowAutoPrompt(false);
@@ -97,7 +91,6 @@ export const usePictureInPicture = (
       try {
         pipWindow.close();
       } catch {
-        // ignore: window already gone
       }
     }
     restoreIframe();
@@ -113,7 +106,6 @@ export const usePictureInPicture = (
     try {
       window.localStorage.setItem(AUTO_PIP_KEY, value ? '1' : '0');
     } catch {
-      // ignore: storage unavailable
     }
     if (!value) setShowAutoPrompt(false);
   }, []);
@@ -145,7 +137,6 @@ export const usePictureInPicture = (
       try {
         pipWindow.close();
       } catch {
-        // ignore
       }
     }
     restoreIframe();
