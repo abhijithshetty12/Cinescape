@@ -19,6 +19,10 @@ import {
 import EmptyState from '../components/EmptyState.tsx';
 import PosterImage from '../components/PosterImage.tsx';
 import UserAvatar from '../components/UserAvatar.tsx';
+import FounderBadge from '../components/FounderBadge.tsx';
+import FounderPicks from '../components/FounderPicks.tsx';
+import CreatorNote from '../components/CreatorNote.tsx';
+import { isFounderUid } from '../config/founder.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import {
   findMemberUidByName,
@@ -110,6 +114,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
   const [error, setError] = useState('');
 
   const isSelf = Boolean(user?.uid) && user?.uid === uid;
+  const isFounder = isFounderUid(uid);
 
   useEffect(() => {
     if (isSelf) navigate('/profile', { replace: true });
@@ -302,7 +307,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
         </Link>
 
         <section className="relative mb-6 pt-[200px] sm:pt-32 lg:pt-36">
-          <div className="relative grid rounded-[26px] border border-white/10 bg-[#050505]/95 shadow-[0_25px_90px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:grid-cols-[280px_minmax(0,1fr)]">
+          <div className={`relative grid rounded-[26px] border border-white/10 bg-[#050505]/95 shadow-[0_25px_90px_rgba(0,0,0,.5)] backdrop-blur-2xl lg:grid-cols-[280px_minmax(0,1fr)]${isFounder ? ' founder-frame' : ''}`}>
             <aside className="relative min-w-0 rounded-t-[26px] border-b border-white/10 px-4 pb-6 sm:px-6 lg:rounded-l-[26px] lg:rounded-tr-none lg:border-b-0 lg:border-r lg:px-5 lg:pb-6">
               <div className="relative z-20 -mt-24 mb-1 w-[112px] [perspective:900px] sm:-mt-28 sm:w-32 lg:mx-auto lg:-mt-28 lg:w-[174px]">
                 <motion.div
@@ -373,7 +378,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
               </div>
 
               <div className="mt-5">
-                <h1 className="break-words text-xl font-extrabold tracking-tight sm:text-2xl">{profile.displayName}</h1>
+                <div className="min-w-0"><h1 className="break-words text-xl font-extrabold tracking-tight sm:text-2xl">{profile.displayName}</h1>{isFounder && <div className="mt-1.5"><FounderBadge showRole /></div>}</div>
                 {profile.username && <p className="mt-0.5 truncate text-xs text-zinc-400">@{profile.username}</p>}
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
                   <span>{profile.followersCount || 0} followers</span>
@@ -490,7 +495,9 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
           </div>
         </section>
 
-        <nav aria-label="Member profile sections" className="grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.02] p-1 backdrop-blur-2xl sm:inline-flex">
+        {showcase && isFounder && <div className="mt-6 space-y-4"><CreatorNote /><FounderPicks /></div>}
+
+        <nav aria-label="Member profile sections" className="mt-4 grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.02] p-1 backdrop-blur-2xl sm:inline-flex">
           {profileTabs.map(([key, label, Icon]) => <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key} className={tabButton(tab === key)}><span className="flex items-center justify-center gap-2"><Icon className="h-3.5 w-3.5" aria-hidden="true" />{label}</span></button>)}
         </nav>
 

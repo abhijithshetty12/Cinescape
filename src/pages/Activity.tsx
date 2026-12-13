@@ -96,7 +96,7 @@ const Activity: React.FC = () => {
   const feedScope = params.get('scope') === 'following' ? 'following' : 'everyone';
   const circleList = params.get('list') === 'followers' ? 'followers' : 'following';
   const discoverModeParam = params.get('discover');
-  const discoverMode = discoverModeParam === 'popular' ? 'popular' : discoverModeParam === 'all' ? 'all' : 'for-you';
+  const discoverMode = discoverModeParam === 'popular' ? 'popular' : discoverModeParam === 'for-you' ? 'for-you' : 'all';
   const listSort = ['trending', 'popular', 'new'].includes(params.get('sort') || '') ? params.get('sort') as 'trending' | 'popular' | 'new' : 'trending';
   const listView = params.get('lists') === 'liked' ? 'liked' : 'shared';
   const [following, setFollowing] = useState<FollowingRecord[]>([]);

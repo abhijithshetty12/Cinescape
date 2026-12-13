@@ -370,6 +370,22 @@ service cloud.firestore {
       allow delete: if isOwner(memberUid);
     }
 
+    match /ratings/{mediaId} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow write: if false;
+    }
+
+    match /founderPicks/{collectionId} {
+      allow get, list: if signedIn();
+      allow write: if signedIn() && request.auth.uid == 'hTZHmNaQ6uPY17l45jhkE70rlpq1';
+    }
+
+    match /founderContent/{documentId} {
+      allow get, list: if signedIn();
+      allow write: if signedIn() && request.auth.uid == 'hTZHmNaQ6uPY17l45jhkE70rlpq1';
+    }
+
     match /publicProfiles/{uid} {
       allow get: if isOwner(uid) || (signedIn() && resource.data.profileVisibility == 'public');
       allow list: if signedIn()
@@ -427,9 +443,10 @@ service cloud.firestore {
         allow create, update, delete: if isOwner(uid);
 
         match /items/{itemId} {
-          let folderPath = /databases/$(database)/documents/users/$(uid)/customWatchlists/$(folderId);
           allow read: if isOwner(uid)
-            || (signedIn() && profileIsPublic(uid) && exists(folderPath) && get(folderPath).data.visibility in ['public', 'unlisted']);
+            || (signedIn() && profileIsPublic(uid)
+              && exists(/databases/$(database)/documents/users/$(uid)/customWatchlists/$(folderId))
+              && get(/databases/$(database)/documents/users/$(uid)/customWatchlists/$(folderId)).data.visibility in ['public', 'unlisted']);
           allow create, update, delete: if isOwner(uid);
         }
       }

@@ -14,6 +14,10 @@ import axios from "axios";
 import BingeWatchStats from "../components/BingeWatchStats.tsx";
 import Toast from "../components/Toast.tsx";
 import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from "../components/UserAvatar.tsx";
+import FounderBadge from "../components/FounderBadge.tsx";
+import FounderPicks from "../components/FounderPicks.tsx";
+import CreatorNote from "../components/CreatorNote.tsx";
+import { isFounderUid } from "../config/founder.ts";
 
 const BASE_POSTER_URL = "https://image.tmdb.org/t/p/w500/";
 
@@ -194,6 +198,7 @@ const tabVariants = {
 const ProfilePage = () => {
   const authCtx = useContext(AuthContext);
   const user = authCtx?.user;
+  const isFounder = isFounderUid(user?.uid);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -989,7 +994,7 @@ const ProfilePage = () => {
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-3 pb-14 pt-4 sm:px-6 sm:pt-7">
         <section className="relative mb-6 pt-[205px] sm:pt-32 lg:pt-40">
-          <div className="relative grid lg:rounded-[22px] lg:border lg:border-white/10 lg:bg-[#050505]/95 lg:shadow-[0_25px_90px_rgba(0,0,0,.5)] lg:backdrop-blur-2xl lg:grid-cols-[280px_minmax(0,1fr)] lg:overflow-visible">
+          <div className={`relative grid lg:rounded-[22px] lg:border lg:border-white/10 lg:bg-[#050505]/95 lg:shadow-[0_25px_90px_rgba(0,0,0,.5)] lg:backdrop-blur-2xl lg:grid-cols-[280px_minmax(0,1fr)] lg:overflow-visible${isFounder ? " founder-frame" : ""}`}>
             <aside className="relative min-w-0 lg:overflow-visible lg:rounded-tl-[22px] lg:rounded-bl-[22px] lg:border-r lg:border-white/10 lg:bg-[#050505]">
               <div className="relative flex items-start gap-3 rounded-t-[22px] bg-transparent px-3 pb-3 pt-4 shadow-none sm:px-6 lg:block lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:px-5 lg:pb-0 lg:pt-0 lg:shadow-none">
                 <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 top-[8px] rounded-t-[22px] border border-b-0 border-white/[0.07] bg-[#080808]/90 shadow-[0_-12px_36px_rgba(0,0,0,0.16)] lg:hidden" />
@@ -1017,7 +1022,7 @@ const ProfilePage = () => {
                   </motion.div>
                 </div>
                 <div className="relative z-10 min-w-0 flex-1 pb-0 lg:hidden">
-                  <h2 className="break-words text-xl font-extrabold tracking-tight">{exactName}</h2>
+                  <div className="min-w-0"><h2 className="break-words text-xl font-extrabold tracking-tight">{exactName}</h2>{isFounder && <div className="mt-1.5"><FounderBadge size="sm" showRole /></div>}</div>
                   {handle && <p className="mt-0.5 truncate text-xs text-zinc-400">@{handle}</p>}
                   <div className="mt-1.5 flex flex-nowrap items-center gap-2 text-xs text-zinc-400">
                     <Link to="/activity?section=members&list=followers" className="whitespace-nowrap transition hover:text-white">
@@ -1055,7 +1060,7 @@ const ProfilePage = () => {
                 </div>
               </div>
               <div className="space-y-4 px-1 pb-5 pt-2 sm:px-6 lg:px-5 lg:pt-5">
-                <div className="hidden lg:block"><h2 className="break-words text-2xl font-extrabold tracking-tight">{exactName}</h2><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">{handle && <span>@{handle}</span>}<Link to="/activity?section=members&list=followers" className="transition hover:text-white">{followerCount} followers</Link><Link to="/activity?section=members&list=following" className="transition hover:text-white">{followingCount} following</Link></div><div className="mt-3 space-y-1 text-xs text-zinc-500">{memberSince && <p className="flex items-center gap-2"><CalendarDays className="h-3.5 w-3.5 text-green-600" /> Member since {memberSince}</p>}{location && <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-blue-600" /> {location}</p>}</div></div>
+                <div className="hidden lg:block"><div className="min-w-0"><h2 className="break-words text-2xl font-extrabold tracking-tight">{exactName}</h2>{isFounder && <div className="mt-1.5"><FounderBadge showRole /></div>}</div><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">{handle && <span>@{handle}</span>}<Link to="/activity?section=members&list=followers" className="transition hover:text-white">{followerCount} followers</Link><Link to="/activity?section=members&list=following" className="transition hover:text-white">{followingCount} following</Link></div><div className="mt-3 space-y-1 text-xs text-zinc-500">{memberSince && <p className="flex items-center gap-2"><CalendarDays className="h-3.5 w-3.5 text-green-600" /> Member since {memberSince}</p>}{location && <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-blue-600" /> {location}</p>}</div></div>
                 <div className="grid grid-cols-2 gap-2 lg:hidden">{[{ label: "SEEN", value: filmsWatched + seriesWatched }, { label: "VERDICTS", value: ratedMovies.length }, { label: "QUEUED", value: watchlist.length }, { label: "AVG VERDICT", value: avgRating ?? "N/A" }].map((item) => <div key={item.label} className="rounded-xl border border-white/10 bg-white/[0.025] p-3"><p className="text-xl font-extrabold tabular-nums">{item.value}</p><p className="mt-1 text-[10px] font-semibold tracking-wider text-zinc-500">{item.label}</p></div>)}</div>
                 {bio && <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-400">{bio}</p>}
                 {(socialItems.length > 0 || customProfileLinks.length > 0) && (
@@ -1521,6 +1526,8 @@ const ProfilePage = () => {
               className="space-y-6"
             >
               <BingeWatchStats history={history} ratedMovies={ratedMovies} />
+              {isFounder && <CreatorNote editable />}
+              {isFounder && <FounderPicks editable />}
               <section aria-labelledby="profile-activity-title" className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-6">
                 <div className="mb-4 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-400/15 bg-rose-500/10 text-rose-300"><Activity className="h-4 w-4" /></span><div><h2 id="profile-activity-title" className="text-sm font-bold text-white">Your activity</h2><p className="mt-0.5 text-[10px] text-zinc-500">Recent updates from your Cinescape account</p></div></div>
                 {profileActivityLoading ? <p className="py-5 text-center text-xs text-zinc-500">Loading activity…</p> : profileActivity.length === 0 ? <p className="rounded-2xl border border-white/[0.06] bg-black/20 px-4 py-6 text-center text-xs text-zinc-500">Your recent activity will show up here.</p> : <ol className="divide-y divide-white/[0.06]">{profileActivity.slice(0, 6).map((event) => <li key={event.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-xs text-zinc-500"><Activity className="h-3.5 w-3.5" /></span><p className="min-w-0 flex-1 text-sm leading-relaxed text-zinc-400">Added <Link to={`/${event.mediaType === 'tv' ? 'tv' : 'movie'}/${event.movieId}`} className="font-semibold text-zinc-200 underline decoration-white/15 underline-offset-2 hover:text-white">{event.title}</Link> to <span className="font-medium text-zinc-300">{event.listName}</span></p></li>)}</ol>}

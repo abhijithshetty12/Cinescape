@@ -32,6 +32,7 @@ const Friends = lazy(() => import("./pages/Friends.tsx"));
 const MemberProfile = lazy(() => import("./pages/MemberProfile.tsx"));
 const SharedList = lazy(() => import("./pages/SharedList.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
+const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 const PageLoader = () => (
   <div
@@ -80,6 +81,7 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
             <Route path="/friends" element={<Friends />} />
             <Route path="/reviews" element={<Review />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </>

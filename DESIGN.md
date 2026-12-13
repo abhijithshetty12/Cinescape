@@ -134,3 +134,44 @@ For each page: replace the root font, replace 9 to 10px labels, raise targets to
   surface is dark.
 - The interface was not reviewed in a browser in this pass. The build and the
   linter pass; the visual result needs a check on a phone and on desktop.
+
+## 10. Founder identity
+
+The founder account (`hTZHmNaQ6uPY17l45jhkE70rlpq1`) keeps the same profile
+layout as every member, with four exclusive elements on top.
+
+- `src/config/founder.ts` holds the UID, role text, the starting introduction
+  and the starting Founder's Picks collections. It is the fallback, not the
+  live copy.
+- `FounderBadge` shows a red seal and a verified mark under the name on both
+  `ProfilePage` and `MemberProfile`. It sweeps once on load and again on hover.
+- A thin red frame (`.founder-frame`) marks the profile card on desktop, and
+  the Creator's Note uses `.founder-note`. Founder surfaces use a deep red and
+  black cinema palette. The Picks eyebrow uses the bat mark from `BatIcon`.
+- Founder icons come from several sets, so each one has the right weight:
+  `BatIcon` (local bat emblem), Phosphor for the verify seal, the note pencil,
+  the release rocket and the loading spinner, Iconsax for the note mark and the
+  pinned star, Heroicons v2 (`react-icons/hi2`) for search, add, close and the
+  field icons, and Lucide for the rest of the app.
+- `CreatorNote` carries the introduction, the vision note and a small
+  "What's New at Cinescape" card.
+- `FounderPicks` renders the pinned and curated collections. Posters load from
+  TMDB for the open collection only, with the stored title as fallback.
+- Founder surfaces use the shared material rules: a lit top edge, 240 to 280ms
+  `ease-smooth`, a 2px hover lift, a 0.985 press, and one sheen pass on hover.
+  The collection cards become a snap rail under 640px.
+
+`src/config/founder.ts` holds the starting picks. On the founder's own profile,
+`FounderPicks` shows an "Edit picks" button. The founder searches TMDB, adds a
+film or series, removes titles with the X on each poster, and changes the title,
+tagline and description of the open collection.
+
+`CreatorNote` shows an "Edit note" button on the founder's own profile. It edits
+the note lines, the release version, the release title and the release items.
+
+Edits save to the `founderPicks/{collectionId}` and `founderContent/profile`
+Firestore documents through `src/services/founderPicksService.ts`. Every
+signed-in member reads those documents, so the public profile shows the same
+content. Publish the updated rules in `firestore.rules` before the first save.
+When a document or a field is missing, the value from `founder.ts` shows
+instead.
