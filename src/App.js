@@ -84,6 +84,7 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      {location.pathname !== "/login" && <License />}
     </>
   );
 };
@@ -140,7 +141,6 @@ function App() {
           onClose={() => setIsCmdMenuOpen(false)}
         />
         <ShortcutHint />
-        <License />
       </div>
     </BrowserRouter>
   );

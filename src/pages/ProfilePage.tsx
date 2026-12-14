@@ -7,7 +7,7 @@ import { useNavigate, Link } from "react-router-dom";
 import ReviewList from "../components/ReviewList.tsx";
 import { RecommendationSection, WatchlistItem, HistoryItem, FavouriteTalent, RatedMovie } from "../components/Recommendation.tsx";
 import { UserRatingSection } from "../components/UserRating.tsx";
-import { backfillFollowerEdges, SocialActivity, subscribeFollowers, subscribeFollowing, subscribeSocialActivity, syncPublicDirectoryProfile } from "../services/socialService.ts";
+import { backfillFollowerEdges, subscribeFollowers, subscribeFollowing, syncPublicDirectoryProfile } from "../services/socialService.ts";
 import { User, ChevronRight, Star, Heart, Film, Bookmark, History, SquarePen, Tv, Camera, Loader2, X, MapPin, CalendarDays, ImagePlus, Upload, Search, CheckCircle2, Trash2, ExternalLink, Link2, ChevronDown, Check, Activity, Plus, Globe, AtSign } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
@@ -17,6 +17,7 @@ import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from "../c
 import FounderBadge from "../components/FounderBadge.tsx";
 import FounderPicks from "../components/FounderPicks.tsx";
 import CreatorNote from "../components/CreatorNote.tsx";
+import ActivityPage from "./Activity.tsx";
 import { isFounderUid } from "../config/founder.ts";
 
 const BASE_POSTER_URL = "https://image.tmdb.org/t/p/w500/";
@@ -123,6 +124,7 @@ type TabId =
   | "overview"
   | "watchlist"
   | "history"
+  | "activity"
   | "favourites"
   | "reviews"
   | "ratings";
@@ -138,6 +140,11 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: "history",
     label: "History",
     icon: <History className="w-3.5 h-3.5" />,
+  },
+  {
+    id: "activity",
+    label: "Activity",
+    icon: <Activity className="w-3.5 h-3.5" />,
   },
   { id: "favourites", label: "Favourites", icon: <Heart className="w-3.5 h-3.5" /> },
   {
@@ -264,8 +271,6 @@ const ProfilePage = () => {
   const [runtimeDetails, setRuntimeDetails] = useState<Record<string, { runtime: number }>>({});
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
-  const [profileActivity, setProfileActivity] = useState<SocialActivity[]>([]);
-  const [profileActivityLoading, setProfileActivityLoading] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -317,11 +322,7 @@ const ProfilePage = () => {
     void backfillFollowerEdges(user.uid).catch(() => undefined);
     const unsubscribeFollowers = subscribeFollowers(user.uid, (records) => setFollowerCount(records.length), () => setFollowerCount(0));
     const unsubscribeFollowing = subscribeFollowing(user.uid, (records) => setFollowingCount(records.length), () => setFollowingCount(0));
-    const unsubscribeActivity = subscribeSocialActivity(user.uid, (events) => {
-      setProfileActivity(events);
-      setProfileActivityLoading(false);
-    }, () => setProfileActivityLoading(false));
-    return () => { unsubscribeFollowers(); unsubscribeFollowing(); unsubscribeActivity(); };
+    return () => { unsubscribeFollowers(); unsubscribeFollowing(); };
   }, [user?.uid]);
 
   useEffect(() => {
@@ -1470,6 +1471,8 @@ const ProfilePage = () => {
                     return "[&>svg]:text-blue-500 [&>svg]:fill-blue-500 drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]";
                   case "history":
                     return "[&>svg]:text-emerald-500 [&>svg]:fill-emerald-500/20 drop-shadow-[0_0_8px_rgba(16,185,129,0.6)]";
+                  case "activity":
+                    return "[&>svg]:text-red-400 [&>svg]:fill-red-500/20 drop-shadow-[0_0_8px_rgba(248,113,113,0.6)]";
                   case "favourites":
                     return "[&>svg]:text-rose-500 [&>svg]:fill-rose-500 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]";
                   case "reviews":
@@ -1528,10 +1531,6 @@ const ProfilePage = () => {
               <BingeWatchStats history={history} ratedMovies={ratedMovies} />
               {isFounder && <CreatorNote editable />}
               {isFounder && <FounderPicks editable />}
-              <section aria-labelledby="profile-activity-title" className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-6">
-                <div className="mb-4 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-400/15 bg-rose-500/10 text-rose-300"><Activity className="h-4 w-4" /></span><div><h2 id="profile-activity-title" className="text-sm font-bold text-white">Your activity</h2><p className="mt-0.5 text-[10px] text-zinc-500">Recent updates from your Cinescape account</p></div></div>
-                {profileActivityLoading ? <p className="py-5 text-center text-xs text-zinc-500">Loading activity…</p> : profileActivity.length === 0 ? <p className="rounded-2xl border border-white/[0.06] bg-black/20 px-4 py-6 text-center text-xs text-zinc-500">Your recent activity will show up here.</p> : <ol className="divide-y divide-white/[0.06]">{profileActivity.slice(0, 6).map((event) => <li key={event.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-xs text-zinc-500"><Activity className="h-3.5 w-3.5" /></span><p className="min-w-0 flex-1 text-sm leading-relaxed text-zinc-400">Added <Link to={`/${event.mediaType === 'tv' ? 'tv' : 'movie'}/${event.movieId}`} className="font-semibold text-zinc-200 underline decoration-white/15 underline-offset-2 hover:text-white">{event.title}</Link> to <span className="font-medium text-zinc-300">{event.listName}</span></p></li>)}</ol>}
-              </section>
               <RecommendationSection
                 watchlist={watchlist}
                 history={history}
@@ -1721,6 +1720,18 @@ const ProfilePage = () => {
                   )}
                 </div>
               </div>
+            </motion.div>
+          )}
+
+          {activeTab === "activity" && (
+            <motion.div
+              key="activity"
+              variants={tabVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <ActivityPage embedded />
             </motion.div>
           )}
 

@@ -1617,7 +1617,8 @@ const MyList: React.FC = () => {
         try {
             await setDoc(doc(db, folderPath(id)), { id, name: newFolderName.trim(), description: newFolderDesc.trim(), coverImage: null, coverMode: "auto", coverBackdrops: [], pinned: false, order: folders.length, storageVersion: 2, smartList: newFolderSmart, smartRules: newFolderSmart ? newSmartRules : {}, accent: "auto", archived: false, visibility: newFolderVisibility, updatedAt: serverTimestamp() });
             if (newFolderVisibility === "public") {
-                await syncPublicCollection(user.uid, { id, name: newFolderName.trim(), description: newFolderDesc.trim(), items: [], visibility: "public" });
+                const shared = await syncPublicCollection(user.uid, { id, name: newFolderName.trim(), description: newFolderDesc.trim(), items: [], visibility: "public" }).catch(() => "hidden" as const);
+                if (shared === "shared") await publishCollectionActivity(user.uid, { id, name: newFolderName.trim(), visibility: "public" }).catch(() => undefined);
             }
             setNewFolderName("");
             setNewFolderDesc("");
@@ -1698,11 +1699,13 @@ const MyList: React.FC = () => {
         if (!editingFolder || !editName.trim()) return;
         try {
             await updateFolder(editingFolder.id, { name: editName.trim(), description: editDescription.trim(), coverImage: editCover, coverMode: editCoverMode, coverBackdrops: editCoverBackdrops, smartList: editSmartList, smartRules: editSmartList ? editSmartRules : {}, accent: editAccent, visibility: editVisibility, updatedAt: serverTimestamp() });
-            await syncPublicCollection(user!.uid, { ...editingFolder, name: editName.trim(), description: editDescription.trim(), coverImage: editCover, coverBackdrops: editCoverBackdrops, coverMode: editCoverMode, items: getSmartFolderItems({ ...editingFolder, name: editName.trim(), description: editDescription.trim() }), visibility: editVisibility });
-            if (editingFolder.visibility !== "public" && editVisibility === "public") await publishCollectionActivity(user!.uid, { id: editingFolder.id, name: editName.trim(), visibility: editVisibility });
-            if (editingFolder.visibility === "public" && editVisibility !== "public") await removeCollectionActivity(user!.uid, editingFolder.id);
+            const shared = await syncPublicCollection(user!.uid, { ...editingFolder, name: editName.trim(), description: editDescription.trim(), coverImage: editCover, coverBackdrops: editCoverBackdrops, coverMode: editCoverMode, items: getSmartFolderItems({ ...editingFolder, name: editName.trim(), description: editDescription.trim() }), visibility: editVisibility }).catch(() => "hidden" as const);
+            if (editVisibility === "public") await publishCollectionActivity(user!.uid, { id: editingFolder.id, name: editName.trim(), visibility: editVisibility }).catch(() => undefined);
+            if (editVisibility !== "public") await removeCollectionActivity(user!.uid, editingFolder.id);
             setEditingFolderId(null);
-            setStatus({ type: "success", message: "List updated." });
+            setStatus(shared === "shared"
+                ? { type: "success", message: "List updated." }
+                : { type: "success", message: "List saved. Set your profile to Public so this list can appear in Activity." });
         } catch {
             setStatus({ type: "error", message: "Failed to update list." });
         }
@@ -3758,7 +3761,7 @@ const MyList: React.FC = () => {
                                     <option value="private">Private</option>
                                     <option value="unlisted">Unlisted</option>
                                 </select>
-                                <span className="mt-1.5 block text-[10px] leading-relaxed text-zinc-500">Public lists appear in Activity for members. Private lists are only visible to you. Unlisted lists are available to members with the link.</span>
+                                <span className="mt-1.5 block text-[10px] leading-relaxed text-zinc-500">Public lists appear in Activity for members. Your profile must also be Public. Private lists are only visible to you. Unlisted lists are available to members with the link.</span>
                             </label>
 
                             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">

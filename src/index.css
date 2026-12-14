@@ -530,68 +530,22 @@
 }
 
 .founder-badge {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  line-height: 1;
   border-radius: 999px;
-  border: 1px solid rgba(255, 66, 66, 0.38);
-  background:
-    radial-gradient(80% 160% at 100% -30%, rgba(255, 96, 88, 0.28), transparent 62%),
-    linear-gradient(180deg, rgba(74, 8, 8, 0.9), rgba(10, 2, 2, 0.94));
-  padding: 0.28rem 0.65rem 0.28rem 0.5rem;
-  color: #f8ecec;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    0 10px 26px -14px rgba(220, 28, 28, 0.55),
-    inset 0 1px 0 rgba(255, 150, 150, 0.22);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  transition:
-    border-color 240ms var(--ease-smooth),
-    box-shadow 280ms var(--ease-smooth);
-}
-
-.founder-badge::after {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 22%, rgba(255, 214, 214, 0.32) 48%, transparent 78%);
-  content: '';
-  pointer-events: none;
-  transform: translateX(-135%);
-  animation: founderSweepIn 1000ms var(--ease-smooth) 320ms 1 both;
+  border: 1px solid rgba(255, 82, 82, 0.3);
+  background: linear-gradient(180deg, rgba(58, 12, 12, 0.72), rgba(14, 6, 6, 0.8));
+  color: #ffe9e9;
+  box-shadow: inset 0 1px 0 rgba(255, 156, 156, 0.14);
+  backdrop-filter: blur(12px) saturate(1.1);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  transition: border-color 200ms var(--ease-smooth), background 200ms var(--ease-smooth);
 }
 
 .founder-badge:hover {
-  border-color: rgba(255, 96, 96, 0.6);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    0 12px 30px -14px rgba(235, 40, 40, 0.7),
-    inset 0 1px 0 rgba(255, 170, 170, 0.3);
-}
-
-.founder-badge:hover::after {
-  animation: founderSweep 800ms var(--ease-smooth) 0ms 1 both;
-}
-
-@keyframes founderSweepIn {
-  from {
-    transform: translateX(-135%);
-  }
-  to {
-    transform: translateX(135%);
-  }
-}
-
-@keyframes founderSweep {
-  from {
-    transform: translateX(-135%);
-  }
-  to {
-    transform: translateX(135%);
-  }
+  border-color: rgba(255, 108, 108, 0.48);
+  background: linear-gradient(180deg, rgba(74, 16, 16, 0.8), rgba(18, 6, 6, 0.86));
 }
 
 .founder-verify {

@@ -16,7 +16,9 @@ import {
   Layers,
   List,
   LockKeyhole,
+  MessageCircle,
   Search,
+  Send,
   Share2,
   Star,
   Tv,
@@ -26,10 +28,15 @@ import {
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import PosterImage from '../components/PosterImage.tsx';
+import FounderBadge from '../components/FounderBadge.tsx';
+import { isFounderUid } from '../config/founder.ts';
 import {
+  addSharedCollectionComment,
   getPublicProfile,
   PublicProfileRecord,
+  SharedCollectionComment,
   SharedCollectionLikeState,
+  subscribeSharedCollectionComments,
   subscribeSharedCollectionLikes,
   toggleSharedCollectionLike,
 } from '../services/socialService.ts';
@@ -93,6 +100,19 @@ const yearOf = (date?: string) => date?.slice(0, 4) || '—';
 const formatRuntime = (minutes = 0) =>
   minutes <= 0 ? '—' : `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 ? `${minutes % 60}m` : ''}`.trim();
 
+const commentTime = (value: unknown) => {
+  const millis = typeof (value as { toMillis?: unknown })?.toMillis === 'function'
+    ? (value as { toMillis: () => number }).toMillis()
+    : value instanceof Date ? value.getTime() : 0;
+  if (!millis) return '';
+  const elapsed = Math.max(0, Date.now() - millis);
+  if (elapsed < 60000) return 'just now';
+  if (elapsed < 3600000) return Math.floor(elapsed / 60000) + 'm ago';
+  if (elapsed < 86400000) return Math.floor(elapsed / 3600000) + 'h ago';
+  if (elapsed < 604800000) return Math.floor(elapsed / 86400000) + 'd ago';
+  return new Date(millis).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
 const hexToRgba = (hex: string, alpha: number) => {
   const clean = hex.replace('#', '');
   const value = Number.parseInt(clean, 16);
@@ -149,6 +169,10 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
   const [likes, setLikes] = useState<SharedCollectionLikeState>({ liked: false, count: 0 });
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState('');
+  const [comments, setComments] = useState<SharedCollectionComment[]>([]);
+  const [commentText, setCommentText] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentError, setCommentError] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -369,6 +393,34 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
       setLikeError('Could not update your like.');
     } finally {
       setLikeBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!ownerUid || !folderId) {
+      setComments([]);
+      return;
+    }
+    return subscribeSharedCollectionComments(ownerUid, folderId, setComments, () => setComments([]));
+  }, [ownerUid, folderId]);
+
+  const handleComment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = commentText.trim();
+    if (!user?.uid || !text || commentBusy) return;
+    setCommentBusy(true);
+    setCommentError('');
+    try {
+      await addSharedCollectionComment(ownerUid, folderId, {
+        uid: user.uid,
+        displayName: user.displayName || 'Cinescape Member',
+        avatarUrl: user.photoURL || null,
+      }, text);
+      setCommentText('');
+    } catch {
+      setCommentError('Could not post your comment.');
+    } finally {
+      setCommentBusy(false);
     }
   };
 
@@ -596,6 +648,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                         <span className="max-w-[170px] truncate sm:max-w-[240px]">
                           {owner?.displayName || 'Cinescape Member'}
                         </span>
+                        {isFounderUid(ownerUid) && <FounderBadge size="sm" />}
                       </Link>
                     </div>
 
@@ -1010,6 +1063,72 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
               )}
             </>
           )
+        )}
+        {!loading && !unavailable && (
+          <section aria-label="Comments" className="mt-6 rounded-[22px] border border-white/10 bg-white/[0.03] p-4 backdrop-blur-2xl sm:mt-8 sm:rounded-[26px] sm:p-6">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+              <h2 className="text-sm font-black text-zinc-100 sm:text-base">Comments</h2>
+              <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-zinc-400">{comments.length}</span>
+            </div>
+
+            {user?.uid ? (
+              <form onSubmit={(event) => void handleComment(event)} className="mt-3">
+                <label htmlFor="shared-list-comment" className="sr-only">Write a comment</label>
+                <textarea
+                  id="shared-list-comment"
+                  value={commentText}
+                  onChange={(event) => setCommentText(event.target.value.slice(0, 500))}
+                  rows={3}
+                  placeholder="Share your thoughts on this collection…"
+                  className="w-full resize-none rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-white/25"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-[10px] tabular-nums text-zinc-500">{commentText.length}/500</span>
+                  <button
+                    type="submit"
+                    disabled={commentBusy || !commentText.trim()}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    {commentBusy ? 'Posting…' : 'Post comment'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p className="mt-3 text-xs text-zinc-400">
+                <Link to="/login" className="font-semibold text-white underline decoration-white/25 underline-offset-2">Sign in</Link> to like and comment on this collection.
+              </p>
+            )}
+
+            {commentError && <p role="alert" className="mt-2 text-xs font-medium text-rose-300">{commentError}</p>}
+
+            {comments.length > 0 ? (
+              <ol className="mt-4 divide-y divide-white/[0.06]">
+                {comments.map((comment) => (
+                  <li key={comment.id} className="flex items-start gap-3 py-3 first:pt-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-zinc-900">
+                      {comment.avatarUrl ? (
+                        <img src={comment.avatarUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <User className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link to={'/members/' + comment.authorUid} className="truncate text-xs font-bold text-zinc-100 hover:text-white">{comment.authorName}</Link>
+                        {isFounderUid(comment.authorUid) && <FounderBadge size="sm" />}
+                        {commentTime(comment.createdAt) && <span className="text-[10px] text-zinc-500">{commentTime(comment.createdAt)}</span>}
+                      </div>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-zinc-300">{comment.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-4 text-xs text-zinc-500">No comments yet. Be the first to comment.</p>
+            )}
+          </section>
         )}
       </main>
     </div>

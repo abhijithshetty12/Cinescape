@@ -14,9 +14,11 @@ import {
   orderBy,
   query,
   QueryDocumentSnapshot,
+  QuerySnapshot,
   runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   startAfter,
   startAt,
   where,
@@ -95,8 +97,11 @@ export interface SocialActivity {
   posterPath?: string;
   listName?: string;
   folderId?: string;
+  profileVisibility?: 'public' | 'private';
   visibility?: 'public' | 'private' | 'unlisted';
   rating?: number;
+  review?: string;
+  talentId?: string;
   createdAt?: unknown;
 }
 
@@ -175,10 +180,103 @@ export const recordSocialActivity = async (ownerUid: string, actorName: string, 
   await batch.commit();
 };
 
+const toTimestamp = (value: unknown): Timestamp | null => {
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? Timestamp.fromDate(value) : null;
+  if (typeof (value as { toDate?: unknown })?.toDate === 'function') {
+    const date = (value as { toDate: () => Date }).toDate();
+    return Number.isFinite(date.getTime()) ? Timestamp.fromDate(date) : null;
+  }
+  if (typeof value === 'string') {
+    const parsed = new Date(value);
+    return Number.isFinite(parsed.getTime()) ? Timestamp.fromDate(parsed) : null;
+  }
+  return null;
+};
+
+export const publishOwnLibraryActivity = async (user: User): Promise<void> => {
+  const profileSnapshot = await getDoc(publicProfileRef(user.uid));
+  if (!profileSnapshot.exists() || profileSnapshot.data().profileVisibility === 'private') return;
+  const actorName = String(profileSnapshot.data().displayName || user.displayName || 'Cinescape Member').slice(0, 80);
+  const readLibrary = (name: string) => getDocs(query(collection(db, 'users', user.uid, name), limit(20))).catch(() => null);
+  const [history, ratings, reviews, favouriteMedia, favouriteTalents] = await Promise.all([
+    readLibrary('history'),
+    readLibrary('ratings'),
+    readLibrary('reviews'),
+    readLibrary('favouriteMedia'),
+    readLibrary('favouriteTalents'),
+  ]);
+  const events = new Map<string, Record<string, unknown>>();
+  const addEvent = (
+    kind: string,
+    id: string,
+    type: SocialActivity['type'],
+    data: Record<string, any>,
+    createdAt: Timestamp,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const movieId = Number(data.movieId ?? data.mediaId ?? data.id ?? id.replace(/^(movie|tv|talent)-/, ''));
+    if (!Number.isFinite(movieId) || movieId <= 0) return;
+    const posterPath = typeof data.posterPath === 'string' ? data.posterPath : typeof data.poster_path === 'string' ? data.poster_path : '';
+    const title = String(data.title || data.name || 'Untitled').slice(0, 160);
+    events.set(`${user.uid}_${kind}_${id}`.replace(/[\\/\s]/g, '_'), {
+      type,
+      actorUid: user.uid,
+      actorName,
+      title,
+      movieId: Math.round(movieId),
+      mediaType: data.mediaType === 'tv' || data.type === 'tv' ? 'tv' : 'movie',
+      ...(posterPath ? { posterPath: posterPath.slice(0, 300) } : {}),
+      ...extra,
+      profileVisibility: 'public',
+      createdAt,
+    });
+  };
+
+  history?.docs.forEach((entry) => {
+    const data = entry.data();
+    const createdAt = toTimestamp(data.watchedDate ?? data.timestamp);
+    if (createdAt) addEvent('watch', entry.id, 'title_watched', data, createdAt);
+  });
+  ratings?.docs.forEach((entry) => {
+    const data = entry.data();
+    const rating = Number(data.rating ?? data.value);
+    const createdAt = toTimestamp(data.timestamp ?? data.ratedAt ?? data.updatedAt);
+    if (createdAt && Number.isFinite(rating)) addEvent('rating', entry.id, 'rating_added', data, createdAt, { rating: Math.min(10, Math.max(0, rating)) });
+  });
+  reviews?.docs.forEach((entry) => {
+    const data = entry.data();
+    const review = String(data.content ?? data.review ?? '').trim().slice(0, 400);
+    const createdAt = toTimestamp(data.timestamp ?? data.createdAt ?? data.updatedAt);
+    if (createdAt) addEvent('review', entry.id, 'review_written', data, createdAt, review ? { review } : {});
+  });
+  favouriteMedia?.docs.forEach((entry) => {
+    const data = entry.data();
+    const createdAt = toTimestamp(data.addedAt ?? data.createdAt ?? data.timestamp);
+    if (createdAt) addEvent('favourite', entry.id, 'title_favorited', data, createdAt);
+  });
+  favouriteTalents?.docs.forEach((entry) => {
+    const data = entry.data();
+    const talentId = String(data.talentId ?? data.id ?? entry.id).replace(/^talent-/, '').slice(0, 32);
+    const createdAt = toTimestamp(data.addedAt ?? data.createdAt ?? data.timestamp);
+    if (createdAt && talentId) {
+      addEvent('favourite-talent', entry.id, 'title_favorited', { ...data, title: data.name, movieId: Number(talentId), mediaType: 'movie' }, createdAt, { talentId });
+    }
+  });
+
+  if (!events.size) return;
+  const batch = writeBatch(db);
+  events.forEach((event, eventId) => batch.set(socialFeedRef(eventId), event));
+  await batch.commit();
+};
+
 const timestampOf = (value: unknown): number => {
   if (value instanceof Date) return value.getTime();
   if (typeof (value as { toMillis?: unknown })?.toMillis === 'function') return (value as { toMillis: () => number }).toMillis();
   if (typeof (value as { toDate?: unknown })?.toDate === 'function') return (value as { toDate: () => Date }).toDate().getTime();
+  if (typeof value === 'string') {
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
   return 0;
 };
 
@@ -319,7 +417,7 @@ export const syncPublicDirectoryProfile = async (user: User): Promise<PublicProf
       showcaseEnabled,
       ...showcase,
       updatedAt: serverTimestamp(),
-    }, { merge: true }),
+    }),
     setDoc(memberDirectoryDoc(user.uid), {
       ownerUid: user.uid,
       displayName: profile.displayName,
@@ -328,9 +426,10 @@ export const syncPublicDirectoryProfile = async (user: User): Promise<PublicProf
       memberSinceYear,
       profileVisibility,
       updatedAt: serverTimestamp(),
-    }, { merge: true }),
+    }),
   ]);
   if (needsVisibilityMigration) await syncVisibilityDocuments(user.uid, 'public');
+  if (profileIsPublic) void publishOwnLibraryActivity(user).catch(() => undefined);
   return profile;
 };
 
@@ -360,13 +459,42 @@ const syncVisibilityDocuments = async (uid: string, visibility: 'public' | 'priv
 };
 
 export const setMemberProfileVisibility = async (user: User, visibility: 'public' | 'private') => {
-  if (visibility === 'private') {
-    await syncPublicDirectoryProfile(user);
-    await setDoc(publicProfileRef(user.uid), { profileVisibility: 'private' }, { merge: true });
+  const uid = user.uid;
+  await setDoc(profileRef(uid), { profileVisibility: visibility }, { merge: true });
+  const directorySnapshot = await getDoc(publicProfileRef(uid));
+  if (directorySnapshot.exists()) {
+    await setDoc(publicProfileRef(uid), { profileVisibility: visibility }, { merge: true });
   }
-  await setDoc(profileRef(user.uid), { profileVisibility: visibility }, { merge: true });
-  await syncVisibilityDocuments(user.uid, visibility);
-  await syncPublicDirectoryProfile(user);
+  await syncVisibilityDocuments(uid, visibility).catch(() => undefined);
+  try {
+    await syncPublicDirectoryProfile(user);
+  } catch (error) {
+    if (!directorySnapshot.exists()) throw error;
+  }
+  if (visibility === 'public') await republishOwnPublicCollections(uid);
+};
+
+export const subscribeMemberVisibility = (
+  uid: string,
+  onData: (visibility: 'public' | 'private' | 'unknown') => void,
+  onError: (error: Error) => void,
+): Unsubscribe => {
+  let ownVisibility: unknown;
+  let directoryVisibility: unknown;
+  const publish = () => {
+    if (ownVisibility === 'public' || directoryVisibility === 'public') onData('public');
+    else if (ownVisibility === 'private' || directoryVisibility === 'private') onData('private');
+    else onData('unknown');
+  };
+  const stopOwn = onSnapshot(profileRef(uid), (snapshot) => {
+    ownVisibility = snapshot.exists() ? snapshot.data().profileVisibility : undefined;
+    publish();
+  }, onError);
+  const stopDirectory = onSnapshot(publicProfileRef(uid), (snapshot) => {
+    directoryVisibility = snapshot.exists() ? snapshot.data().profileVisibility : undefined;
+    publish();
+  }, onError);
+  return () => { stopOwn(); stopDirectory(); };
 };
 
 export const findMemberUidByName = async (segment: string): Promise<string | null> => {
@@ -382,20 +510,20 @@ export const findMemberUidByName = async (segment: string): Promise<string | nul
   const matchesSlug = (data: Record<string, unknown>) => slugify(String(data?.displayName ?? '')) === slug;
 
   try {
-    const bySlug = await getDocs(query(publicProfilesRef, where('profileSlug', '==', slug), limit(5)));
+    const bySlug = await getDocs(query(publicProfilesRef, where('profileVisibility', '==', 'public'), where('profileSlug', '==', slug), limit(5)));
     const exact = bySlug.docs.find((entry) => matchesSlug(entry.data()));
     if (exact) return exact.id;
   } catch { /* profiles saved before profileSlug existed */ }
 
   const spacedName = slug.replace(/-+/g, ' ').trim();
   try {
-    const match = await getDocs(query(publicProfilesRef, where('displayNameSearch', '==', spacedName), limit(5)));
+    const match = await getDocs(query(publicProfilesRef, where('profileVisibility', '==', 'public'), where('displayNameSearch', '==', spacedName), limit(5)));
     const exact = match.docs.find((entry) => matchesSlug(entry.data()));
     if (exact) return exact.id;
   } catch { /* ignore and report no match */ }
 
   try {
-    const match = await getDocs(query(publicProfilesRef, where('usernameSearch', '==', spacedName), limit(1)));
+    const match = await getDocs(query(publicProfilesRef, where('profileVisibility', '==', 'public'), where('usernameSearch', '==', spacedName), limit(1)));
     if (!match.empty) return match.docs[0].id;
   } catch { /* ignore and report no match */ }
 
@@ -409,9 +537,21 @@ export const findSharedListByName = async (
   const ownerUid = await findMemberUidByName(ownerSegment);
   if (!ownerUid) return null;
 
+  const directFolderId = decodeURIComponent(String(listSegment ?? '')).trim();
+  if (directFolderId) {
+    const direct = await getDoc(doc(sharedCollectionsRef, `${ownerUid}_${directFolderId}`)).catch(() => null);
+    if (direct?.exists()) return { ownerUid, folderId: String(direct.data().folderId || directFolderId) };
+  }
+
   const wanted = slugify(listSegment);
   try {
-    const snapshot = await getDocs(query(sharedCollectionsRef, where('ownerUid', '==', ownerUid), limit(100)));
+    const snapshot = await getDocs(query(
+      sharedCollectionsRef,
+      where('ownerUid', '==', ownerUid),
+      where('visibility', '==', 'public'),
+      where('profileVisibility', '==', 'public'),
+      limit(100),
+    ));
     const match = snapshot.docs.find((entry) => slugify(entry.data().listName) === wanted);
     if (match) {
       const data = match.data();
@@ -653,23 +793,48 @@ export const searchPopularMembers = async (): Promise<PublicProfileRecord[]> => 
   });
 };
 
+const toMemberRecord = (entry: { id: string; data: () => Record<string, any> }): PublicProfileRecord => {
+  const data = entry.data();
+  return {
+    ownerUid: entry.id,
+    profileVisibility: data.profileVisibility === 'private' ? 'private' : 'public',
+    displayName: typeof data.displayName === 'string' ? data.displayName : 'Cinescape Member',
+    username: typeof data.username === 'string' ? data.username : '',
+    avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : null,
+    followersCount: Number.isFinite(Number(data.followersCount)) ? Number(data.followersCount) : 0,
+    followingCount: Number.isFinite(Number(data.followingCount)) ? Number(data.followingCount) : 0,
+    memberSinceYear: typeof data.memberSinceYear === 'string' ? data.memberSinceYear : '',
+  };
+};
+
+const byDisplayName = (left: PublicProfileRecord, right: PublicProfileRecord) => left.displayName.localeCompare(right.displayName);
+
 export const listAllMembers = async (excludedUid: string): Promise<PublicProfileRecord[]> => {
   const snapshot = await getDocs(query(memberDirectoryRef, limit(100)));
   return snapshot.docs
     .filter((entry) => entry.id !== excludedUid)
-    .map((entry) => {
-      const data = entry.data();
-      return {
-        ownerUid: entry.id,
-        profileVisibility: data.profileVisibility === 'private' ? 'private' as const : 'public' as const,
-        displayName: typeof data.displayName === 'string' ? data.displayName : 'Cinescape Member',
-        username: typeof data.username === 'string' ? data.username : '',
-        avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : null,
-        memberSinceYear: typeof data.memberSinceYear === 'string' ? data.memberSinceYear : '',
-      } as PublicProfileRecord;
-    })
-    .sort((left, right) => left.displayName.localeCompare(right.displayName));
+    .map((entry) => toMemberRecord(entry))
+    .sort(byDisplayName);
 };
+
+export const subscribeMemberDirectory = (
+  excludedUid: string,
+  onData: (records: PublicProfileRecord[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe => onSnapshot(
+  query(memberDirectoryRef, limit(100)),
+  (snapshot) => onData(snapshot.docs.filter((entry) => entry.id !== excludedUid).map((entry) => toMemberRecord(entry)).sort(byDisplayName)),
+  onError,
+);
+
+export const subscribePopularMembers = (
+  onData: (records: PublicProfileRecord[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe => onSnapshot(
+  query(publicProfilesRef, where('profileVisibility', '==', 'public'), orderBy('followersCount', 'desc'), limit(10)),
+  (snapshot) => onData(snapshot.docs.map((entry) => toMemberRecord(entry))),
+  onError,
+);
 
 export const searchMembersForYou = async (viewerUid: string): Promise<PublicProfileRecord[]> => {
   const [viewerSnapshot, candidateSnapshot] = await Promise.all([
@@ -701,6 +866,53 @@ export const searchMembersForYou = async (viewerUid: string): Promise<PublicProf
     })
     .filter((profile) => (profile.matchedTitleCount || 0) > 0)
     .sort((left, right) => (right.tasteMatchPercent || 0) - (left.tasteMatchPercent || 0) || (right.matchedTitleCount || 0) - (left.matchedTitleCount || 0));
+};
+
+export const subscribeTasteMatches = (
+  viewerUid: string,
+  onData: (records: PublicProfileRecord[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe => {
+  let active = true;
+  let viewerKeys = new Set<string>();
+  let candidates: Array<{ record: PublicProfileRecord; keys: string[] }> = [];
+  const publish = () => {
+    if (!active) return;
+    if (!viewerKeys.size) {
+      onData([]);
+      return;
+    }
+    onData(candidates
+      .filter((entry) => entry.record.ownerUid !== viewerUid)
+      .map((entry) => {
+        const matchedTitleCount = entry.keys.filter((key) => viewerKeys.has(key)).length;
+        const unionCount = new Set([...viewerKeys, ...entry.keys]).size;
+        return {
+          ...entry.record,
+          matchedTitleCount,
+          tasteMatchPercent: unionCount ? Math.round((matchedTitleCount / unionCount) * 100) : 0,
+        };
+      })
+      .filter((entry) => (entry.matchedTitleCount || 0) > 0)
+      .sort((left, right) => (right.tasteMatchPercent || 0) - (left.tasteMatchPercent || 0) || (right.matchedTitleCount || 0) - (left.matchedTitleCount || 0)));
+  };
+  const stopViewer = onSnapshot(publicProfileRef(viewerUid), (snapshot) => {
+    const keys = snapshot.exists() && Array.isArray(snapshot.data().tasteKeys) ? snapshot.data().tasteKeys : [];
+    viewerKeys = new Set<string>(keys.filter((key: unknown): key is string => typeof key === 'string'));
+    publish();
+  }, onError);
+  const stopCandidates = onSnapshot(
+    query(publicProfilesRef, where('profileVisibility', '==', 'public'), orderBy('updatedAt', 'desc'), limit(50)),
+    (snapshot) => {
+      candidates = snapshot.docs.map((entry) => ({
+        record: toMemberRecord(entry),
+        keys: Array.isArray(entry.data().tasteKeys) ? entry.data().tasteKeys.filter((key: unknown): key is string => typeof key === 'string') : [],
+      }));
+      publish();
+    },
+    onError,
+  );
+  return () => { active = false; stopViewer(); stopCandidates(); };
 };
 
 export const getMemberVisibility = async (uid: string): Promise<'public' | 'private' | 'unknown'> => {
@@ -908,26 +1120,202 @@ export const subscribeSocialActivity = (
   ownerUid: string,
   onData: (events: SocialActivity[]) => void,
   onError: (error: Error) => void,
-): Unsubscribe => onSnapshot(
-  query(activityCollectionRef(ownerUid), orderBy('createdAt', 'desc'), limit(16)),
-  (snapshot) => {
-    const events = snapshot.docs
-      .map((entry) => ({ id: entry.id, ...entry.data() } as SocialActivity))
-      .filter((event) => event.type === 'shared_watchlist_item_added');
-    onData(events);
-  },
-  (error) => onError(error),
-);
+): Unsubscribe => {
+  let active = true;
+  let feedStop: Unsubscribe | null = null;
+  const ownEvents = new Map<string, SocialActivity>();
+  let feedEvents = new Map<string, SocialActivity>();
+  const library = new Map<string, Map<string, SocialActivity>>();
+
+  const emit = () => {
+    if (!active) return;
+    const stored = Array.from(library.values()).flatMap((events) => Array.from(events.values()));
+    const merged = new Map([...ownEvents, ...feedEvents, ...stored.map((event) => [event.id, event] as [string, SocialActivity])]);
+    onData(Array.from(merged.values())
+      .sort((left, right) => timestampOf(right.createdAt) - timestampOf(left.createdAt))
+      .slice(0, 20));
+  };
+
+  const ownStop = onSnapshot(
+    query(activityCollectionRef(ownerUid), orderBy('createdAt', 'desc'), limit(20)),
+    (snapshot) => {
+      ownEvents.clear();
+      snapshot.docs.forEach((entry) => {
+        ownEvents.set(entry.id, { id: entry.id, ...entry.data() } as SocialActivity);
+      });
+      emit();
+    },
+    (error) => onError(error),
+  );
+
+  const libraryStops: Unsubscribe[] = [];
+  const watchLibrary = (
+    name: 'history' | 'ratings' | 'reviews' | 'favouriteMedia' | 'favouriteTalents',
+    toEvent: (id: string, data: Record<string, any>) => SocialActivity | null,
+  ) => {
+    libraryStops.push(onSnapshot(
+      query(collection(db, 'users', ownerUid, name), limit(40)),
+      (snapshot) => {
+        const events = new Map<string, SocialActivity>();
+        snapshot.docs.forEach((entry) => {
+          const event = toEvent(entry.id, entry.data());
+          if (event) events.set(event.id, event);
+        });
+        library.set(name, events);
+        emit();
+      },
+      () => undefined,
+    ));
+  };
+
+  watchLibrary('history', (id, data) => {
+    const movieId = Number(data.movieId ?? data.mediaId ?? id.replace(/^(movie|tv)-/, ''));
+    if (!Number.isFinite(movieId) || movieId <= 0) return null;
+    const posterPath = data.posterPath ?? data.poster_path;
+    return {
+      id: `${ownerUid}_watch_${id}`.replace(/[\\/\s]/g, '_'),
+      type: 'title_watched',
+      actorUid: ownerUid,
+      actorName: '',
+      title: String(data.title || data.name || 'Untitled'),
+      movieId,
+      mediaType: data.mediaType === 'tv' ? 'tv' : 'movie',
+      ...(typeof posterPath === 'string' ? { posterPath } : {}),
+      createdAt: data.watchedDate ?? data.timestamp,
+    };
+  });
+
+  watchLibrary('ratings', (id, data) => {
+    const movieId = Number(data.movieId ?? data.mediaId ?? id.replace(/^(movie|tv)-/, ''));
+    const rating = Number(data.rating ?? data.value);
+    if (!Number.isFinite(movieId) || movieId <= 0 || !Number.isFinite(rating)) return null;
+    const posterPath = data.posterPath ?? data.poster_path;
+    return {
+      id: `${ownerUid}_rating_${id}`.replace(/[\\/\s]/g, '_'),
+      type: 'rating_added',
+      actorUid: ownerUid,
+      actorName: '',
+      title: String(data.title || data.name || 'Untitled'),
+      movieId,
+      mediaType: data.mediaType === 'tv' ? 'tv' : 'movie',
+      ...(typeof posterPath === 'string' ? { posterPath } : {}),
+      rating,
+      createdAt: data.timestamp ?? data.ratedAt ?? data.createdAt,
+    };
+  });
+
+  watchLibrary('reviews', (id, data) => {
+    const movieId = Number(data.movieId ?? data.mediaId ?? id.replace(/^(movie|tv)-/, ''));
+    if (!Number.isFinite(movieId) || movieId <= 0) return null;
+    const posterPath = data.posterPath ?? data.poster_path;
+    const review = String(data.content ?? data.review ?? '').trim().slice(0, 280);
+    return {
+      id: `${ownerUid}_review_${id}`.replace(/[\\/\s]/g, '_'),
+      type: 'review_written',
+      actorUid: ownerUid,
+      actorName: '',
+      title: String(data.title || data.name || 'Untitled'),
+      movieId,
+      mediaType: data.mediaType === 'tv' ? 'tv' : 'movie',
+      ...(typeof posterPath === 'string' ? { posterPath } : {}),
+      ...(review ? { review } : {}),
+      createdAt: data.timestamp ?? data.createdAt,
+    };
+  });
+
+  watchLibrary('favouriteMedia', (id, data) => {
+    const movieId = Number(data.movieId ?? data.mediaId ?? data.id ?? id.replace(/^(movie|tv)-/, ''));
+    if (!Number.isFinite(movieId) || movieId <= 0) return null;
+    const posterPath = data.posterPath ?? data.poster_path;
+    return {
+      id: `${ownerUid}_favourite_${id}`.replace(/[\\/\s]/g, '_'),
+      type: 'title_favorited',
+      actorUid: ownerUid,
+      actorName: '',
+      title: String(data.title || data.name || 'Untitled'),
+      movieId,
+      mediaType: data.mediaType === 'tv' ? 'tv' : 'movie',
+      ...(typeof posterPath === 'string' ? { posterPath } : {}),
+      createdAt: data.addedAt ?? data.createdAt ?? data.timestamp,
+    };
+  });
+
+  watchLibrary('favouriteTalents', (id, data) => {
+    const talentId = String(data.talentId ?? data.id ?? id.replace(/^talent-/, ''));
+    if (!talentId) return null;
+    const numericId = Number(talentId);
+    return {
+      id: `${ownerUid}_favourite-talent_${id}`.replace(/[\\/\s]/g, '_'),
+      type: 'title_favorited',
+      actorUid: ownerUid,
+      actorName: '',
+      title: String(data.name || 'Unknown Talent'),
+      movieId: Number.isFinite(numericId) ? numericId : 0,
+      mediaType: 'movie',
+      talentId,
+      createdAt: data.addedAt ?? data.createdAt ?? data.timestamp,
+    };
+  });
+
+  const startFeed = (ordered: boolean) => {
+    feedStop?.();
+    feedStop = onSnapshot(
+      ordered
+        ? query(collection(db, 'socialFeed'), where('actorUid', '==', ownerUid), orderBy('createdAt', 'desc'), limit(20))
+        : query(collection(db, 'socialFeed'), where('actorUid', '==', ownerUid), limit(20)),
+      (snapshot) => {
+        feedEvents = new Map(snapshot.docs.map((entry) => [entry.id, { id: entry.id, ...entry.data() } as SocialActivity]));
+        emit();
+      },
+      (error) => {
+        if (!active) return;
+        if (ordered) {
+          startFeed(false);
+          return;
+        }
+        onError(error);
+      },
+    );
+  };
+  startFeed(true);
+
+  return () => {
+    active = false;
+    ownStop();
+    libraryStops.forEach((stop) => stop());
+    feedStop?.();
+  };
+};
 
 export const subscribeMemberFeed = (
   ownerUid: string,
   onData: (events: SocialActivity[]) => void,
   onError: (error: Error) => void,
-): Unsubscribe => onSnapshot(
-  query(collection(db, 'socialFeed'), where('actorUid', '==', ownerUid), orderBy('createdAt', 'desc'), limit(16)),
-  (snapshot) => onData(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() } as SocialActivity))),
-  (error) => onError(error),
-);
+): Unsubscribe => {
+  let active = true;
+  let stop: Unsubscribe | null = null;
+  const start = (ordered: boolean) => {
+    const target = ordered
+      ? query(collection(db, 'socialFeed'), where('actorUid', '==', ownerUid), where('profileVisibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(16))
+      : query(collection(db, 'socialFeed'), where('actorUid', '==', ownerUid), where('profileVisibility', '==', 'public'), limit(16));
+    stop = onSnapshot(target, (snapshot) => {
+      if (!active) return;
+      onData(snapshot.docs
+        .map((entry) => ({ id: entry.id, ...entry.data() } as SocialActivity))
+        .sort((left, right) => timestampOf(right.createdAt) - timestampOf(left.createdAt)));
+    }, (error) => {
+      if (!active) return;
+      if (ordered) {
+        stop?.();
+        start(false);
+        return;
+      }
+      onError(error);
+    });
+  };
+  start(true);
+  return () => { active = false; stop?.(); };
+};
 
 export const subscribeGlobalSocialFeed = (
   onData: (events: SocialActivity[]) => void,
@@ -935,18 +1323,19 @@ export const subscribeGlobalSocialFeed = (
 ): Unsubscribe => {
   let active = true;
   let stop: Unsubscribe | null = null;
-  const start = (filtered: boolean) => {
-    const target = filtered
+  const start = (ordered: boolean) => {
+    const target = ordered
       ? query(collection(db, 'socialFeed'), where('profileVisibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(50))
-      : query(collection(db, 'socialFeed'), orderBy('createdAt', 'desc'), limit(50));
+      : query(collection(db, 'socialFeed'), where('profileVisibility', '==', 'public'), limit(50));
     stop = onSnapshot(target, (snapshot) => {
       if (!active) return;
       onData(snapshot.docs
         .map((entry) => ({ id: entry.id, ...entry.data() } as SocialActivity))
-        .filter((event) => (event as { profileVisibility?: string }).profileVisibility !== 'private'));
+        .filter((event) => event.profileVisibility !== 'private')
+        .sort((left, right) => timestampOf(right.createdAt) - timestampOf(left.createdAt)));
     }, (error) => {
       if (!active) return;
-      if (filtered) {
+      if (ordered) {
         stop?.();
         start(false);
         return;
@@ -964,22 +1353,20 @@ export const subscribeSharedListsDirectory = (
 ): Unsubscribe => {
   let active = true;
   let stop: Unsubscribe | null = null;
-  const publish = (records: SharedListDirectoryRecord[]) => {
+  const publish = (snapshot: QuerySnapshot) => {
     if (!active) return;
-    onData(records
-      .filter((record) => record.profileVisibility !== 'private')
+    onData(snapshot.docs
+      .map((entry) => ({ ...entry.data() } as SharedListDirectoryRecord))
+      .filter((record) => record.visibility === 'public' && record.profileVisibility !== 'private')
       .sort((left, right) => timestampOf(right.updatedAt) - timestampOf(left.updatedAt)));
   };
-  const start = (filtered: boolean) => {
-    const target = filtered
+  const start = (ordered: boolean) => {
+    const target = ordered
       ? query(sharedCollectionsRef, where('visibility', '==', 'public'), where('profileVisibility', '==', 'public'), orderBy('updatedAt', 'desc'), limit(50))
-      : query(sharedCollectionsRef, where('visibility', '==', 'public'), limit(50));
-    stop = onSnapshot(target, (snapshot) => {
+      : query(sharedCollectionsRef, where('visibility', '==', 'public'), where('profileVisibility', '==', 'public'), limit(50));
+    stop = onSnapshot(target, (snapshot) => publish(snapshot), (error) => {
       if (!active) return;
-      publish(snapshot.docs.map((entry) => ({ ...entry.data() } as SharedListDirectoryRecord)));
-    }, (error) => {
-      if (!active) return;
-      if (filtered) {
+      if (ordered) {
         stop?.();
         start(false);
         return;
@@ -1031,17 +1418,42 @@ export const subscribeLikedPublicCollections = (
   return () => { active = false; stop(); };
 };
 
-export const syncPublicCollection = async (ownerUid: string, folder: { id: string; name: string; description?: string; items?: unknown[]; itemCount?: number; visibility?: string; archived?: boolean; coverImage?: string | null; coverBackdrops?: string[]; coverMode?: string; accent?: string }) => {
+const republishOwnPublicCollections = async (ownerUid: string) => {
+  const snapshot = await getDocs(collection(db, 'users', ownerUid, 'customWatchlists')).catch(() => null);
+  if (!snapshot) return;
+  await Promise.all(snapshot.docs.map(async (entry) => {
+    const data = entry.data();
+    if (data.visibility !== 'public' || data.archived === true) return;
+    const name = typeof data.name === 'string' && data.name.trim() ? data.name : 'My List';
+    const itemCount = await getCountFromServer(collection(db, 'users', ownerUid, 'customWatchlists', entry.id, 'items'))
+      .then((result) => result.data().count)
+      .catch(() => 0);
+    await syncPublicCollection(ownerUid, {
+      id: entry.id,
+      name,
+      description: typeof data.description === 'string' ? data.description : '',
+      itemCount,
+      visibility: 'public',
+      coverImage: typeof data.coverImage === 'string' ? data.coverImage : null,
+      coverBackdrops: Array.isArray(data.coverBackdrops) ? data.coverBackdrops : [],
+      coverMode: typeof data.coverMode === 'string' ? data.coverMode : 'auto',
+      accent: typeof data.accent === 'string' ? data.accent : 'auto',
+    }).catch(() => undefined);
+    await publishCollectionActivity(ownerUid, { id: entry.id, name, visibility: 'public' }).catch(() => undefined);
+  }));
+};
+
+export const syncPublicCollection = async (ownerUid: string, folder: { id: string; name: string; description?: string; items?: unknown[]; itemCount?: number; visibility?: string; archived?: boolean; coverImage?: string | null; coverBackdrops?: string[]; coverMode?: string; accent?: string }): Promise<'shared' | 'hidden'> => {
   const collectionRef = doc(db, 'sharedCollections', `${ownerUid}_${folder.id}`);
   const profileSnapshot = await getDoc(publicProfileRef(ownerUid));
   const collectionVisibility = folder.archived ? 'private' : folder.visibility || 'private';
   if (profileSnapshot.data()?.profileVisibility === 'private') {
     if ((await getDoc(collectionRef)).exists()) await setDoc(collectionRef, { profileVisibility: 'private', visibility: collectionVisibility }, { merge: true });
-    return;
+    return 'hidden';
   }
   if (folder.visibility !== 'public' || folder.archived) {
     if ((await getDoc(collectionRef)).exists()) await setDoc(collectionRef, { profileVisibility: 'public', visibility: collectionVisibility }, { merge: true });
-    return;
+    return 'hidden';
   }
   const profile = profileSnapshot.data();
   await setDoc(collectionRef, {
@@ -1062,6 +1474,7 @@ export const syncPublicCollection = async (ownerUid: string, folder: { id: strin
     accent: String(folder.accent || 'auto').slice(0, 20),
     updatedAt: serverTimestamp(),
   });
+  return 'shared';
 };
 
 export const publishCollectionActivity = async (ownerUid: string, folder: { id: string; name: string; visibility?: string; archived?: boolean }) => {
@@ -1096,6 +1509,64 @@ export const subscribeSharedCollectionLikes = (
   return onSnapshot(query(sharedCollectionLikeCollectionRef(collectionId), limit(500)), (snapshot) => {
     onData({ count: snapshot.size, liked: snapshot.docs.some((entry) => entry.id === viewerUid) });
   }, onError);
+};
+
+export interface SharedCollectionComment {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  avatarUrl: string | null;
+  body: string;
+  createdAt?: unknown;
+}
+
+const sharedCollectionCommentCollectionRef = (collectionId: string) =>
+  collection(db, 'sharedCollectionComments', collectionId, 'entries');
+
+export const subscribeSharedCollectionComments = (
+  ownerUid: string,
+  folderId: string,
+  onData: (comments: SharedCollectionComment[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe => {
+  const collectionId = `${ownerUid}_${folderId}`;
+  return onSnapshot(
+    query(sharedCollectionCommentCollectionRef(collectionId), orderBy('createdAt', 'desc'), limit(100)),
+    (snapshot) => {
+      const comments = snapshot.docs.map((entry) => {
+        const data = entry.data();
+        return {
+          id: entry.id,
+          authorUid: String(data.authorUid || ''),
+          authorName: String(data.authorName || 'Cinescape Member'),
+          avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl ? data.avatarUrl : null,
+          body: String(data.body || ''),
+          createdAt: data.createdAt,
+        };
+      }).filter((comment) => comment.body.length > 0);
+      onData(comments);
+    },
+    onError,
+  );
+};
+
+export const addSharedCollectionComment = async (
+  ownerUid: string,
+  folderId: string,
+  author: { uid: string; displayName: string; avatarUrl: string | null },
+  body: string,
+) => {
+  const text = body.trim().slice(0, 500);
+  if (!text) throw new Error('Comment is empty.');
+  const collectionId = `${ownerUid}_${folderId}`;
+  const commentRef = doc(sharedCollectionCommentCollectionRef(collectionId));
+  await setDoc(commentRef, {
+    authorUid: author.uid,
+    authorName: (author.displayName || 'Cinescape Member').slice(0, 80),
+    avatarUrl: author.avatarUrl || null,
+    body: text,
+    createdAt: serverTimestamp(),
+  });
 };
 
 export const toggleSharedCollectionLike = async (ownerUid: string, folderId: string, viewerUid: string) => {

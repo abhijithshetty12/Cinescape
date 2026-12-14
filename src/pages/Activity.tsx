@@ -13,17 +13,17 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
+import ActivityFeedList from '../components/ActivityFeedList.tsx';
 import EmptyState from '../components/EmptyState.tsx';
+import FounderBadge from '../components/FounderBadge.tsx';
+import { isFounderUid } from '../config/founder.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import {
   backfillFollowerEdges,
   followUser,
   FollowingRecord,
-  getMemberVisibility,
-  listAllMembers,
   PublicProfileRecord,
-  searchMembersForYou,
-  searchPopularMembers,
+  publishOwnLibraryActivity,
   searchPublicProfiles,
   SharedListDirectoryRecord,
   SocialActivity,
@@ -32,7 +32,12 @@ import {
   subscribeFollowing,
   subscribeGlobalSocialFeed,
   subscribeLikedPublicCollections,
+  subscribeMemberDirectory,
+  subscribeMemberVisibility,
+  subscribePopularMembers,
   subscribeSharedListsDirectory,
+  subscribeSocialActivity,
+  subscribeTasteMatches,
   unfollowUser,
 } from '../services/socialService.ts';
 
@@ -45,17 +50,6 @@ const timestamp = (value: unknown) => {
   if (typeof (value as { toMillis?: unknown })?.toMillis === 'function') return (value as { toMillis: () => number }).toMillis();
   if (typeof (value as { toDate?: unknown })?.toDate === 'function') return (value as { toDate: () => Date }).toDate().getTime();
   return 0;
-};
-
-const formatTime = (value: unknown) => {
-  const time = timestamp(value);
-  if (!time) return '';
-  const elapsed = Math.max(0, Date.now() - time);
-  if (elapsed < 60000) return 'just now';
-  if (elapsed < 3600000) return Math.floor(elapsed / 60000) + 'm ago';
-  if (elapsed < 86400000) return Math.floor(elapsed / 3600000) + 'h ago';
-  if (elapsed < 604800000) return Math.floor(elapsed / 86400000) + 'd ago';
-  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
 const SECTION_TABS = [
@@ -88,12 +82,21 @@ const LoadingRows: React.FC<{ count?: number }> = ({ count = 3 }) => (
   </div>
 );
 
-const Activity: React.FC = () => {
+const Activity: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { user } = useAuth();
   const reducedMotion = useReducedMotion();
   const [params, setParams] = useSearchParams();
   const section = (params.get('section') || 'feed') as Section;
-  const feedScope = params.get('scope') === 'following' ? 'following' : 'everyone';
+  const scopeParam = params.get('scope');
+  const feedScope: 'you' | 'everyone' | 'following' = scopeParam === 'following'
+    ? 'following'
+    : scopeParam === 'you'
+      ? 'you'
+      : scopeParam === 'everyone'
+        ? 'everyone'
+        : embedded
+          ? 'you'
+          : 'everyone';
   const circleList = params.get('list') === 'followers' ? 'followers' : 'following';
   const discoverModeParam = params.get('discover');
   const discoverMode = discoverModeParam === 'popular' ? 'popular' : discoverModeParam === 'for-you' ? 'for-you' : 'all';
@@ -104,6 +107,8 @@ const Activity: React.FC = () => {
   const [feed, setFeed] = useState<SocialActivity[]>([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
+  const [myActivity, setMyActivity] = useState<SocialActivity[]>([]);
+  const [myActivityLoading, setMyActivityLoading] = useState(true);
   const [sharedLists, setSharedLists] = useState<SharedListDirectoryRecord[]>([]);
   const [likedLists, setLikedLists] = useState<SharedListDirectoryRecord[]>([]);
   const [likedListsLoading, setLikedListsLoading] = useState(true);
@@ -132,6 +137,7 @@ const Activity: React.FC = () => {
   useEffect(() => {
     if (!user?.uid) return;
     void backfillFollowerEdges(user.uid).catch(() => undefined);
+    void publishOwnLibraryActivity(user).catch(() => undefined);
     const stopFollowing = subscribeFollowing(user.uid, setFollowing, () => setFollowing([]));
     const stopFollowers = subscribeFollowers(user.uid, setFollowers, () => setFollowers([]));
     return () => { stopFollowing(); stopFollowers(); };
@@ -147,9 +153,24 @@ const Activity: React.FC = () => {
       setFeedLoading(false);
     });
     const stopLists = subscribeSharedListsDirectory(setSharedLists, () => setSharedLists([]));
-    void searchPopularMembers().then(setPopularMembers).catch(() => setPopularMembers([])).finally(() => setPopularLoading(false));
     return () => { stopFeed(); stopLists(); };
   }, [feedRevision]);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setMyActivity([]);
+      setMyActivityLoading(false);
+      return;
+    }
+    setMyActivityLoading(true);
+    return subscribeSocialActivity(user.uid, (events) => {
+      setMyActivity(events);
+      setMyActivityLoading(false);
+    }, () => {
+      setMyActivity([]);
+      setMyActivityLoading(false);
+    });
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!user?.uid) {
@@ -168,34 +189,49 @@ const Activity: React.FC = () => {
   }, [user?.uid]);
 
   useEffect(() => {
-    if (!user?.uid) return;
-    let active = true;
-    setAllMembersLoading(true);
-    void listAllMembers(user.uid).then((members) => {
-      if (active) setAllMembers(members);
-    }).catch(() => {
-      if (active) setAllMembers([]);
-    }).finally(() => { if (active) setAllMembersLoading(false); });
-    return () => { active = false; };
-  }, [user?.uid]);
-
-  useEffect(() => {
-    if (!user?.uid) return;
-    let active = true;
-    setTasteLoading(true);
-    void Promise.all([
-      getMemberVisibility(user.uid),
-      searchMembersForYou(user.uid).catch(() => []),
-    ]).then(([nextVisibility, matches]) => {
-      if (!active) return;
-      setVisibility(nextVisibility);
-      setTasteMatches(matches);
-    }).catch(() => {
-      if (!active) return;
-      setVisibility('unknown');
+    if (!user?.uid) {
+      setAllMembers([]);
+      setAllMembersLoading(false);
+      setPopularMembers([]);
+      setPopularLoading(false);
       setTasteMatches([]);
-    }).finally(() => { if (active) setTasteLoading(false); });
-    return () => { active = false; };
+      setTasteLoading(false);
+      setVisibility('unknown');
+      return;
+    }
+    setAllMembersLoading(true);
+    setPopularLoading(true);
+    setTasteLoading(true);
+    const stopAllMembers = subscribeMemberDirectory(user.uid, (members) => {
+      setAllMembers(members);
+      setAllMembersLoading(false);
+    }, () => {
+      setAllMembers([]);
+      setAllMembersLoading(false);
+    });
+    const stopPopularMembers = subscribePopularMembers((members) => {
+      setPopularMembers(members);
+      setPopularLoading(false);
+    }, () => {
+      setPopularMembers([]);
+      setPopularLoading(false);
+    });
+    const stopTasteMatches = subscribeTasteMatches(user.uid, (matches) => {
+      setTasteMatches(matches);
+      setTasteLoading(false);
+    }, () => {
+      setTasteMatches([]);
+      setTasteLoading(false);
+    });
+    const stopVisibility = subscribeMemberVisibility(user.uid, (nextVisibility) => {
+      setVisibility(nextVisibility);
+    }, () => setVisibility('unknown'));
+    return () => {
+      stopAllMembers();
+      stopPopularMembers();
+      stopTasteMatches();
+      stopVisibility();
+    };
   }, [user?.uid, tasteRevision]);
 
   useEffect(() => {
@@ -220,7 +256,11 @@ const Activity: React.FC = () => {
   }, [searchTerm, user?.uid]);
 
   const followingIds = useMemo(() => new Set(following.map((person) => person.ownerUid)), [following]);
-  const feedEvents = useMemo(() => feedScope === 'everyone' ? feed : feed.filter((event) => event.actorUid === user?.uid || followingIds.has(event.actorUid)), [feed, feedScope, followingIds, user?.uid]);
+  const feedEvents = useMemo(() => feedScope === 'you'
+    ? myActivity
+    : feedScope === 'everyone'
+      ? feed
+      : feed.filter((event) => event.actorUid === user?.uid || followingIds.has(event.actorUid)), [feed, feedScope, followingIds, user?.uid, myActivity]);
   const sortedLists = useMemo(() => {
     const lists = [...(listView === 'liked' ? likedLists : sharedLists)];
     if (listSort === 'popular') return lists.sort((a, b) => b.itemCount - a.itemCount || timestamp(b.updatedAt) - timestamp(a.updatedAt));
@@ -255,7 +295,10 @@ const Activity: React.FC = () => {
         {person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover" /> : <i className="fa-solid fa-user text-sm" aria-hidden="true" />}
       </Link>
       <div className="min-w-0 flex-1">
-        <Link to={'/members/' + person.ownerUid} className="block truncate text-[15px] font-semibold tracking-[-0.01em] text-zinc-100 hover:text-white">{person.displayName || 'Cinescape Member'}</Link>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Link to={'/members/' + person.ownerUid} className="min-w-0 truncate text-[15px] font-semibold tracking-[-0.01em] text-zinc-100 hover:text-white">{person.displayName || 'Cinescape Member'}</Link>
+          {isFounderUid(person.ownerUid) && <FounderBadge size="sm" className="shrink-0" />}
+        </span>
         <span className="mt-0.5 block truncate text-[12px] text-zinc-400">{meta}</span>
         {showTaste && <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
           <Sparkles className="h-3 w-3" aria-hidden="true" />
@@ -278,15 +321,17 @@ const Activity: React.FC = () => {
 
   if (!user) return null;
 
-  return <main className="relative min-h-[calc(100dvh-var(--navbar-height,76px))] overflow-x-clip bg-[#08080a] pb-24 text-zinc-100">
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px] overflow-hidden">
+  return <main className={embedded
+    ? 'relative overflow-x-clip text-zinc-100'
+    : 'relative min-h-[calc(100dvh-var(--navbar-height,76px))] overflow-x-clip bg-[#08080a] pb-24 text-zinc-100'}>
+    {!embedded && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px] overflow-hidden">
       <div className="absolute -top-52 left-1/2 h-[440px] w-[760px] -translate-x-1/2 rounded-full bg-rose-500/[0.13] blur-[130px]" />
       <div className="absolute -top-40 right-0 h-[320px] w-[460px] rounded-full bg-indigo-500/[0.10] blur-[110px]" />
       <div className="absolute inset-x-0 top-0 h-full bg-gradient-to-b from-black/30 via-transparent to-[#08080a]" />
-    </div>
+    </div>}
 
-    <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <header className="pt-8 sm:pt-12">
+    <div className={embedded ? 'relative z-10' : 'relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8'}>
+      {!embedded && <header className="pt-8 sm:pt-12">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-rose-300/70">Cinescape community</p>
@@ -295,9 +340,9 @@ const Activity: React.FC = () => {
           </div>
           <div className="shrink-0 pt-1">{visibilityBadge}</div>
         </div>
-      </header>
+      </header>}
 
-      <nav aria-label="Activity sections" className="mt-7 grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl sm:mt-8 sm:inline-flex">
+      <nav aria-label="Activity sections" className={embedded ? 'grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl sm:inline-flex' : 'mt-7 grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl sm:mt-8 sm:inline-flex'}>
         {SECTION_TABS.map(([key, label, Icon]) => <button key={key} type="button" onClick={() => updateParams({ section: key, owner: null })} aria-pressed={section === key} className={segmentedButton(section === key)}>
           <span className="flex items-center justify-center gap-1.5"><Icon className="h-4 w-4" aria-hidden="true" />{label}</span>
         </button>)}
@@ -310,30 +355,15 @@ const Activity: React.FC = () => {
         initial={reducedMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="mt-7 sm:mt-9"
+        className={embedded ? 'mt-5' : 'mt-7 sm:mt-9'}
       >
         {section === 'feed' && <section aria-label="Member activity feed">
-          <SectionHeader title="Feed" description="Recent activity shared by Cinescape members.">
+          <SectionHeader title="Feed" description={feedScope === 'you' ? 'Your recent activity on Cinescape. Only you can see it when your profile is private.' : 'Recent activity shared by Cinescape members.'}>
             <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 backdrop-blur-xl">
-              {(['everyone', 'following'] as const).map((scope) => <button key={scope} type="button" onClick={() => updateParams({ scope })} aria-pressed={feedScope === scope} className={pillGroup(feedScope === scope)}>{scope}</button>)}
+              {(['you', 'everyone', 'following'] as const).map((scope) => <button key={scope} type="button" onClick={() => updateParams({ scope })} aria-pressed={feedScope === scope} className={pillGroup(feedScope === scope)}>{scope}</button>)}
             </div>
           </SectionHeader>
-          {feedLoading ? <LoadingRows /> : feedError ? <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title="Feed unavailable" description={feedError} tone="error" action={<button type="button" onClick={() => { setFeedLoading(true); setFeedRevision((value) => value + 1); }} className="rounded-full border border-white/12 bg-white/[0.06] px-4 py-2 text-[13px] font-semibold text-zinc-200 transition-colors hover:bg-white/[0.1] focus-ring">Refresh</button>} /> : feedEvents.length === 0 ? <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title="Nothing in your feed yet" description={feedScope === 'following' ? 'Follow members to see their activity here.' : 'Activity appears when members add titles or share a public collection.'} /> : <ol className="overflow-hidden rounded-[26px] border border-white/[0.08] bg-white/[0.035] shadow-[0_28px_70px_-32px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
-            {feedEvents.map((event) => <li key={event.id} className="flex items-start gap-3 border-b border-white/[0.06] px-4 py-4 last:border-b-0 sm:px-5">
-              <span className={event.type === 'list_shared' ? 'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-300/20 bg-violet-400/10 text-violet-200' : 'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-300/20 bg-rose-400/10 text-rose-200'}>
-                <i className={`fa-solid ${event.type === 'list_shared' ? 'fa-list' : 'fa-plus'} text-xs`} aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[14px] leading-relaxed text-zinc-400 sm:text-[15px]">
-                  <Link to={'/members/' + event.actorUid} className="font-semibold text-zinc-100 hover:text-white">{event.actorName || 'Cinescape Member'}</Link>
-                  {event.type === 'list_shared' && event.folderId
-                    ? <> shared a public collection <Link to={'/shared-list/' + event.actorUid + '/' + event.folderId} className="font-semibold text-white underline decoration-white/20 underline-offset-2 hover:decoration-white/50">{event.listName || event.title}</Link></>
-                    : <> added <Link to={'/' + (event.mediaType === 'tv' ? 'tv' : 'movie') + '/' + event.movieId} className="font-semibold text-white underline decoration-white/20 underline-offset-2 hover:decoration-white/50">{event.title}</Link> to <span className="font-medium text-zinc-300">{event.listName || 'a shared list'}</span></>}
-                </p>
-                {formatTime(event.createdAt) && <span className="mt-1 block text-[11px] text-zinc-500">{formatTime(event.createdAt)}</span>}
-              </div>
-            </li>)}
-          </ol>}
+          {(feedScope === 'you' ? myActivityLoading : feedLoading) ? <LoadingRows /> : feedScope !== 'you' && feedError ? <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title="Feed unavailable" description={feedError} tone="error" action={<button type="button" onClick={() => { setFeedLoading(true); setFeedRevision((value) => value + 1); }} className="rounded-full border border-white/12 bg-white/[0.06] px-4 py-2 text-[13px] font-semibold text-zinc-200 transition-colors hover:bg-white/[0.1] focus-ring">Refresh</button>} /> : feedEvents.length === 0 ? <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title={feedScope === 'you' ? 'No activity yet' : 'Nothing in your feed yet'} description={feedScope === 'you' ? 'Your recent activity will show up here.' : feedScope === 'following' ? 'Follow members to see their activity here.' : 'Activity appears when members add titles or share a public collection.'} /> : <ActivityFeedList events={feedEvents} showActor={feedScope !== 'you'} />}
         </section>}
 
         {section === 'lists' && <section aria-label="Shared My Lists collections">
@@ -356,7 +386,10 @@ const Activity: React.FC = () => {
                 <span className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-300">{list.itemCount} {list.itemCount === 1 ? 'title' : 'titles'}</span>
               </span>
               <span className="mt-4 block truncate text-[15px] font-semibold tracking-[-0.01em] text-white">{list.listName}</span>
-              <span className="mt-1 block truncate text-[12px] text-zinc-400">{list.ownerName || 'Cinescape Member'}</span>
+              <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-zinc-400">
+                <span className="min-w-0 truncate">{list.ownerName || 'Cinescape Member'}</span>
+                {isFounderUid(list.ownerUid) && <FounderBadge size="sm" className="shrink-0" />}
+              </span>
               {list.description && <span className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-zinc-500">{list.description}</span>}
               <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-semibold text-rose-200/90 transition-colors group-hover:text-rose-100">View collection <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /></span>
             </Link>)}

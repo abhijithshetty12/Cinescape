@@ -16,6 +16,7 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
+import ActivityFeedList from '../components/ActivityFeedList.tsx';
 import EmptyState from '../components/EmptyState.tsx';
 import PosterImage from '../components/PosterImage.tsx';
 import UserAvatar from '../components/UserAvatar.tsx';
@@ -241,7 +242,19 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
   const watched = normalizeMediaItems(profile.recentlyWatched, watchedType)
     .filter((item) => item.mediaType === watchedType)
     .sort((left, right) => timestamp(right.watchedDate) - timestamp(left.watchedDate));
-  const recentActivity = [...events].sort((left, right) => timestamp(right.createdAt) - timestamp(left.createdAt)).slice(0, 16);
+  const activitySource = events.length
+    ? events
+    : publicLists.map((list) => ({
+      id: 'list-' + list.folderId,
+      type: 'list_shared',
+      folderId: list.folderId,
+      title: list.listName,
+      listName: list.listName,
+      actorUid: uid,
+      actorName: profile.displayName || '',
+      createdAt: list.updatedAt,
+    } as unknown as SocialActivity));
+  const recentActivity = [...activitySource].sort((left, right) => timestamp(right.createdAt) - timestamp(left.createdAt)).slice(0, 16);
 
   const countLabel = (count: unknown) => {
     const value = Math.max(0, Number(count) || 0);
@@ -286,11 +299,16 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
     ? 'min-h-10 rounded-xl bg-white px-4 text-xs sm:text-sm font-semibold tracking-wide text-zinc-900 shadow-[0_2px_10px_rgba(0,0,0,0.35)] transition-colors duration-200 focus-ring sm:min-w-[132px]'
     : 'min-h-10 rounded-xl px-4 text-xs sm:text-sm font-semibold tracking-wide text-zinc-400 transition-colors duration-200 hover:text-zinc-200 focus-ring sm:min-w-[132px]';
 
-  const profileTabs: Array<[MemberTab, string, typeof ListVideo]> = [
-    ['lists', 'Lists', ListVideo],
-    ['activity', 'Activity', ActivityIcon],
-    ['watched', 'Recently Watched', Film],
-  ];
+  const profileTabs: Array<[MemberTab, string, typeof ListVideo]> = profile.profileVisibility === 'private'
+    ? [
+      ['lists', 'Lists', ListVideo],
+      ['watched', 'Recently Watched', Film],
+    ]
+    : [
+      ['lists', 'Lists', ListVideo],
+      ['activity', 'Activity', ActivityIcon],
+      ['watched', 'Recently Watched', Film],
+    ];
 
   return (
     <main className={`relative min-h-[100dvh] overflow-x-clip bg-black pb-16 text-white ${pageFontClass}`}>
@@ -522,10 +540,10 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
               : <EmptyState icon={<ListVideo className="h-5 w-5" />} title="No public lists" description="This member has not shared any My Lists collections publicly." className="min-h-0 py-10" />}
           </div>}
 
-          {tab === 'activity' && <div>
+          {tab === 'activity' && profile.profileVisibility !== 'private' && <div>
             <div className="mb-4 flex items-center gap-2"><ActivityIcon className="h-4 w-4 text-rose-400" aria-hidden="true" /><h2 className="text-sm font-bold text-white">Activity</h2></div>
             {recentActivity.length
-              ? <ol className="divide-y divide-white/[0.06]">{recentActivity.map((event) => <li key={event.id} className="flex items-start gap-3 py-3"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400"><ActivityIcon className="h-3.5 w-3.5" aria-hidden="true" /></span><p className="text-sm leading-relaxed text-zinc-400">{event.type === 'list_shared' && event.folderId ? <>Shared public collection <Link to={'/shared-list/' + uid + '/' + event.folderId} className="font-semibold text-zinc-200 hover:text-white">{event.listName || event.title}</Link></> : <>Added <Link to={`/${event.mediaType === 'tv' ? 'tv' : 'movie'}/${normalizeMediaRouteId(event.movieId)}`} className="font-semibold text-zinc-200 hover:text-white">{event.title}</Link> to <span className="font-medium text-zinc-300">{event.listName || 'a shared list'}</span></>}</p></li>)}</ol>
+              ? <ActivityFeedList events={recentActivity} showActor={false} />
               : <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title="No recent activity" description="Shared activity will appear here." className="min-h-0 py-10" />}
           </div>}
 

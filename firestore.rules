@@ -229,6 +229,34 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/users/$(ownerUid)/customWatchlists/$(request.resource.data.folderId)).data.visibility == 'public'));
     }
 
+    function validLibraryActivity(ownerUid) {
+      return request.resource.data.actorUid == ownerUid
+        && request.resource.data.actorName is string
+        && request.resource.data.actorName.size() > 0
+        && request.resource.data.actorName.size() <= 80
+        && request.resource.data.profileVisibility == 'public'
+        && request.resource.data.type in ['title_watched', 'rating_added', 'review_written', 'title_favorited']
+        && request.resource.data.keys().hasAll(['type', 'actorUid', 'actorName', 'title', 'movieId', 'mediaType', 'profileVisibility', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'title', 'movieId', 'mediaType', 'posterPath', 'rating', 'review', 'talentId', 'profileVisibility', 'createdAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.movieId is int
+        && request.resource.data.movieId > 0
+        && request.resource.data.mediaType in ['movie', 'tv']
+        && (!('posterPath' in request.resource.data)
+          || (request.resource.data.posterPath is string && request.resource.data.posterPath.size() <= 300))
+        && (!('rating' in request.resource.data)
+          || (request.resource.data.rating is number
+            && request.resource.data.rating >= 0
+            && request.resource.data.rating <= 10))
+        && (!('review' in request.resource.data)
+          || (request.resource.data.review is string && request.resource.data.review.size() <= 400))
+        && (!('talentId' in request.resource.data)
+          || (request.resource.data.talentId is string && request.resource.data.talentId.size() <= 32))
+        && request.resource.data.createdAt is timestamp;
+    }
+
     function validSharedListDirectory(ownerUid) {
       return request.resource.data.keys().hasAll(['ownerUid', 'ownerName', 'avatarUrl', 'listName', 'itemCount', 'updatedAt'])
         && request.resource.data.keys().hasOnly(['ownerUid', 'ownerName', 'avatarUrl', 'listName', 'itemCount', 'updatedAt'])
@@ -244,6 +272,11 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    function sharedCollectionVisible() {
+      return resource.data.visibility == 'public'
+        && resource.data.profileVisibility == 'public';
+    }
+
     match /socialFeed/{eventId} {
       allow get: if signedIn()
         && (resource.data.actorUid == request.auth.uid
@@ -252,18 +285,22 @@ service cloud.firestore {
         && request.query.limit != null
         && request.query.limit <= 50
         && (resource.data.actorUid == request.auth.uid
-          || (resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.actorUid)));
+          || resource.data.profileVisibility == 'public');
       allow create: if signedIn()
         && request.resource.data.actorUid == request.auth.uid
         && profileIsPublic(request.auth.uid)
-        && validActivity(request.auth.uid);
+        && (validActivity(request.auth.uid) || validLibraryActivity(request.auth.uid));
       allow update: if signedIn()
-        && resource.data.actorUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileVisibility'])
-        && request.resource.data.profileVisibility in ['public', 'private'];
+        && ((resource.data.actorUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileVisibility'])
+            && request.resource.data.profileVisibility in ['public', 'private'])
+          || (resource.data.actorUid == request.auth.uid
+            && resource.data.type in ['title_watched', 'rating_added', 'review_written', 'title_favorited']
+            && profileIsPublic(request.auth.uid)
+            && validLibraryActivity(request.auth.uid)));
       allow delete: if signedIn()
         && resource.data.actorUid == request.auth.uid
-        && resource.data.type == 'list_shared';
+        && resource.data.type in ['list_shared', 'title_watched', 'rating_added', 'review_written', 'title_favorited'];
     }
 
     match /memberDirectory/{uid} {
@@ -306,13 +343,11 @@ service cloud.firestore {
 
     match /sharedCollections/{collectionId} {
       allow get: if signedIn()
-        && (resource.data.ownerUid == request.auth.uid
-          || (resource.data.visibility == 'public' && resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.ownerUid)));
+        && (resource.data.ownerUid == request.auth.uid || sharedCollectionVisible());
       allow list: if signedIn()
         && request.query.limit != null
         && request.query.limit <= 100
-        && (resource.data.ownerUid == request.auth.uid
-          || (resource.data.visibility == 'public' && resource.data.profileVisibility == 'public' && profileIsPublic(resource.data.ownerUid)));
+        && (resource.data.ownerUid == request.auth.uid || sharedCollectionVisible());
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.folderId is string
@@ -357,6 +392,25 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
+    match /sharedCollectionComments/{collectionId}/entries/{commentId} {
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'avatarUrl', 'body', 'createdAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() > 0
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 500
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+    }
+
     match /sharedCollectionLikes/{collectionId}/members/{memberUid} {
       allow get: if signedIn();
       allow list: if signedIn()
@@ -393,7 +447,11 @@ service cloud.firestore {
         && request.query.limit <= 50
         && resource.data.profileVisibility == 'public';
       allow create: if isOwner(uid) && validPublicDirectoryProfile(uid);
-      allow update: if (isOwner(uid) && validPublicDirectoryProfile(uid)) || validFollowerCountUpdate(uid);
+      allow update: if (isOwner(uid) && validPublicDirectoryProfile(uid))
+        || (isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileVisibility'])
+          && request.resource.data.profileVisibility in ['public', 'private'])
+        || validFollowerCountUpdate(uid);
       allow delete: if isOwner(uid);
     }
 
