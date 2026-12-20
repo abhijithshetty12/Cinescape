@@ -85,12 +85,18 @@
   button:focus-visible,
   [role='button']:focus-visible,
   [role='tab']:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible,
   summary:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.65);
     outline-offset: 2px;
+  }
+
+  input:focus,
+  input:focus-visible,
+  select:focus,
+  select:focus-visible,
+  textarea:focus,
+  textarea:focus-visible {
+    outline: none;
   }
 
   img,

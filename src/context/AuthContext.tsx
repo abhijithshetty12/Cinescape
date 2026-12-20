@@ -13,7 +13,7 @@ import {
   signInWithPopup
 } from 'firebase/auth';
 import Loading from '../components/Loading.tsx';
-import { syncPublicDirectoryProfile } from '../services/socialService.ts';
+import { startLibraryActivityPublisher, syncPublicDirectoryProfile } from '../services/socialService.ts';
 
 interface AuthContextType {
   user: User | null;
@@ -35,17 +35,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    let stopPublisher: (() => void) | null = null;
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      stopPublisher?.();
+      stopPublisher = null;
       setUser(currentUser);
       setLoading(false);
       if (currentUser) {
+        stopPublisher = startLibraryActivityPublisher(currentUser);
         void syncPublicDirectoryProfile(currentUser).catch((error) => {
           console.warn('Could not sync your public search profile:', error);
         });
       }
     });
 
-    return () => unsubscribe();
+    return () => { unsubscribe(); stopPublisher?.(); };
   }, []);
 
   const login = async (email: string, password: string) => {

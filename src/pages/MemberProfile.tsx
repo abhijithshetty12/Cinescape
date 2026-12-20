@@ -106,6 +106,8 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
   const [following, setFollowing] = useState<FollowingRecord[]>([]);
   const [publicLists, setPublicLists] = useState<SharedListDirectoryRecord[]>([]);
   const [events, setEvents] = useState<SocialActivity[]>([]);
+  const [feedError, setFeedError] = useState('');
+  const [feedRevision, setFeedRevision] = useState(0);
   const [tab, setTab] = useState<MemberTab>('lists');
   const [watchedType, setWatchedType] = useState<WatchedType>('movie');
   const [portraitCreditsOpen, setPortraitCreditsOpen] = useState(false);
@@ -134,6 +136,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
 
   useEffect(() => {
     let active = true;
+    setFeedError('');
     setLoading(true);
     setPortraitCreditsOpen(false);
     setLinksOpen(false);
@@ -152,13 +155,20 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
       if (active) setLoading(false);
     });
     const feedStop = subscribeMemberFeed(uid, (items) => {
-      if (active) setEvents(items);
-    }, () => { if (active) setEvents([]); });
+      if (!active) return;
+      setEvents(items);
+      setFeedError('');
+    }, (feedFailure) => {
+      if (!active) return;
+      const code = String((feedFailure as { code?: string })?.code || '').trim();
+      setEvents([]);
+      setFeedError('Could not load this member activity feed.' + (code ? ' (' + code + ')' : '') + ' Check your connection and try again.');
+    });
     const listsStop = subscribeMemberPublicCollections(uid, (lists) => {
       if (active) setPublicLists(lists);
     }, () => { if (active) setPublicLists([]); });
     return () => { active = false; feedStop(); listsStop(); };
-  }, [uid]);
+  }, [uid, feedRevision]);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -542,6 +552,10 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
 
           {tab === 'activity' && profile.profileVisibility !== 'private' && <div>
             <div className="mb-4 flex items-center gap-2"><ActivityIcon className="h-4 w-4 text-rose-400" aria-hidden="true" /><h2 className="text-sm font-bold text-white">Activity</h2></div>
+            {feedError && <div role="alert" className="mb-4 rounded-2xl border border-red-400/20 bg-red-500/[0.08] px-4 py-3 text-[13px] text-red-200">
+              <p>{feedError}</p>
+              <button type="button" onClick={() => setFeedRevision((value) => value + 1)} className="mt-2 rounded-full border border-white/12 bg-white/[0.06] px-4 py-2 text-[13px] font-semibold text-zinc-200 transition-colors hover:bg-white/[0.1] focus-ring">Try again</button>
+            </div>}
             {recentActivity.length
               ? <ActivityFeedList events={recentActivity} showActor={false} />
               : <EmptyState icon={<ActivityIcon className="h-5 w-5" />} title="No recent activity" description="Shared activity will appear here." className="min-h-0 py-10" />}

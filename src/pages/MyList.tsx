@@ -612,6 +612,154 @@ const useMediaQuery = (query: string) => {
     return matches;
 };
 
+type GlassOption = { value: string; label: string; description?: string; disabled?: boolean };
+
+const GlassSelect = ({
+    value,
+    onChange,
+    options,
+    label,
+    compact = false,
+    accent = "#ff9500",
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    options: GlassOption[];
+    label: string;
+    compact?: boolean;
+    accent?: string;
+}) => {
+    const [open, setOpen] = useState(false);
+    const [position, setPosition] = useState({ top: 0, left: 0, width: 280, maxHeight: 360, placement: "bottom" as "top" | "bottom" });
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const isMobile = useMediaQuery("(max-width: 639px)");
+    const selectedLabel = options.find(option => option.value === value)?.label || options[0]?.label || "";
+
+    const updatePosition = useCallback(() => {
+        if (isMobile || typeof window === "undefined") return;
+        const rect = buttonRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const viewportPadding = 12;
+        const gap = 8;
+        const width = Math.min(Math.max(rect.width, Math.min(300, window.innerWidth - viewportPadding * 2)), window.innerWidth - viewportPadding * 2);
+        const desiredHeight = Math.min(392, options.length * (compact ? 46 : 62) + 16);
+        const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - viewportPadding - gap);
+        const spaceAbove = Math.max(0, rect.top - viewportPadding - gap);
+        const placement: "top" | "bottom" = spaceBelow >= desiredHeight || spaceBelow >= spaceAbove ? "bottom" : "top";
+        const available = placement === "bottom" ? spaceBelow : spaceAbove;
+        const maxHeight = Math.max(120, Math.min(desiredHeight, available));
+        const left = Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - width - viewportPadding));
+        const top = placement === "bottom" ? rect.bottom + gap : Math.max(viewportPadding, rect.top - maxHeight - gap);
+        setPosition({ top, left, width, maxHeight, placement });
+    }, [compact, isMobile, options.length]);
+
+    useEffect(() => {
+        if (!open || isMobile) return;
+        updatePosition();
+        const syncPosition = () => updatePosition();
+        window.addEventListener("resize", syncPosition);
+        window.addEventListener("scroll", syncPosition, true);
+        return () => {
+            window.removeEventListener("resize", syncPosition);
+            window.removeEventListener("scroll", syncPosition, true);
+        };
+    }, [open, isMobile, updatePosition]);
+
+    useEffect(() => {
+        if (!open) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setOpen(false);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [open]);
+
+    const triggerClass = compact
+        ? `flex w-full items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left text-[10px] font-medium shadow-[inset_0_1px_1px_rgba(255,255,255,.08)] backdrop-blur-2xl transition active:scale-[0.99] ${open ? "border-white/20 bg-white/[0.10] text-white" : "border-white/[0.07] bg-white/[0.04] text-zinc-200 hover:border-white/15 hover:bg-white/[0.07]"}`
+        : `mt-1.5 flex w-full items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left text-sm font-medium shadow-[inset_0_1px_1px_rgba(255,255,255,.10)] backdrop-blur-2xl transition active:scale-[0.99] sm:mt-2 ${open ? "border-white/20 bg-white/[0.10] text-white" : "border-white/10 bg-white/[0.05] text-white hover:bg-white/[0.08]"}`;
+
+    return (
+        <>
+            <button
+                ref={buttonRef}
+                type="button"
+                onClick={() => {
+                    if (!open) updatePosition();
+                    setOpen(previous => !previous);
+                }}
+                className={triggerClass}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-label={label}
+            >
+                <span className="min-w-0 truncate">{selectedLabel}</span>
+                <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+            </button>
+            {typeof document !== "undefined" && createPortal(
+                <AnimatePresence>
+                    {open && (
+                        <div className="fixed inset-0 z-[10030]">
+                            <button type="button" className={`absolute inset-0 ${isMobile ? "bg-black/45 backdrop-blur-[2px]" : "bg-transparent"}`} onClick={() => setOpen(false)} aria-label={`Close ${label} menu`} />
+                            <motion.div
+                                initial={isMobile
+                                    ? { opacity: 0, y: 32, scale: .99 }
+                                    : { opacity: 0, y: position.placement === "top" ? 7 : -7, scale: .975 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: isMobile ? 24 : position.placement === "top" ? 5 : -5, scale: .985 }}
+                                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                                className="fixed inset-x-3 bottom-[calc(.75rem+env(safe-area-inset-bottom))] max-h-[75dvh] overflow-y-auto rounded-[28px] border border-white/15 bg-zinc-950/72 p-2 shadow-[0_24px_90px_rgba(0,0,0,.66),inset_0_1px_1px_rgba(255,255,255,.12)] backdrop-blur-3xl saturate-150 sm:inset-x-auto sm:bottom-auto sm:rounded-[22px] sm:overscroll-contain sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden"
+                                style={isMobile ? undefined : {
+                                    top: position.top,
+                                    left: position.left,
+                                    width: position.width,
+                                    maxHeight: position.maxHeight,
+                                    transformOrigin: position.placement === "top" ? "bottom left" : "top left",
+                                }}
+                                role="listbox"
+                                aria-label={label}
+                            >
+                                <div className="mb-1 flex items-center justify-between px-2.5 pb-1 pt-1 sm:hidden">
+                                    <div>
+                                        <p className="text-[10px] font-black uppercase tracking-[.14em] text-zinc-500">{label}</p>
+                                        <p className="mt-0.5 text-sm font-bold text-white">Choose an option</p>
+                                    </div>
+                                    <button type="button" onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-zinc-400"><X className="h-4 w-4" /></button>
+                                </div>
+                                <div className="space-y-1">
+                                    {options.map(option => {
+                                        const selected = value === option.value;
+                                        return (
+                                            <button
+                                                key={option.value || "all"}
+                                                type="button"
+                                                role="option"
+                                                aria-selected={selected}
+                                                disabled={option.disabled}
+                                                onClick={() => { onChange(option.value); setOpen(false); }}
+                                                className={`flex w-full items-center gap-3 rounded-2xl px-3 text-left transition active:scale-[0.99] ${compact && !option.description ? "py-2" : "py-2.5 sm:py-2"} ${option.disabled ? "cursor-not-allowed opacity-35" : selected ? "" : "hover:bg-white/[0.07]"}`}
+                                                style={selected ? { background: hexToRgba(accent, .13), boxShadow: `inset 0 0 0 1px ${hexToRgba(accent, .24)}` } : undefined}
+                                            >
+                                                <span className="flex min-w-0 flex-1 flex-col">
+                                                    <span className={`${compact ? "text-[11px]" : "text-xs"} font-bold ${selected ? "text-white" : "text-zinc-200"}`}>{option.label}</span>
+                                                    {option.description && <span className="mt-0.5 text-[10px] leading-relaxed text-zinc-500">{option.description}</span>}
+                                                </span>
+                                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border" style={{ borderColor: selected ? hexToRgba(accent, .5) : "rgba(255,255,255,.10)", background: selected ? accent : "rgba(255,255,255,.03)" }}>
+                                                    {selected && <Check className="h-3 w-3 stroke-[3] text-black" />}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </motion.div>
+                        </div>
+                    )}
+                </AnimatePresence>,
+                document.body,
+            )}
+        </>
+    );
+};
+
 const PreferredBackdropPicker = ({
     folderId,
     items,
@@ -3754,15 +3902,21 @@ const MyList: React.FC = () => {
                                 />
                             </label>
 
-                            <label className="block">
+                            <div>
                                 <span className="text-xs font-bold text-zinc-400">List visibility</span>
-                                <select value={editVisibility} onChange={event => setEditVisibility(event.target.value as "public" | "private" | "unlisted")} className="mt-1.5 w-full rounded-2xl border border-white/10 bg-zinc-950 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-400/60 sm:mt-2">
-                                    <option value="public">Public</option>
-                                    <option value="private">Private</option>
-                                    <option value="unlisted">Unlisted</option>
-                                </select>
+                                <GlassSelect
+                                    accent={derivedAccent}
+                                    label="List visibility"
+                                    value={editVisibility}
+                                    onChange={value => setEditVisibility(value as "public" | "private" | "unlisted")}
+                                    options={[
+                                        { value: "public", label: "Public", description: "Shown in Activity and on your public profile" },
+                                        { value: "private", label: "Private", description: "Only visible to you" },
+                                        { value: "unlisted", label: "Unlisted", description: "Available to members with the link" },
+                                    ]}
+                                />
                                 <span className="mt-1.5 block text-[10px] leading-relaxed text-zinc-500">Public lists appear in Activity for members. Your profile must also be Public. Private lists are only visible to you. Unlisted lists are available to members with the link.</span>
-                            </label>
+                            </div>
 
                             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">
                                 <button type="button" onClick={() => setEditSmartList(value => !value)} className="flex w-full items-center justify-between text-left">
@@ -3777,12 +3931,12 @@ const MyList: React.FC = () => {
                                         </div>
                                     </div>
                                     <div className="grid grid-cols-2 gap-2">
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Media</span><select value={editSmartRules.mediaType || "all"} onChange={e => setEditSmartRules(rules => ({ ...rules, mediaType: e.target.value as any }))} className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-2.5 py-2 text-[10px] text-zinc-300 outline-none"><option value="all">Movies + Series</option><option value="movie">Movies</option><option value="tv">Series</option></select></label>
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Genre</span><select value={editSmartRules.genre || ""} onChange={e => setEditSmartRules(rules => ({ ...rules, genre: e.target.value || undefined }))} className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-2.5 py-2 text-[10px] text-zinc-300 outline-none"><option value="">Any genre</option>{allLibraryGenres.map(genre => <option key={genre} value={genre}>{genre}</option>)}</select></label>
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Minimum TMDB</span><select value={editSmartRules.minRating || 0} onChange={e => setEditSmartRules(rules => ({ ...rules, minRating: Number(e.target.value) || undefined }))} className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-2.5 py-2 text-[10px] text-zinc-300 outline-none"><option value={0}>Any rating</option><option value={6}>6+</option><option value={7}>7+</option><option value={8}>8+</option></select></label>
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Max runtime</span><select value={editSmartRules.maxRuntimeMinutes || 0} onChange={e => setEditSmartRules(rules => ({ ...rules, maxRuntimeMinutes: Number(e.target.value) || undefined }))} className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-2.5 py-2 text-[10px] text-zinc-300 outline-none"><option value={0}>Any runtime</option><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>90 min</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label>
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Release</span><select value={editSmartRules.release || "all"} onChange={e => setEditSmartRules(rules => ({ ...rules, release: e.target.value as ReleaseFilter }))} className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-2.5 py-2 text-[10px] text-zinc-300 outline-none"><option value="all">Any era</option><option value="upcoming">Upcoming</option><option value="2020s">2020s</option><option value="2010s">2010s</option><option value="2000s">2000s</option><option value="older">Before 2000</option></select></label>
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Recently added</span><select value={editSmartRules.recentDays || 0} onChange={e => setEditSmartRules(rules => ({ ...rules, recentDays: Number(e.target.value) || undefined }))} className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-2.5 py-2 text-[10px] text-zinc-300 outline-none"><option value={0}>Any time</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Media</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Media" value={editSmartRules.mediaType || "all"} onChange={value => setEditSmartRules(rules => ({ ...rules, mediaType: value as any }))} options={[{ value: "all", label: "Movies + Series" }, { value: "movie", label: "Movies" }, { value: "tv", label: "Series" }]} /></div></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Genre</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Genre" value={editSmartRules.genre || ""} onChange={value => setEditSmartRules(rules => ({ ...rules, genre: value || undefined }))} options={[{ value: "", label: "Any genre" }, ...allLibraryGenres.map(genre => ({ value: genre, label: genre }))]} /></div></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Minimum TMDB</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Minimum TMDB rating" value={String(editSmartRules.minRating || 0)} onChange={value => setEditSmartRules(rules => ({ ...rules, minRating: Number(value) || undefined }))} options={[{ value: "0", label: "Any rating" }, { value: "6", label: "6+" }, { value: "7", label: "7+" }, { value: "8", label: "8+" }]} /></div></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Max runtime</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Max runtime" value={String(editSmartRules.maxRuntimeMinutes || 0)} onChange={value => setEditSmartRules(rules => ({ ...rules, maxRuntimeMinutes: Number(value) || undefined }))} options={[{ value: "0", label: "Any runtime" }, { value: "30", label: "30 min" }, { value: "60", label: "1 hour" }, { value: "90", label: "90 min" }, { value: "120", label: "2 hours" }, { value: "180", label: "3 hours" }]} /></div></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Release</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Release" value={editSmartRules.release || "all"} onChange={value => setEditSmartRules(rules => ({ ...rules, release: value as ReleaseFilter }))} options={[{ value: "all", label: "Any era" }, { value: "upcoming", label: "Upcoming" }, { value: "2020s", label: "2020s" }, { value: "2010s", label: "2010s" }, { value: "2000s", label: "2000s" }, { value: "older", label: "Before 2000" }]} /></div></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Recently added</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Recently added" value={String(editSmartRules.recentDays || 0)} onChange={value => setEditSmartRules(rules => ({ ...rules, recentDays: Number(value) || undefined }))} options={[{ value: "0", label: "Any time" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }]} /></div></label>
                                     </div>
                                     <label className="block"><span className="text-[9px] font-bold text-zinc-600">Streaming provider</span><input value={editSmartRules.provider || ""} onChange={e => setEditSmartRules(rules => ({ ...rules, provider: e.target.value || undefined }))} placeholder="e.g. Prime Video, Netflix" className="mt-1 w-full rounded-xl border border-white/[0.07] bg-zinc-950 px-3 py-2 text-[10px] text-zinc-300 outline-none placeholder:text-zinc-700" /></label>
                                     <label className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-black/30 px-3 py-2.5"><span><span className="block text-[10px] font-black text-zinc-300">Unwatched only</span><span className="text-[9px] text-zinc-600">Remove titles automatically after you mark them watched</span></span><input type="checkbox" checked={Boolean(editSmartRules.unwatchedOnly)} onChange={e => setEditSmartRules(rules => ({ ...rules, unwatchedOnly: e.target.checked || undefined }))} className="h-4 w-4 accent-violet-500" /></label>

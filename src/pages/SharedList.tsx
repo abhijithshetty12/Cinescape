@@ -640,7 +640,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                       >
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-zinc-900">
                           {owner?.avatarUrl ? (
-                            <img src={owner.avatarUrl} alt="" className="h-full w-full object-cover" />
+                            <img src={owner.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
                           ) : (
                             <User className="h-3 w-3 text-zinc-400" />
                           )}
@@ -1109,7 +1109,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                   <li key={comment.id} className="flex items-start gap-3 py-3 first:pt-0">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-zinc-900">
                       {comment.avatarUrl ? (
-                        <img src={comment.avatarUrl} alt="" className="h-full w-full object-cover" />
+                        <img src={comment.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
                       ) : (
                         <User className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
                       )}

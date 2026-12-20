@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import ActivityFeedList from '../components/ActivityFeedList.tsx';
 import EmptyState from '../components/EmptyState.tsx';
+import UserAvatar from '../components/UserAvatar.tsx';
 import FounderBadge from '../components/FounderBadge.tsx';
 import { isFounderUid } from '../config/founder.ts';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -292,7 +293,7 @@ const Activity: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     ].filter(Boolean).join(' · ');
     return <article key={person.ownerUid} className="flex min-w-0 items-center gap-3 rounded-[22px] border border-white/[0.08] bg-white/[0.035] p-3 backdrop-blur-xl transition-colors duration-200 hover:border-white/[0.14] hover:bg-white/[0.055]">
       <Link to={'/members/' + person.ownerUid} aria-label={'View ' + person.displayName + "'s profile"} className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.06] text-zinc-500 ring-1 ring-white/10">
-        {person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover" /> : <i className="fa-solid fa-user text-sm" aria-hidden="true" />}
+        <UserAvatar name={person.displayName || 'Cinescape Member'} photo={person.avatarUrl} mode={person.avatarUrl ? 'google' : 'initial'} className="h-11 w-11 rounded-full text-sm" />
       </Link>
       <div className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
@@ -381,7 +382,7 @@ const Activity: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             {sortedLists.map((list) => <Link key={list.ownerUid + '-' + list.folderId} to={'/shared-list/' + list.ownerUid + '/' + list.folderId} className="group flex flex-col overflow-hidden rounded-[26px] border border-white/[0.08] bg-white/[0.035] p-4 shadow-[0_24px_60px_-34px_rgba(0,0,0,0.95)] backdrop-blur-2xl transition-colors duration-200 hover:border-white/[0.16] hover:bg-white/[0.06] focus-ring">
               <span className="flex items-start justify-between gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] text-rose-200">
-                  {list.avatarUrl ? <img src={list.avatarUrl} alt="" className="h-full w-full object-cover" /> : <ListVideo className="h-5 w-5" aria-hidden="true" />}
+                  {list.avatarUrl ? <img src={list.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : <ListVideo className="h-5 w-5" aria-hidden="true" />}
                 </span>
                 <span className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-300">{list.itemCount} {list.itemCount === 1 ? 'title' : 'titles'}</span>
               </span>

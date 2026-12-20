@@ -28,7 +28,7 @@ const UserAvatar: React.FC<UserAvatarProps> = ({ name, photo, mode = "initial", 
   const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() || "C";
   return (
     <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-gradient-to-br from-zinc-700 via-[#40161b] to-black text-white ring-1 ring-inset ring-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_18px_rgba(180,25,45,0.16)] ${className}`} aria-label={`${name} avatar`} role="img">
-      {src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} className={`h-full w-full object-cover ${imageClassName}`} /> : <span className="select-none font-semibold leading-none tracking-tight text-[length:inherit] drop-shadow-[0_2px_12px_rgba(255,255,255,0.22)]">{initial}</span>}
+      {src && !failed ? <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setFailed(true)} className={`h-full w-full object-cover ${imageClassName}`} /> : <span className="select-none font-semibold leading-none tracking-tight text-[length:inherit] drop-shadow-[0_2px_12px_rgba(255,255,255,0.22)]">{initial}</span>}
     </span>
   );
 };

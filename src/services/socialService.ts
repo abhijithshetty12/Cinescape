@@ -193,80 +193,139 @@ const toTimestamp = (value: unknown): Timestamp | null => {
   return null;
 };
 
+export type LibraryActivityKind = 'watch' | 'rating' | 'review' | 'favourite' | 'favourite-talent';
+
+const LIBRARY_COLLECTIONS: Array<[string, LibraryActivityKind]> = [
+  ['history', 'watch'],
+  ['ratings', 'rating'],
+  ['reviews', 'review'],
+  ['favouriteMedia', 'favourite'],
+  ['favouriteTalents', 'favourite-talent'],
+];
+
+const libraryEventId = (uid: string, kind: LibraryActivityKind, id: string) => `${uid}_${kind}_${id}`.replace(/[\\/\s]/g, '_');
+
+const libraryEventDate = (kind: LibraryActivityKind, data: Record<string, any>) => {
+  if (kind === 'watch') return data.watchedDate ?? data.timestamp;
+  if (kind === 'rating') return data.timestamp ?? data.ratedAt ?? data.createdAt ?? data.updatedAt;
+  if (kind === 'review') return data.timestamp ?? data.createdAt ?? data.updatedAt;
+  return data.addedAt ?? data.createdAt ?? data.timestamp;
+};
+
+const buildLibraryEvent = (
+  uid: string,
+  actorName: string,
+  kind: LibraryActivityKind,
+  id: string,
+  data: Record<string, any>,
+  useNowWhenUndated: boolean,
+): { id: string; payload: Record<string, unknown> } | null => {
+  const talentId = String(data.talentId ?? data.id ?? id.replace(/^talent-/, '')).replace(/^talent-/, '');
+  const rawMovieId = kind === 'favourite-talent'
+    ? talentId
+    : data.movieId ?? data.mediaId ?? data.id ?? id.replace(/^(movie|tv|talent)-/, '');
+  const movieId = Number(rawMovieId);
+  if (!Number.isFinite(movieId) || movieId <= 0) return null;
+  const createdAt = toTimestamp(libraryEventDate(kind, data)) ?? (useNowWhenUndated ? Timestamp.now() : null);
+  if (!createdAt) return null;
+  const posterPath = typeof data.posterPath === 'string' ? data.posterPath : typeof data.poster_path === 'string' ? data.poster_path : '';
+  const title = kind === 'favourite-talent'
+    ? String(data.name || 'Unknown Talent').slice(0, 160)
+    : String(data.title || data.name || 'Untitled').slice(0, 160);
+  const payload: Record<string, unknown> = {
+    type: kind === 'watch' ? 'title_watched' : kind === 'rating' ? 'rating_added' : kind === 'review' ? 'review_written' : 'title_favorited',
+    actorUid: uid,
+    actorName: actorName || 'Cinescape Member',
+    title,
+    movieId: Math.round(movieId),
+    mediaType: kind === 'favourite-talent' ? 'movie' : data.mediaType === 'tv' || data.type === 'tv' ? 'tv' : 'movie',
+    ...(posterPath ? { posterPath: posterPath.slice(0, 300) } : {}),
+    profileVisibility: 'public',
+    createdAt,
+  };
+  if (kind === 'rating') {
+    const rating = Number(data.rating ?? data.value);
+    if (!Number.isFinite(rating)) return null;
+    payload.rating = Math.min(10, Math.max(0, rating));
+  }
+  if (kind === 'review') {
+    const review = String(data.content ?? data.review ?? '').trim().slice(0, 400);
+    if (review) payload.review = review;
+  }
+  if (kind === 'favourite-talent') {
+    if (!talentId) return null;
+    payload.talentId = talentId.slice(0, 32);
+  }
+  return { id: libraryEventId(uid, kind, id), payload };
+};
+
 export const publishOwnLibraryActivity = async (user: User): Promise<void> => {
   const profileSnapshot = await getDoc(publicProfileRef(user.uid));
   if (!profileSnapshot.exists() || profileSnapshot.data().profileVisibility === 'private') return;
   const actorName = String(profileSnapshot.data().displayName || user.displayName || 'Cinescape Member').slice(0, 80);
   const readLibrary = (name: string) => getDocs(query(collection(db, 'users', user.uid, name), limit(20))).catch(() => null);
-  const [history, ratings, reviews, favouriteMedia, favouriteTalents] = await Promise.all([
-    readLibrary('history'),
-    readLibrary('ratings'),
-    readLibrary('reviews'),
-    readLibrary('favouriteMedia'),
-    readLibrary('favouriteTalents'),
-  ]);
+  const snapshots = await Promise.all(LIBRARY_COLLECTIONS.map(([name]) => readLibrary(name)));
   const events = new Map<string, Record<string, unknown>>();
-  const addEvent = (
-    kind: string,
-    id: string,
-    type: SocialActivity['type'],
-    data: Record<string, any>,
-    createdAt: Timestamp,
-    extra: Record<string, unknown> = {},
-  ) => {
-    const movieId = Number(data.movieId ?? data.mediaId ?? data.id ?? id.replace(/^(movie|tv|talent)-/, ''));
-    if (!Number.isFinite(movieId) || movieId <= 0) return;
-    const posterPath = typeof data.posterPath === 'string' ? data.posterPath : typeof data.poster_path === 'string' ? data.poster_path : '';
-    const title = String(data.title || data.name || 'Untitled').slice(0, 160);
-    events.set(`${user.uid}_${kind}_${id}`.replace(/[\\/\s]/g, '_'), {
-      type,
-      actorUid: user.uid,
-      actorName,
-      title,
-      movieId: Math.round(movieId),
-      mediaType: data.mediaType === 'tv' || data.type === 'tv' ? 'tv' : 'movie',
-      ...(posterPath ? { posterPath: posterPath.slice(0, 300) } : {}),
-      ...extra,
-      profileVisibility: 'public',
-      createdAt,
+  snapshots.forEach((snapshot, index) => {
+    const kind = LIBRARY_COLLECTIONS[index][1];
+    snapshot?.docs.forEach((entry) => {
+      const event = buildLibraryEvent(user.uid, actorName, kind, entry.id, entry.data(), false);
+      if (event) events.set(event.id, event.payload);
     });
-  };
-
-  history?.docs.forEach((entry) => {
-    const data = entry.data();
-    const createdAt = toTimestamp(data.watchedDate ?? data.timestamp);
-    if (createdAt) addEvent('watch', entry.id, 'title_watched', data, createdAt);
   });
-  ratings?.docs.forEach((entry) => {
-    const data = entry.data();
-    const rating = Number(data.rating ?? data.value);
-    const createdAt = toTimestamp(data.timestamp ?? data.ratedAt ?? data.updatedAt);
-    if (createdAt && Number.isFinite(rating)) addEvent('rating', entry.id, 'rating_added', data, createdAt, { rating: Math.min(10, Math.max(0, rating)) });
-  });
-  reviews?.docs.forEach((entry) => {
-    const data = entry.data();
-    const review = String(data.content ?? data.review ?? '').trim().slice(0, 400);
-    const createdAt = toTimestamp(data.timestamp ?? data.createdAt ?? data.updatedAt);
-    if (createdAt) addEvent('review', entry.id, 'review_written', data, createdAt, review ? { review } : {});
-  });
-  favouriteMedia?.docs.forEach((entry) => {
-    const data = entry.data();
-    const createdAt = toTimestamp(data.addedAt ?? data.createdAt ?? data.timestamp);
-    if (createdAt) addEvent('favourite', entry.id, 'title_favorited', data, createdAt);
-  });
-  favouriteTalents?.docs.forEach((entry) => {
-    const data = entry.data();
-    const talentId = String(data.talentId ?? data.id ?? entry.id).replace(/^talent-/, '').slice(0, 32);
-    const createdAt = toTimestamp(data.addedAt ?? data.createdAt ?? data.timestamp);
-    if (createdAt && talentId) {
-      addEvent('favourite-talent', entry.id, 'title_favorited', { ...data, title: data.name, movieId: Number(talentId), mediaType: 'movie' }, createdAt, { talentId });
-    }
-  });
-
   if (!events.size) return;
   const batch = writeBatch(db);
   events.forEach((event, eventId) => batch.set(socialFeedRef(eventId), event));
   await batch.commit();
+};
+
+export const startLibraryActivityPublisher = (user: User): Unsubscribe => {
+  let active = true;
+  const stops: Unsubscribe[] = [];
+  LIBRARY_COLLECTIONS.forEach(([name, kind]) => {
+    let previous: Map<string, string> | null = null;
+    stops.push(onSnapshot(
+      collection(db, 'users', user.uid, name),
+      (snapshot) => {
+        const next = new Map<string, string>();
+        snapshot.docs.forEach((entry) => next.set(entry.id, JSON.stringify(entry.data())));
+        const firstRun = previous === null;
+        const prior = previous ?? new Map<string, string>();
+        previous = next;
+        if (firstRun || !active) return;
+        const changed = snapshot.docs.filter((entry) => prior.get(entry.id) !== next.get(entry.id));
+        const removedIds = Array.from(prior.keys()).filter((id) => !next.has(id));
+        if (!changed.length && !removedIds.length) return;
+        void (async () => {
+          const profileSnapshot = await getDoc(publicProfileRef(user.uid)).catch(() => null);
+          if (!active || !profileSnapshot?.exists() || profileSnapshot.data().profileVisibility === 'private') return;
+          const actorName = String(profileSnapshot.data().displayName || user.displayName || 'Cinescape Member').slice(0, 80);
+          const batch = writeBatch(db);
+          let writes = 0;
+          changed.forEach((entry) => {
+            const event = buildLibraryEvent(user.uid, actorName, kind, entry.id, entry.data(), true);
+            if (!event) return;
+            batch.set(socialFeedRef(event.id), event.payload);
+            writes += 1;
+          });
+          for (const id of removedIds) {
+            const mirrorRef = socialFeedRef(libraryEventId(user.uid, kind, id));
+            const mirrorSnapshot = await getDoc(mirrorRef).catch(() => null);
+            if (mirrorSnapshot?.exists()) {
+              batch.delete(mirrorRef);
+              writes += 1;
+            }
+          }
+          if (writes) await batch.commit().catch(() => undefined);
+        })();
+      },
+      () => undefined,
+    ));
+  });
+  return () => {
+    active = false;
+    stops.forEach((stop) => stop());
+  };
 };
 
 const timestampOf = (value: unknown): number => {
