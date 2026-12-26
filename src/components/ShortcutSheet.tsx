@@ -13,6 +13,22 @@ const GROUPS: { title: string; items: Shortcut[] }[] = [
     items: [
       { keys: ['⌘', 'K'], label: 'Open command menu', detail: 'Ctrl + K on Windows' },
       { keys: ['?'], label: 'Show this shortcut sheet' },
+      { keys: ['/'], label: 'Open quick search anywhere' },
+    ],
+  },
+  {
+    title: 'Go to',
+    items: [
+      { keys: ['G', 'H'], label: 'Home' },
+      { keys: ['G', 'W'], label: 'Watchlist' },
+      { keys: ['G', 'M'], label: 'My List' },
+      { keys: ['G', 'D'], label: 'Film Diary' },
+      { keys: ['G', 'F'], label: 'Franchises' },
+      { keys: ['G', 'C'], label: 'Community' },
+      { keys: ['G', 'V'], label: 'Watch History' },
+      { keys: ['G', 'R'], label: 'Reviews' },
+      { keys: ['G', 'A'], label: 'Activity' },
+      { keys: ['G', 'S'], label: 'Search page' },
     ],
   },
   {
@@ -26,6 +42,10 @@ const GROUPS: { title: string; items: Shortcut[] }[] = [
   {
     title: 'Lists',
     items: [{ keys: ['Alt', 'P'], label: 'New list on the My List page' }],
+  },
+  {
+    title: 'Assistant',
+    items: [{ keys: ['Alt', 'A'], label: 'Open Cinema Assistant' }],
   },
 ];
 

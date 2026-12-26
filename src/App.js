@@ -5,12 +5,14 @@ import ProtectedRoute from './components/ProtectedRoute.tsx';
 import License from "./components/License.tsx";
 import CommandMenu from "./components/CommandMenu.tsx";
 import ShortcutHint from "./components/ShortcutSheet.tsx";
+import Onboarding from "./components/Onboarding.tsx";
+import AiCinemaAssistant from "./components/AiCinemaAssistant.tsx";
 import { MediaEntityRoute, MemberEntityRoute, SharedListEntityRoute } from "./components/EntityRoute.tsx";
 import Home from "./pages/Home.tsx";
 import MyList from "./pages/MyList.tsx";
 import Review from './pages/Review.tsx';
 import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 
 const Explore = lazy(() => import("./pages/Explore.tsx"));
 const MovieDetails = lazy(() => import("./pages/MovieDetails.tsx"));
@@ -33,6 +35,10 @@ const MemberProfile = lazy(() => import("./pages/MemberProfile.tsx"));
 const SharedList = lazy(() => import("./pages/SharedList.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Franchises = lazy(() => import("./pages/Franchises.tsx"));
+const Diary = lazy(() => import("./pages/Diary.tsx"));
+const Community = lazy(() => import("./pages/Community.tsx"));
+const CompanyPage = lazy(() => import("./pages/CompanyPage.tsx"));
 
 const PageLoader = () => (
   <div
@@ -47,6 +53,47 @@ const PageLoader = () => (
 
 const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let chord = false;
+    let timer = null;
+    const isTyping = (target) => {
+      const element = target;
+      if (!element) return false;
+      const tag = element.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
+    };
+    const onKeyDown = (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (event.key === '/') {
+        if (window.location.pathname === '/search') return;
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('cinescape:search'));
+        return;
+      }
+      if (key === 'g') {
+        chord = true;
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => { chord = false; }, 900);
+        return;
+      }
+      if (!chord) return;
+      chord = false;
+      if (timer) window.clearTimeout(timer);
+      const routes = { h: '/home', w: '/watchlist', m: '/mylist', d: '/diary', f: '/franchises', c: '/community', a: '/activity', r: '/reviews', s: '/search', v: '/history' };
+      if (routes[key]) {
+        event.preventDefault();
+        navigate(routes[key]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [navigate]);
 
   return (
     <>
@@ -67,7 +114,7 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
             <Route path="/movie/:id" element={<MediaEntityRoute kind="movie">{(routeId) => <MovieDetails routeId={routeId} />}</MediaEntityRoute>} />
             <Route path="/talent/:id" element={<MediaEntityRoute kind="talent">{(routeId) => <Talentsdetails routeId={routeId} />}</MediaEntityRoute>} />
             <Route path="/talent/:id/connections" element={<MediaEntityRoute kind="talent">{(routeId) => <TalentsConnections routeId={routeId} />}</MediaEntityRoute>} />
-            <Route path="tv/:id" element={<MediaEntityRoute kind="tv">{(routeId) => <Tvdetails routeId={routeId} />}</MediaEntityRoute>} />
+            <Route path="/tv/:id" element={<MediaEntityRoute kind="tv">{(routeId) => <Tvdetails routeId={routeId} />}</MediaEntityRoute>} />
             <Route path="/top-rated" element={<Toprated />} />
             <Route path="/favourites" element={<Favourites />} />
             <Route path="/trending" element={<Trending />} />
@@ -80,6 +127,11 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
             <Route path="/activity" element={<Friends />} />
             <Route path="/friends" element={<Friends />} />
             <Route path="/reviews" element={<Review />} />
+            <Route path="/franchises" element={<Franchises />} />
+            <Route path="/franchise/:id" element={<Franchises />} />
+            <Route path="/diary" element={<Diary />} />
+            <Route path="/community" element={<Community />} />
+            <Route path="/company/:id" element={<CompanyPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -112,6 +164,13 @@ function App() {
       const isMac = navigator.platform.toLowerCase().includes('mac');
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const key = e.key?.toLowerCase();
+      const target = e.target;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+
+      if (!typing && e.altKey && !e.ctrlKey && !e.metaKey && key === 'a') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('cinescape:assistant'));
+      }
 
       if (mod && key === 'k') {
         e.preventDefault();
@@ -141,6 +200,8 @@ function App() {
           onClose={() => setIsCmdMenuOpen(false)}
         />
         <ShortcutHint />
+        <Onboarding />
+        <AiCinemaAssistant />
       </div>
     </BrowserRouter>
   );

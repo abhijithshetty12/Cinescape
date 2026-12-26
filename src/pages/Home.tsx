@@ -1,5 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import axios from "axios";
 import { motion, LayoutGroup, AnimatePresence } from "framer-motion";
 import Hero from "../components/Hero.tsx";
@@ -30,6 +30,8 @@ const Home = () => {
   const [trailersLoading, setTrailersLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTrailerId, setActiveTrailerId] = useState<number | null>(null);
+  const [heroBackdrop, setHeroBackdrop] = useState<string>("");
+  const handleHeroBackdropChange = useCallback((url: string) => setHeroBackdrop(url), []);
 
   const sliderRef = useRef<HTMLDivElement | null>(null);
   const isDragging = useRef(false);
@@ -213,9 +215,23 @@ const Home = () => {
 
   return (
     <div className="bg-black min-h-[100dvh] text-white font-[-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text','Helvetica_Neue',sans-serif] selection:bg-white/20 antialiased relative overflow-x-hidden">
-      <div className="fixed top-[-150px] left-1/2 -translate-x-1/2 w-[350px] sm:w-[700px] h-[350px] sm:h-[500px] bg-gradient-to-br from-pink-500/15 via-red-500/10 to-purple-600/10 rounded-full blur-[120px] pointer-events-none z-0" />
-      <div className="fixed top-[50%] -left-[150px] w-[300px] h-[300px] bg-blue-500/10 rounded-full blur-[100px] pointer-events-none z-0" />
-      <Hero />
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <AnimatePresence>
+          {heroBackdrop && (
+            <motion.div
+              key={heroBackdrop}
+              className="absolute inset-0 scale-110 bg-cover bg-center"
+              style={{ backgroundImage: `url('${heroBackdrop}')`, filter: 'blur(48px) brightness(0.32) saturate(1.4)' }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 1.2, ease: 'easeInOut' }}
+            />
+          )}
+        </AnimatePresence>
+        <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/45 to-black" />
+      </div>
+      <Hero onBackdropChange={handleHeroBackdropChange} />
       <main className="relative z-10 container mx-auto px-3 sm:px-6 py-6 sm:py-12 max-w-6xl">
         <div className="flex justify-center gap-3 p-2 m-2 mb-12 overflow-x-auto md:overflow-x-visible md:m-0 md:mb-16 md:p-0 md:grid md:grid-cols-3 lg:grid-cols-5 md:max-w-6xl md:mx-auto no-scrollbar snap-x">
           {menuItems.map((item) => (

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { readMediaId, tvPath } from '../utils/routes.ts';
 import axios from 'axios';
 import { Star, Calendar, Bookmark, ThumbsDown, ThumbsUp, BookmarkCheck, TvMinimalPlay, ImageOff, Check, Plus, Loader2, Play, Users, Award, MessageCircle, MoreHorizontal, Edit2, Trash2, Tv2, Quote, Lock, Send, SquarePen, Share2, Heart, ListChecks, RotateCcw, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, X, CheckCheck, Info, ExternalLink, Pencil, Settings2, Bell, EyeOff, ArrowUpRight, Search, List, Grid3X3, ArrowUpDown, Clock, Sparkles, Film, Image as ImageIcon, Download, Clapperboard } from 'lucide-react';
+import { HiCalendarDays, HiFilm, HiGlobeAlt, HiPlayCircle, HiRectangleStack, HiShieldCheck, HiSignal, HiStar, HiTv, HiUser } from 'react-icons/hi2';
 import { useAuth } from '../context/AuthContext.tsx';
 import { usePictureInPicture } from '../hooks/usePictureInPicture.ts';
 import { db } from '../config/firebase.ts';
@@ -23,10 +24,21 @@ import PlayerControl from '../components/PlayerControl.tsx';
 import SimilarTitles from '../components/SimilarTitles.tsx';
 import ProductionMediaTrailers from '../components/ProductionMediaTrailers.tsx';
 import MediaRating from '../components/MediaRating.tsx';
+import MediaInfoSheet, { MediaInfoSection, MediaInfoRow, MediaInfoBlock, MediaInfoChip } from '../components/MediaInfoSheet.tsx';
+import WatchAlertButton from '../components/WatchAlertButton.tsx';
+import ReviewReplies from '../components/ReviewReplies.tsx';
+import { countryLabel, getWatchRegion } from '../services/region.ts';
 
 const TMDB_KEY = TMDB_API_KEY;
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
 const LAST_EPISODE_KEY_PREFIX = 'cinescape_tv_last_episode_v1';
+
+const formatReleaseDate = (value?: string) => {
+  if (!value) return '—';
+  const date = new Date(`${value}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+};
 
 type MovieShareTheme = 'minimal' | 'cinematic' | 'poster' | 'backdrop';
 type ReviewShareTheme = 'minimal' | 'cinematic' | 'poster' | 'backdrop';
@@ -2876,7 +2888,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   const [showMyListPicker, setShowMyListPicker] = useState(false);
   const [isUpdatingLibrary, setIsUpdatingLibrary] = useState(false);
   const [showTvInfo, setShowTvInfo] = useState(false);
-  const [providerRegion, setProviderRegion] = useState('IN');
+  const [providerRegion, setProviderRegion] = useState(() => getWatchRegion());
   const [showTrailerPreview, setShowTrailerPreview] = useState(false);
   const [reviewSpoiler, setReviewSpoiler] = useState(false);
   const [revealOwnSpoiler, setRevealOwnSpoiler] = useState(false);
@@ -3366,6 +3378,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
           title: showDetails.name,
           posterPath: showDetails.poster_path,
           releaseDate: showDetails.first_air_date,
+          genres: Array.isArray(showDetails.genres) ? showDetails.genres.map((genre: any) => String(genre?.name || '')).filter(Boolean) : [],
           addedAt: serverTimestamp(),
         }, { merge: true });
         showToast('Added to favourites', 'success');
@@ -3746,6 +3759,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   if (error || !showDetails) return <p className="text-center text-red-500 py-20">{error}</p>;
 
   const language = LANGUAGE_MAP[showDetails.language] ?? showDetails.language ?? 'Unknown';
+  const releaseDateLabel = formatReleaseDate(showDetails.first_air_date);
   const episodeCountLabel = showDetails.number_of_episodes ? `${showDetails.number_of_episodes.toLocaleString()} episodes` : 'N/A';
   const posterPath = artworkOverrides.poster || showDetails.poster_path;
   const backdropPath = artworkOverrides.backdrop || showDetails.backdrop_path || null;
@@ -3769,10 +3783,11 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   const circumference = 2 * Math.PI * r;
   const gapPx = 4;
 
+  const preferredRegion = getWatchRegion();
   const providerRegions = Object.keys(showDetails.watchProviders || {}).filter((code) => {
     const region = showDetails.watchProviders?.[code];
     return region?.flatrate?.length || region?.rent?.length || region?.buy?.length;
-  }).sort((a, b) => (a === 'IN' ? -1 : b === 'IN' ? 1 : a.localeCompare(b)));
+  }).sort((a, b) => (a === preferredRegion ? -1 : b === preferredRegion ? 1 : a.localeCompare(b)));
   const effectiveProviderRegion = providerRegions.includes(providerRegion) ? providerRegion : (providerRegions[0] || providerRegion);
   const selectedProviders = showDetails.watchProviders?.[effectiveProviderRegion] || {};
   const reminderDate = showDetails.next_episode_to_air?.air_date || showDetails.first_air_date;
@@ -3948,53 +3963,86 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
         document.body,
       )}
 
-      {showTvInfo && createPortal(
-        <div className="fixed inset-0 z-[10045] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close TV information" onClick={() => setShowTvInfo(false)} className="absolute inset-0 bg-black/72 backdrop-blur-xl" />
-          <motion.div initial={{ opacity: 0, y: 38, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="relative z-10 flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[34px] border border-white/10 bg-zinc-950/95 shadow-[0_30px_100px_rgba(0,0,0,0.8)] backdrop-blur-3xl sm:rounded-[34px]">
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
-            <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-4 sm:px-6 sm:py-5">
-              <div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-600">TV Information</p><h2 className="mt-1 truncate text-lg font-black text-white">{showDetails.name}</h2></div>
-              <button type="button" onClick={() => setShowTvInfo(false)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-400 transition hover:text-white"><X className="h-4 w-4" /></button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-              <section>
-                <p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">General</p>
-                <div className="grid grid-cols-2 gap-x-7 gap-y-5">
-                  <div><p className="text-[10px] font-semibold text-zinc-600">First Air Date</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.first_air_date ? formatWatchDate(`${showDetails.first_air_date}T12:00:00`) : 'Unknown'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Status</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.status || 'Unknown'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Original Language</p><p className="mt-1 text-sm font-bold text-zinc-200">{language}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Certification</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.age_rating || 'NR'}</p></div>
-                  <div className="col-span-2"><p className="text-[10px] font-semibold text-zinc-600">Original Name</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.original_name || showDetails.name}</p></div>
-                </div>
-                <div className="mt-5 flex flex-wrap gap-2">{genres.map((genre) => <span key={genre.id} className="rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300">{genre.name}</span>)}</div>
-              </section>
-              <div className="my-6 h-px bg-white/[0.07]" />
-              <section>
-                <p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">Production</p>
-                <div className="space-y-4">
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Creator</p>{showDetails.creators?.[0]?.id ? <Link to={`/talent/${showDetails.creators?.[0]?.id}`} onClick={() => setShowTvInfo(false)} className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-zinc-200 transition hover:text-amber-300">{showDetails.creators?.[0]?.name || 'Unknown Creator'}<ChevronRight className="h-3.5 w-3.5" /></Link> : <p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.creators?.[0]?.name || 'Unknown Creator'}</p>}</div>
-                  {!!showDetails.productionCountries?.length && <div><p className="text-[10px] font-semibold text-zinc-600">Countries</p><div className="mt-2 flex flex-wrap gap-2">{showDetails.productionCountries.map((country) => <span key={country.iso_3166_1} className="inline-flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300"><span className="text-base leading-none" role="img" aria-label={`${country.name} flag`}>{countryFlag(country.iso_3166_1)}</span><span>{country.name}</span></span>)}</div></div>}
-                  {!!showDetails.productionCompanies?.length && <div><p className="text-[10px] font-semibold text-zinc-600">Companies</p><div className="mt-2 flex flex-wrap gap-2">{showDetails.productionCompanies.map((company) => <span key={company.id} className="rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300">{company.name}</span>)}</div></div>}
-                </div>
-              </section>
-              <div className="my-6 h-px bg-white/[0.07]" />
-              <section>
-                <p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">Series</p>
-                <div className="grid grid-cols-2 gap-x-7 gap-y-5">
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Seasons</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.number_of_seasons || '—'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Episodes</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.number_of_episodes || '—'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Last Air Date</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.last_air_date ? formatWatchDate(`${showDetails.last_air_date}T12:00:00`) : 'Unknown'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Origin</p><p className="mt-1 text-sm font-bold text-zinc-200">{showDetails.country?.length ? showDetails.country.map((code) => `${countryFlag(code)} ${code}`).join(' · ') : 'Unknown'}</p></div>
-                </div>
-                {!!showDetails.networks?.length && <div className="mt-5"><p className="text-[10px] font-semibold text-zinc-600">Networks</p><div className="mt-2 flex flex-wrap gap-2">{showDetails.networks.map((network) => <span key={network.id} className="rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300">{network.name}</span>)}</div></div>}
-              </section>
-              {(showDetails.imdb_id || showDetails.homepage) && <><div className="my-6 h-px bg-white/[0.07]" /><section><p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">Links</p><div className="flex flex-wrap gap-2">{showDetails.imdb_id && <a href={`https://www.imdb.com/title/${showDetails.imdb_id}/`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300 hover:text-white">IMDb<ExternalLink className="h-3.5 w-3.5" /></a>}{showDetails.homepage && <a href={showDetails.homepage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300 hover:text-white">Official Site<ExternalLink className="h-3.5 w-3.5" /></a>}</div></section></>}
-            </div>
-          </motion.div>
-        </div>,
-        document.body,
-      )}
+      <MediaInfoSheet open={showTvInfo} onClose={() => setShowTvInfo(false)} eyebrow="TV Information" title={showDetails.name}>
+        <MediaInfoSection title="General" delay={0.06}>
+          <MediaInfoRow icon={<HiCalendarDays className="h-4 w-4" />} label="First Air Date">
+            {showDetails.first_air_date ? formatReleaseDate(showDetails.first_air_date) : 'Unknown'}
+          </MediaInfoRow>
+          <MediaInfoRow icon={<HiSignal className="h-4 w-4" />} label="Status">{showDetails.status || 'Unknown'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiStar size={16} className="text-amber-400" aria-hidden="true" />} label="TMDB Rating">{showDetails.vote_average.toFixed(1)} / 10</MediaInfoRow>
+          <MediaInfoRow icon={<HiGlobeAlt className="h-4 w-4" />} label="Original Language">{language}</MediaInfoRow>
+          <MediaInfoRow icon={<HiShieldCheck className="h-4 w-4" />} label="Certification">{showDetails.age_rating || 'NR'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiFilm className="h-4 w-4" />} label="Original Name">{showDetails.original_name || showDetails.name}</MediaInfoRow>
+          {genres.length > 0 && (
+            <MediaInfoBlock icon={<HiFilm className="h-3.5 w-3.5" />} label="Genres">
+              {genres.map((genre) => <MediaInfoChip key={genre.id}>{genre.name}</MediaInfoChip>)}
+            </MediaInfoBlock>
+          )}
+        </MediaInfoSection>
+
+        <MediaInfoSection title="Production" delay={0.12}>
+          <MediaInfoRow icon={<HiUser className="h-4 w-4" />} label="Creator">
+            {showDetails.creators?.[0]?.id ? (
+              <Link to={`/talent/${showDetails.creators?.[0]?.id}`} onClick={() => setShowTvInfo(false)} className="inline-flex items-center gap-1 transition-colors duration-200 hover:text-amber-300">
+                {showDetails.creators?.[0]?.name || 'Unknown Creator'}
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              showDetails.creators?.[0]?.name || 'Unknown Creator'
+            )}
+          </MediaInfoRow>
+          {!!showDetails.productionCountries?.length && (
+            <MediaInfoBlock icon={<HiGlobeAlt className="h-3.5 w-3.5" />} label="Countries">
+              {showDetails.productionCountries.map((country) => (
+                <MediaInfoChip key={country.iso_3166_1}>
+                  <span className="text-base leading-none" role="img" aria-label={`${country.name} flag`}>{countryFlag(country.iso_3166_1)}</span>
+                  {country.name}
+                </MediaInfoChip>
+              ))}
+            </MediaInfoBlock>
+          )}
+          {!!showDetails.productionCompanies?.length && (
+            <MediaInfoBlock icon={<HiFilm className="h-3.5 w-3.5" />} label="Companies">
+              {showDetails.productionCompanies.map((company) => <MediaInfoChip key={company.id}>{company.name}</MediaInfoChip>)}
+            </MediaInfoBlock>
+          )}
+        </MediaInfoSection>
+
+        <MediaInfoSection title="Series" delay={0.18}>
+          <MediaInfoRow icon={<HiRectangleStack className="h-4 w-4" />} label="Seasons">{showDetails.number_of_seasons || '—'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiPlayCircle className="h-4 w-4" />} label="Episodes">{showDetails.number_of_episodes || '—'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiCalendarDays className="h-4 w-4" />} label="Last Air Date">
+            {showDetails.last_air_date ? formatReleaseDate(showDetails.last_air_date) : 'Unknown'}
+          </MediaInfoRow>
+          <MediaInfoRow icon={<HiGlobeAlt className="h-4 w-4" />} label="Origin">
+            {showDetails.country?.length ? showDetails.country.map((code) => `${countryFlag(code)} ${code}`).join(' · ') : 'Unknown'}
+          </MediaInfoRow>
+          {!!showDetails.networks?.length && (
+            <MediaInfoBlock icon={<HiTv className="h-3.5 w-3.5" />} label="Networks">
+              {showDetails.networks.map((network) => <MediaInfoChip key={network.id}>{network.name}</MediaInfoChip>)}
+            </MediaInfoBlock>
+          )}
+        </MediaInfoSection>
+
+        {(showDetails.imdb_id || showDetails.homepage) && (
+          <MediaInfoSection title="Links" delay={0.24}>
+            {showDetails.imdb_id && (
+              <a href={`https://www.imdb.com/title/${showDetails.imdb_id}/`} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3.5 transition-colors duration-200 hover:bg-white/[0.04]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.05] text-zinc-300"><ExternalLink className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500">IMDb</p><p className="mt-0.5 text-sm font-bold text-zinc-100">Open title page</p></div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
+              </a>
+            )}
+            {showDetails.homepage && (
+              <a href={showDetails.homepage} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3.5 transition-colors duration-200 hover:bg-white/[0.04]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.05] text-zinc-300"><ExternalLink className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500">Official Site</p><p className="mt-0.5 text-sm font-bold text-zinc-100">Open website</p></div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
+              </a>
+            )}
+          </MediaInfoSection>
+        )}
+      </MediaInfoSheet>
 
       {showTrailerPreview && showDetails.trailers?.[0] && createPortal(
         <div className="fixed inset-0 z-[10080] flex items-center justify-center bg-black/90 p-3 backdrop-blur-2xl">
@@ -4076,11 +4124,26 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
             </div>
 
             <div className="flex-1 flex flex-col justify-end w-full text-center md:text-left order-2 md:order-none">
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.3 }}
+                className="mb-3 hidden items-center gap-2 text-[13px] font-medium text-zinc-400 md:flex"
+              >
+                <span className="inline-flex items-center gap-1.5"><HiCalendarDays className="h-4 w-4 text-zinc-500" />{releaseDateLabel}</span>
+                {showDetails.trailers?.[0] && (
+                  <>
+                    <span className="text-zinc-700">·</span>
+                    <button type="button" onClick={() => setShowTrailerPreview(true)} className="inline-flex items-center gap-1.5 font-semibold text-zinc-200 underline-offset-4 transition hover:text-red-300 hover:underline"><HiPlayCircle className="h-4 w-4 text-zinc-500" />Trailer</button>
+                  </>
+                )}
+              </motion.div>
+
               <motion.h1
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
-                className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black mb-3 leading-tight tracking-tight"
+                className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black mb-3 leading-[1.05] tracking-tight"
               >
                 <span className="bg-gradient-to-r from-white via-gray-100 to-gray-300 bg-clip-text text-transparent">
                   {showDetails.name}
@@ -4091,86 +4154,69 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.45 }}
-                className="mb-4"
+                className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] font-medium text-zinc-300 sm:text-sm md:justify-start"
               >
-                <div className="flex items-center justify-center gap-2 text-[15px] font-semibold text-zinc-300 md:hidden">
-                  <span>{showDetails.first_air_date?.slice(0, 4) || '—'}</span>
-                  <span className="text-zinc-600">•</span>
-                  <span>{language}</span>
-                  {showDetails.age_rating && <><span className="text-zinc-600">•</span><span>{showDetails.age_rating}</span></>}
-                  <button
-                    type="button"
-                    onClick={() => setShowTvInfo(true)}
-                    className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
-                    title="TV information"
-                    aria-label="TV information"
-                  >
-                    <Info className="h-[19px] w-[19px] stroke-[2.2]" />
-                  </button>
-                </div>
-
-                <div className="mt-3 flex items-center justify-center md:hidden">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.045] px-3 py-1.5 backdrop-blur-md">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      <span className="text-sm font-bold text-white">{showDetails.vote_average.toFixed(1)}</span>
-                      <span className="text-[10px] font-semibold text-zinc-500">TMDB</span>
-                    </span>
-                    <span className="h-3 w-px bg-white/10" />
-                    <span
-                      className="inline-flex min-w-0 items-center gap-1.5"
-                      title={statusContext ? `${statusPresentation.label} · ${statusContext}` : statusPresentation.label}
-                    >
-                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusPresentation.dot}`} />
-                      <span className="max-w-[112px] truncate text-[9px] font-bold uppercase tracking-[0.08em] text-zinc-400">{statusPresentation.label}</span>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="hidden flex-wrap items-center gap-2 md:flex">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10">
-                    <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <span className="text-white font-semibold text-sm">{showDetails.vote_average.toFixed(1)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10">
-                    <Calendar className="w-4 h-4 text-green-500" />
-                    <span className="text-white/80 font-medium text-sm">{showDetails.first_air_date}</span>
-                  </div>
-                  <div
-                    className={`inline-flex max-w-[360px] items-center gap-2 rounded-full border px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-xl ${statusPresentation.classes}`}
-                    title={statusContext ? `${statusPresentation.label} · ${statusContext}` : statusPresentation.label}
-                  >
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusPresentation.dot}`} />
-                    <span className="shrink-0 text-[10px] font-black uppercase tracking-[0.12em]">{statusPresentation.label}</span>
-                    {statusContext && <><span className="h-3 w-px shrink-0 bg-current opacity-20" /><span className="truncate text-[9px] font-bold opacity-75">{statusContext}</span></>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowTvInfo(true)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 backdrop-blur-md transition hover:border-white/20 hover:bg-white/10 hover:text-white"
-                    title="TV information"
-                    aria-label="TV information"
-                  >
-                    <Info className="h-4 w-4" />
-                  </button>
-                </div>
-
+                {showDetails.number_of_seasons > 0 && (
+                  <span className="inline-flex items-center gap-1.5"><HiRectangleStack className="h-4 w-4 text-zinc-500" />{showDetails.number_of_seasons} {showDetails.number_of_seasons === 1 ? 'Season' : 'Seasons'}</span>
+                )}
+                {showDetails.number_of_episodes > 0 && (
+                  <span className="inline-flex items-center gap-1.5"><HiPlayCircle className="h-4 w-4 text-zinc-500" />{showDetails.number_of_episodes.toLocaleString()} Episodes</span>
+                )}
+                {showDetails.genres.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5"><HiFilm className="h-4 w-4 text-zinc-500" />{showDetails.genres.map((genre) => genre.name).join(', ')}</span>
+                )}
               </motion.div>
 
               <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.5 }}
-                className="flex flex-wrap justify-center md:justify-start gap-2 mb-6"
+                transition={{ duration: 0.55, delay: 0.48 }}
+                className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[13px] text-zinc-400 sm:text-sm md:justify-start"
               >
-                {showDetails.genres.map((g) => (
-                  <span
-                    key={g.id}
-                    className="px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10 text-xs font-medium text-white/80 hover:bg-white/10 hover:text-white transition-all duration-300"
-                  >
-                    {g.name}
+                {showDetails.creators.length > 0 && (
+                  <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 md:justify-start">
+                    <HiUser className="h-4 w-4 text-zinc-500" />
+                    <span>Created by</span>
+                    {showDetails.creators.map((creator, index) => (
+                      <span key={creator.id} className="inline-flex items-center gap-x-1.5">
+                        {creator.id ? (
+                          <Link to={`/talent/${creator.id}`} className="font-semibold text-zinc-200 transition-colors hover:text-amber-300">{creator.name}</Link>
+                        ) : (
+                          <span className="font-semibold text-zinc-200">{creator.name}</span>
+                        )}
+                        {index < showDetails.creators.length - 1 && <span className="text-zinc-600">,</span>}
+                      </span>
+                    ))}
                   </span>
-                ))}
+                )}
+                <span className="inline-flex items-center gap-1.5 md:hidden"><HiCalendarDays className="h-4 w-4 text-zinc-500" />{releaseDateLabel}</span>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.5 }}
+                className="mb-5 mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[11px] font-medium text-zinc-500 md:justify-start"
+              >
+                <span
+                  className="inline-flex min-w-0 items-center gap-1.5"
+                  title={statusContext ? `${statusPresentation.label} · ${statusContext}` : statusPresentation.label}
+                >
+                  <HiSignal className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusPresentation.dot}`} />
+                  <span className="text-zinc-300">{statusPresentation.label}</span>
+                  {statusContext && <span className="truncate text-zinc-500">· {statusContext}</span>}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1"><HiStar size={13} className="text-amber-400" aria-hidden="true" /><span className="font-bold text-zinc-100">{showDetails.vote_average.toFixed(1)}</span><span>/10</span><span className="text-zinc-500">TMDB</span></span>
+                <button
+                  type="button"
+                  onClick={() => setShowTvInfo(true)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
+                  title="TV information"
+                  aria-label="TV information"
+                >
+                  <Info className="h-4 w-4" />
+                </button>
               </motion.div>
 
               {isUpcoming && (
@@ -4182,10 +4228,26 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.6 }}
-                className="flex w-full justify-center md:flex-nowrap md:items-center md:justify-start md:gap-2 lg:gap-2.5"
+                transition={{ duration: 0.6, delay: 0.55 }}
+                className="mb-4 flex w-full flex-nowrap items-center justify-center gap-2.5 md:w-auto md:justify-start"
               >
-                <div className="relative flex max-w-full items-center gap-1.5 overflow-hidden rounded-[30px] border border-white/[0.12] bg-black/60 p-2 shadow-[0_18px_46px_rgba(0,0,0,0.50),inset_0_1px_1px_rgba(255,255,255,0.09)] backdrop-blur-2xl md:contents md:overflow-visible">
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('watch-now')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="group inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-red-400/40 bg-gradient-to-r from-red-600 to-orange-500 px-6 text-sm font-bold text-white shadow-[0_10px_28px_rgba(239,68,68,0.35),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-300 hover:from-red-500 hover:to-orange-400 active:scale-95"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Watch Now
+                </button>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.6 }}
+                className="flex w-full justify-center md:justify-start"
+              >
+                <div className="relative flex items-center gap-1.5 rounded-[30px] border border-white/[0.12] bg-black/60 p-2 shadow-[0_18px_46px_rgba(0,0,0,0.50),inset_0_1px_1px_rgba(255,255,255,0.09)] backdrop-blur-2xl md:flex-wrap md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
                   <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent md:hidden" />
 
                   <WatchedButton
@@ -4257,17 +4319,6 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                   </button>
 
                   <div className="mx-0.5 h-7 w-px bg-white/10 md:hidden" />
-
-                  <button
-                    type="button"
-                    onClick={() => setShareOpen(true)}
-                    className="relative group flex h-12 w-12 shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full border border-white/10 bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 font-bold text-white shadow-xl shadow-black/40 transition-all duration-300 hover:scale-105 hover:border-amber-400/25 active:scale-95 md:h-auto md:w-auto md:min-h-[46px] md:rounded-2xl md:bg-gradient-to-r md:from-zinc-700 md:to-zinc-600 md:px-4 md:py-3 md:text-xs md:whitespace-nowrap md:shadow-zinc-500/25 lg:px-5 lg:text-sm md:hover:from-zinc-600 md:hover:to-zinc-500"
-                    title="Share"
-                  >
-                    <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-white/0 via-white/20 to-white/0 transition-transform duration-700 group-hover:translate-x-full" />
-                    <Share2 className="relative z-10 h-5 w-5 text-amber-400 transition-colors duration-300 group-hover:text-amber-300 md:h-4 md:w-4 md:text-amber-300" />
-                    <span className="relative z-10 hidden md:inline">Share</span>
-                  </button>
                 </div>
               </motion.div>
 
@@ -4275,7 +4326,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.7 }}
-                className="flex justify-center md:justify-start"
+                className="mt-0 flex justify-center md:justify-start"
               >
                 <WatchHistoryPill show={showDetails} onToast={showToast} />
               </motion.div>
@@ -4453,7 +4504,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
       {providerRegions.length > 0 && (
         <section className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:px-8" id="watch">
           <div className="rounded-[28px] border border-white/[0.07] bg-zinc-950/55 p-5 shadow-2xl backdrop-blur-3xl sm:p-6">
-            <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="text-xl font-black text-white sm:text-2xl">Where to Watch</h2><p className="mt-1 text-xs text-zinc-500">Availability varies by region</p></div><select value={effectiveProviderRegion} onChange={(e) => setProviderRegion(e.target.value)} className="rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs font-bold text-zinc-200 outline-none">{providerRegions.map((code) => <option key={code} value={code}>{code === 'IN' ? '🇮🇳 India' : `${countryFlag(code)} ${code}`}</option>)}</select></div>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black text-white sm:text-2xl">Where to Watch</h2><p className="mt-1 text-xs text-zinc-500">Stream, rent and buy options for your country</p></div><div className="flex flex-wrap items-center gap-2"><WatchAlertButton mediaType="tv" mediaId={showDetails.id} title={showDetails.name} posterPath={showDetails.poster_path} region={effectiveProviderRegion} /><select value={effectiveProviderRegion} onChange={(e) => setProviderRegion(e.target.value)} aria-label="Watch country" className="rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs font-bold text-zinc-200 outline-none">{providerRegions.map((code) => <option key={code} value={code}>{countryLabel(code)}</option>)}</select></div></div>
             <div className="grid gap-3 md:grid-cols-3">{[['Stream', 'flatrate'], ['Rent', 'rent'], ['Buy', 'buy']].map(([label, key]) => { const providers = selectedProviders?.[key] || []; return <div key={key} className="rounded-2xl border border-white/[0.06] bg-black/25 p-4"><p className="mb-3 text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">{label}</p>{providers.length ? <div className="flex flex-wrap gap-2">{providers.map((provider: any) => <div key={`${key}-${provider.provider_id}`} className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] p-2 pr-3"><img src={`https://image.tmdb.org/t/p/w92${provider.logo_path}`} alt="" className="h-8 w-8 rounded-lg" /><span className="text-[10px] font-bold text-zinc-300">{provider.provider_name}</span></div>)}</div> : <p className="text-xs text-zinc-600">Not listed</p>}</div>; })}</div>
           </div>
         </section>
@@ -5038,11 +5089,12 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
         </motion.section>
 
         <motion.section
+          id="watch-now"
           ref={playerRef}
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="relative mx-auto w-full max-w-6xl overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0A0A0A] p-3.5 sm:p-5 md:p-6"
+          className="relative mx-auto w-full max-w-6xl scroll-mt-24 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0A0A0A] p-3.5 sm:p-5 md:p-6"
         >
           <div className="mb-5 flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04]">
@@ -5818,6 +5870,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                       <span className="text-[11px] font-mono font-bold">{review.dislikes ?? 0}</span>
                     </motion.button>
                   </div>
+                  <ReviewReplies reviewId={`tv-${review.id}`} compact />
                 </motion.div>
               ))
             ) : (

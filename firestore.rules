@@ -424,6 +424,130 @@ service cloud.firestore {
       allow delete: if isOwner(memberUid);
     }
 
+    match /communityPolls/{pollId} {
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 30;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['question', 'options', 'createdBy', 'authorName', 'createdAt', 'votes'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() > 0
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.question is string
+        && request.resource.data.question.size() > 0
+        && request.resource.data.question.size() <= 140
+        && request.resource.data.options is list
+        && request.resource.data.options.size() >= 2
+        && request.resource.data.options.size() <= 5
+        && request.resource.data.votes is map
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+        && request.resource.data.votes.diff(resource.data.votes).affectedKeys().hasOnly([request.auth.uid]);
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    match /clubPicks/{weekId} {
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 10;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['title', 'mediaType', 'movieId', 'posterPath', 'year', 'note', 'createdBy', 'authorName', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() > 0
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.mediaType in ['movie', 'tv']
+        && request.resource.data.movieId is int
+        && request.resource.data.movieId > 0
+        && request.resource.data.posterPath is string
+        && request.resource.data.posterPath.size() <= 300
+        && request.resource.data.year is string
+        && request.resource.data.year.size() <= 8
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 300
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if signedIn();
+        allow list: if signedIn()
+          && request.query.limit != null
+          && request.query.limit <= 50;
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'body', 'createdAt'])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() > 0
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.body is string
+          && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+      }
+    }
+
+    match /reviewReplies/{reviewId}/entries/{replyId} {
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 50;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'body', 'createdAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() > 0
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 500
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+    }
+
+    match /reviewHelpful/{reviewId}/votes/{memberUid} {
+      allow get: if signedIn();
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 500;
+      allow create: if isOwner(memberUid)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == memberUid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(memberUid);
+    }
+
+    match /aiReports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'chatId', 'messageId', 'question', 'answer', 'reason', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.chatId is string
+        && request.resource.data.chatId.size() <= 120
+        && request.resource.data.messageId is string
+        && request.resource.data.messageId.size() > 0
+        && request.resource.data.messageId.size() <= 120
+        && request.resource.data.question is string
+        && request.resource.data.question.size() <= 2000
+        && request.resource.data.answer is string
+        && request.resource.data.answer.size() <= 6000
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 240
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+
     match /ratings/{mediaId} {
       allow get: if signedIn();
       allow list: if false;

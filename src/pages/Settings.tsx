@@ -14,16 +14,19 @@ import {
   Heart,
   ListChecks,
   LockKeyhole,
+  MapPin,
+  Search,
   SlidersHorizontal,
   Star,
   UserCheck,
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import { TMDB_API_KEY } from '../config/env.ts';
 import { setMemberProfileVisibility } from '../services/socialService.ts';
 import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from '../components/UserAvatar.tsx';
+import { COUNTRY_OPTIONS, countryOption, getWatchRegion, setWatchRegion } from '../services/region.ts';
 
 type ProfileVisibility = 'public' | 'private';
 
@@ -205,6 +208,11 @@ const Settings: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [country, setCountry] = useState(() => getWatchRegion());
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState('');
+  const [savingCountry, setSavingCountry] = useState(false);
+  const [countryMessage, setCountryMessage] = useState('');
   const [frames, setFrames] = useState<BackdropFrame[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [member, setMember] = useState<MemberSnapshot>({
@@ -337,6 +345,7 @@ const Settings: React.FC = () => {
 
         if (active) {
           setVisibility(savedVisibility);
+          if (typeof data?.watchRegion === 'string' && data.watchRegion) setCountry(setWatchRegion(data.watchRegion));
           setMember({
             displayName: String(data?.displayName || getGoogleName(user) || 'Member'),
             username: typeof data?.username === 'string' ? data.username : '',
@@ -380,6 +389,29 @@ const Settings: React.FC = () => {
     }
   };
 
+  const changeCountry = async (code: string) => {
+    if (!user?.uid || savingCountry) return;
+    setSavingCountry(true);
+    setCountryMessage('');
+    try {
+      const next = setWatchRegion(code);
+      await setDoc(doc(db, 'users', user.uid), { watchRegion: next }, { merge: true });
+      setCountry(next);
+      setCountryOpen(false);
+      setCountrySearch('');
+      setCountryMessage(`Streaming services now show for ${countryOption(next).name}.`);
+    } catch {
+      setCountryMessage('Could not save your country. Try again.');
+    } finally {
+      setSavingCountry(false);
+    }
+  };
+
+  const filteredCountries = COUNTRY_OPTIONS.filter((entry) => {
+    const term = countrySearch.trim().toLowerCase();
+    return !term || entry.name.toLowerCase().includes(term) || entry.code.toLowerCase().includes(term);
+  });
+  const selectedCountry = countryOption(country);
   const isPublic = visibility === 'public';
   const resolvedName = member.displayName || getGoogleName(user) || 'Member';
 
@@ -684,6 +716,92 @@ const Settings: React.FC = () => {
               </motion.p>
             )}
           </AnimatePresence>
+        </motion.section>
+
+        <motion.section
+          initial={{ opacity: 0, y: 14, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.44, delay: 0.12, ease: EASE_OUT }}
+          aria-labelledby="country-heading"
+          className="relative mt-5 overflow-hidden rounded-[28px] bg-[#0d0f15]/78 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.56),inset_0_1px_0_rgba(255,255,255,0.14),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl backdrop-saturate-[1.6] sm:p-7"
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-sky-400/20 to-sky-400/5 text-sky-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.08)]">
+                <MapPin className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 id="country-heading" className="text-base font-semibold tracking-tight text-white">Your country</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">Used for Where to Watch, streaming filters, and watchlist alerts.</p>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCountryOpen((value) => !value)}
+            aria-expanded={countryOpen}
+            className="mt-4 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-white/[0.09] bg-black/35 px-4 text-left transition hover:border-white/20 hover:bg-white/[0.05] active:scale-[0.995]"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="text-xl leading-none">{selectedCountry.flag}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-white">{selectedCountry.name}</span>
+                <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[.14em] text-zinc-500">{selectedCountry.code}</span>
+              </span>
+            </span>
+            <ChevronRight className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${countryOpen ? 'rotate-90' : ''}`} />
+          </button>
+          <AnimatePresence initial={false}>
+            {countryOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 34 }}
+                className="overflow-hidden"
+              >
+                <div className="mt-3 rounded-2xl border border-white/[0.07] bg-black/30 p-2">
+                  <div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                    <input
+                      value={countrySearch}
+                      onChange={(event) => setCountrySearch(event.target.value)}
+                      placeholder="Search country"
+                      aria-label="Search country"
+                      className="min-h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-zinc-600"
+                    />
+                  </div>
+                  <div className="mt-1.5 max-h-[260px] space-y-0.5 overflow-y-auto pr-0.5">
+                    {filteredCountries.map((entry) => {
+                      const active = entry.code === country;
+                      return (
+                        <button
+                          key={entry.code}
+                          type="button"
+                          disabled={savingCountry}
+                          onClick={() => void changeCountry(entry.code)}
+                          className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left transition ${active ? 'bg-white/[0.09] text-white' : 'text-zinc-300 hover:bg-white/[0.055] hover:text-white'}`}
+                        >
+                          <span className="text-lg leading-none">{entry.flag}</span>
+                          <span className="min-w-0 flex-1 truncate text-xs font-semibold">{entry.name}</span>
+                          <span className="shrink-0 text-[9px] font-bold uppercase tracking-[.12em] text-zinc-600">{entry.code}</span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />}
+                        </button>
+                      );
+                    })}
+                    {filteredCountries.length === 0 && <p className="px-3 py-5 text-center text-[11px] text-zinc-500">No countries match that search.</p>}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {countryMessage && (
+            <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-500/12 px-3.5 py-2.5 text-xs font-medium text-emerald-200 shadow-[0_0_0_1px_rgba(52,211,153,0.22)]">
+              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+              <span>{countryMessage}</span>
+            </p>
+          )}
         </motion.section>
 
         <motion.section

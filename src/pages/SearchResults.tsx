@@ -2,7 +2,7 @@ import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Grid3X3, Heart, Info, List, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Star, Trash2, Tv, User, Users, X } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, BookmarkPlus, Building2, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Compass, Film, Grid3X3, Heart, Info, Languages, List, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sparkles, Star, Timer, Trash2, Tv, User, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -12,6 +12,7 @@ import PosterImage from '../components/PosterImage.tsx';
 import EmptyState from '../components/EmptyState.tsx';
 import UserAvatar from '../components/UserAvatar.tsx';
 import { PublicProfileRecord, searchPublicProfiles } from '../services/socialService.ts';
+import { getWatchRegion, subscribeWatchRegion } from '../services/region.ts';
 
 interface SearchResult {
   id: number;
@@ -27,6 +28,8 @@ interface SearchResult {
   overview?: string;
   genre_ids?: number[];
   known_for_department?: string;
+  logo_path?: string | null;
+  origin_country?: string[];
   popularity?: number;
   known_for?: Array<{ id?: number; title?: string; name?: string; poster_path?: string | null; media_type?: string }>;
 }
@@ -53,7 +56,7 @@ interface QuickPeekDetails {
   trailerKey: string | null;
 }
 
-type TabType = 'all' | 'movies' | 'tv' | 'talents' | 'members';
+type TabType = 'all' | 'movies' | 'tv' | 'talents' | 'companies' | 'members';
 type ViewMode = 'grid' | 'list';
 type StatusFilter = 'all' | 'unwatched' | 'watchlist' | 'mylist' | 'favorites' | 'rated';
 type ToastState = { message: string; tone: 'success' | 'info' | 'error' | 'delete' } | null;
@@ -65,11 +68,21 @@ type StoredPrefs = {
   viewMode?: ViewMode;
   statusFilter?: StatusFilter;
   statusFilters?: StatusFilter[];
+  runtimeFilter?: string;
+  decadeFilter?: string;
+  ratingFilter?: string;
+  languageFilter?: string;
+  providerFilter?: string;
+  moodFilter?: string;
 };
 
+type MediaMeta = { runtime: number; language: string };
+
+type FilterOption = { value: string; label: string; hint?: string; min?: number; max?: number; genres?: number[] };
+
 const API_KEY = TMDB_API_KEY;
-const WATCH_REGION = 'IN';
-const PREF_KEY = 'cinescape_search_prefs_v2';
+const API_ROOT = 'https://api.themoviedb.org/3';
+const PREF_KEY = 'cinescape_search_prefs_v3';
 const RECENT_KEY = 'cinescape_recent_searches_v1';
 
 const GENRE_MAPPING: Record<number, string> = {
@@ -96,8 +109,72 @@ const TAB_CONFIG: { key: TabType; label: string; shortLabel: string; icon: React
   { key: 'all', label: 'All', shortLabel: 'All', icon: Film },
   { key: 'movies', label: 'Films', shortLabel: 'Films', icon: Clapperboard },
   { key: 'tv', label: 'Shows', shortLabel: 'Shows', icon: Tv },
-  { key: 'talents', label: 'Talents', shortLabel: 'Talents', icon: User },
+  { key: 'talents', label: 'Talents', shortLabel: 'People', icon: User },
+  { key: 'companies', label: 'Studios', shortLabel: 'Studios', icon: Building2 },
   { key: 'members', label: 'Members', shortLabel: 'Members', icon: Users },
+];
+
+const RUNTIME_OPTIONS: FilterOption[] = [
+  { value: 'any', label: 'Any length' },
+  { value: 'short', label: 'Under 100 min', min: 0, max: 99 },
+  { value: 'medium', label: '100–150 min', min: 100, max: 150 },
+  { value: 'long', label: 'Over 150 min', min: 151, max: 400 },
+];
+
+const DECADE_OPTIONS: FilterOption[] = [
+  { value: 'any', label: 'Any decade' },
+  { value: '2020s', label: '2020s' },
+  { value: '2010s', label: '2010s' },
+  { value: '2000s', label: '2000s' },
+  { value: '1990s', label: '1990s' },
+  { value: '1980s', label: '1980s' },
+  { value: 'older', label: 'Before 1980' },
+];
+
+const RATING_OPTIONS: FilterOption[] = [
+  { value: 'any', label: 'Any rating' },
+  { value: '7', label: '7.0+' },
+  { value: '8', label: '8.0+' },
+  { value: '8.5', label: '8.5+' },
+];
+
+const LANGUAGE_OPTIONS: FilterOption[] = [
+  { value: 'any', label: 'Any language' },
+  { value: 'en', label: 'English' },
+  { value: 'hi', label: 'Hindi' },
+  { value: 'ta', label: 'Tamil' },
+  { value: 'te', label: 'Telugu' },
+  { value: 'ml', label: 'Malayalam' },
+  { value: 'ko', label: 'Korean' },
+  { value: 'ja', label: 'Japanese' },
+  { value: 'es', label: 'Spanish' },
+  { value: 'fr', label: 'French' },
+];
+
+const PROVIDER_OPTIONS: FilterOption[] = [
+  { value: 'any', label: 'Any service' },
+  { value: '8', label: 'Netflix' },
+  { value: '119', label: 'Prime Video' },
+  { value: '337', label: 'Disney+' },
+  { value: '122', label: 'JioHotstar' },
+  { value: '232', label: 'ZEE5' },
+  { value: '237', label: 'SonyLIV' },
+  { value: '350', label: 'Apple TV+' },
+  { value: '1899', label: 'Max' },
+  { value: '15', label: 'Hulu' },
+  { value: '531', label: 'Paramount+' },
+  { value: '283', label: 'Crunchyroll' },
+];
+
+const MOOD_OPTIONS: FilterOption[] = [
+  { value: 'any', label: 'Any mood' },
+  { value: 'feel-good', label: 'Feel-good', genres: [35, 10751, 16, 10402] },
+  { value: 'intense', label: 'Intense', genres: [53, 28, 80] },
+  { value: 'mind-bending', label: 'Mind-bending', genres: [878, 9648, 14] },
+  { value: 'romantic', label: 'Romantic', genres: [10749, 18] },
+  { value: 'dark', label: 'Dark', genres: [27, 80, 53] },
+  { value: 'epic', label: 'Epic', genres: [12, 14, 36, 10752] },
+  { value: 'funny', label: 'Funny', genres: [35, 10751] },
 ];
 
 const STATUS_FILTERS: { key: StatusFilter; label: string; hint: string; icon: React.ElementType; activeClass: string }[] = [
@@ -172,15 +249,18 @@ const getDepartment = (item: SearchResult) => {
 };
 
 const getRoute = (item: SearchResult) => {
+  if (item.media_type === 'company') return `/company/${item.id}`;
   if (item.media_type === 'person') return `/talent/${item.id}`;
   if (item.media_type === 'tv') return `/tv/${item.id}`;
   return `/movie/${item.id}`;
 };
 
 const imageUrl = (item: SearchResult, size = 'w500') => {
-  const path = item.media_type === 'person'
-    ? item.profile_path || item.poster_path
-    : item.poster_path || item.backdrop_path;
+  const path = item.media_type === 'company'
+    ? item.logo_path || item.poster_path
+    : item.media_type === 'person'
+      ? item.profile_path || item.poster_path
+      : item.poster_path || item.backdrop_path;
   if (!path) return null;
   if (/^https?:/i.test(path)) return path;
   return `https://image.tmdb.org/t/p/${size}${path.startsWith('/') ? path : `/${path}`}`;
@@ -369,6 +449,28 @@ const ProviderStrip = ({ providers, compact = false }: { providers: ProviderInfo
   );
 };
 
+const FilterPills = ({ label, icon, options, value, onChange }: { label: string; icon: React.ReactNode; options: FilterOption[]; value: string; onChange: (value: string) => void }) => (
+  <div>
+    <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-zinc-500">{icon}{label}</p>
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => onChange(option.value)}
+            aria-pressed={active}
+            className={`min-h-9 rounded-full border px-3 text-[10px] font-semibold transition active:scale-[0.97] ${active ? 'border-white/30 bg-white text-zinc-950 shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]' : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white'}`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
+
 const SkeletonResults = ({ viewMode, activeTab }: { viewMode: ViewMode; activeTab: TabType }) => {
   const grid = activeTab === 'talents' || activeTab === 'all' || viewMode === 'grid';
   const shimmer = 'media-skeleton';
@@ -436,6 +538,29 @@ const SearchResults = () => {
     return initialPrefs.statusFilter && initialPrefs.statusFilter !== 'all' ? [initialPrefs.statusFilter] : [];
   });
   const [showFilterSheet, setShowFilterSheet] = useState(false);
+  const [companyResults, setCompanyResults] = useState<SearchResult[]>([]);
+  const [companiesLoading, setCompaniesLoading] = useState(false);
+  const [watchRegion, setWatchRegion] = useState(() => getWatchRegion());
+  const [runtimeFilter, setRuntimeFilter] = useState(initialPrefs.runtimeFilter || 'any');
+  const [decadeFilter, setDecadeFilter] = useState(initialPrefs.decadeFilter || 'any');
+  const [ratingFilter, setRatingFilter] = useState(initialPrefs.ratingFilter || 'any');
+  const [languageFilter, setLanguageFilter] = useState(initialPrefs.languageFilter || 'any');
+  const [providerFilter, setProviderFilter] = useState(initialPrefs.providerFilter || 'any');
+  const [moodFilter, setMoodFilter] = useState(initialPrefs.moodFilter || 'any');
+  const [mediaMeta, setMediaMeta] = useState(() => new Map<string, MediaMeta>());
+  const [smartName, setSmartName] = useState('');
+  const [savingSmart, setSavingSmart] = useState(false);
+  const discoverFilterCount = [runtimeFilter, decadeFilter, ratingFilter, languageFilter, providerFilter, moodFilter].filter((value) => value !== 'any').length;
+  const hasDiscoverFilters = discoverFilterCount > 0;
+  const hasBrowseContext = Boolean(query.trim() || genreParam || hasDiscoverFilters);
+
+  useEffect(() => subscribeWatchRegion(setWatchRegion), []);
+
+  useEffect(() => {
+    setProviders(new Map());
+    setMediaMeta(new Map());
+    providerFetchedRef.current = new Set();
+  }, [watchRegion]);
 
   useEffect(() => {
     setSearchDraft(query);
@@ -529,9 +654,35 @@ const SearchResults = () => {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const prefs: StoredPrefs = { activeTab, viewMode, statusFilters };
+    const prefs: StoredPrefs = { activeTab, viewMode, statusFilters, runtimeFilter, decadeFilter, ratingFilter, languageFilter, providerFilter, moodFilter };
     window.localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
-  }, [activeTab, viewMode, statusFilters]);
+  }, [activeTab, viewMode, statusFilters, runtimeFilter, decadeFilter, ratingFilter, languageFilter, providerFilter, moodFilter]);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setCompanyResults([]);
+      setCompaniesLoading(false);
+      return;
+    }
+    let active = true;
+    setCompaniesLoading(true);
+    const timer = window.setTimeout(() => {
+      fetch(`${API_ROOT}/search/company?api_key=${API_KEY}&query=${encodeURIComponent(term)}&page=1`)
+        .then((response) => response.ok ? response.json() : { results: [] })
+        .then((data) => {
+          if (!active) return;
+          const companies: SearchResult[] = (data.results || []).slice(0, 12).map((item: any) => ({ ...item, media_type: 'company' }));
+          setCompanyResults(companies);
+        })
+        .catch(() => { if (active) setCompanyResults([]); })
+        .finally(() => { if (active) setCompaniesLoading(false); });
+    }, 220);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   const rememberSearch = useCallback((value: string) => {
     const clean = value.trim();
@@ -558,7 +709,7 @@ const SearchResults = () => {
   }, [activeTab, rememberSearch, setSearchParams]);
 
   const fetchPage = useCallback(async (pageNumber: number, append: boolean) => {
-    if (!query.trim() && !genreParam) {
+    if (!query.trim() && !genreParam && !hasDiscoverFilters) {
       setResults([]);
       setPage(1);
       setTotalPages(1);
@@ -574,7 +725,7 @@ const SearchResults = () => {
       let nextTotalPages = 1;
       if (query.trim()) {
         const response = await fetch(
-          `https://api.themoviedb.org/3/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=${pageNumber}`,
+          `${API_ROOT}/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=${pageNumber}`,
         );
         if (!response.ok) throw new Error('Network failure');
         const data = await response.json();
@@ -583,10 +734,50 @@ const SearchResults = () => {
           : [];
         nextTotalPages = Math.min(Number(data.total_pages) || 1, 500);
       } else {
-        const genreId = Number(genreParam);
+        const runtimeOption = RUNTIME_OPTIONS.find((option) => option.value === runtimeFilter);
+        const moodOption = MOOD_OPTIONS.find((option) => option.value === moodFilter);
+        const buildDiscoverParams = (kind: 'movie' | 'tv') => {
+          const params = new URLSearchParams({
+            api_key: API_KEY,
+            language: 'en-US',
+            include_adult: 'false',
+            sort_by: 'popularity.desc',
+            page: String(pageNumber),
+            'vote_count.gte': ratingFilter === 'any' ? '30' : '80',
+          });
+          if (genreParam) params.set('with_genres', genreParam);
+          else if (moodOption?.genres?.length) params.set('with_genres', moodOption.genres.join('|'));
+          if (runtimeOption?.max !== undefined) {
+            params.set('with_runtime.gte', String(runtimeOption.min ?? 0));
+            params.set('with_runtime.lte', String(runtimeOption.max));
+          }
+          if (decadeFilter !== 'any') {
+            const datePrefix = kind === 'movie' ? 'primary_release_date' : 'first_air_date';
+            const ranges: Record<string, [number, number]> = {
+              '2020s': [2020, 2029],
+              '2010s': [2010, 2019],
+              '2000s': [2000, 2009],
+              '1990s': [1990, 1999],
+              '1980s': [1980, 1989],
+              older: [1900, 1979],
+            };
+            const range = ranges[decadeFilter];
+            if (range) {
+              params.set(`${datePrefix}.gte`, `${range[0]}-01-01`);
+              params.set(`${datePrefix}.lte`, `${range[1]}-12-31`);
+            }
+          }
+          if (ratingFilter !== 'any') params.set('vote_average.gte', ratingFilter);
+          if (languageFilter !== 'any') params.set('with_original_language', languageFilter);
+          if (providerFilter !== 'any') {
+            params.set('with_watch_providers', providerFilter);
+            params.set('watch_region', watchRegion);
+          }
+          return params;
+        };
         const [movieResponse, tvResponse] = await Promise.all([
-          fetch(`https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&language=en-US&include_adult=false&sort_by=popularity.desc&with_genres=${genreId}&page=${pageNumber}`),
-          fetch(`https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&language=en-US&sort_by=popularity.desc&with_genres=${genreId}&page=${pageNumber}`),
+          fetch(`${API_ROOT}/discover/movie?${buildDiscoverParams('movie').toString()}`),
+          fetch(`${API_ROOT}/discover/tv?${buildDiscoverParams('tv').toString()}`),
         ]);
         if (!movieResponse.ok || !tvResponse.ok) throw new Error('Network failure');
         const [movieData, tvData] = await Promise.all([movieResponse.json(), tvResponse.json()]);
@@ -606,17 +797,17 @@ const SearchResults = () => {
       if (append) setLoadingMore(false);
       else setLoading(false);
     }
-  }, [genreParam, query]);
+  }, [genreParam, query, runtimeFilter, decadeFilter, ratingFilter, languageFilter, providerFilter, moodFilter, watchRegion, hasDiscoverFilters]);
 
   useEffect(() => {
     setResults([]);
     setPage(1);
     setTotalPages(1);
-    if (query || genreParam) void fetchPage(1, false);
-  }, [query, genreParam, fetchPage]);
+    if (hasBrowseContext) void fetchPage(1, false);
+  }, [query, genreParam, hasBrowseContext, fetchPage]);
 
   useEffect(() => {
-    if (query || genreParam) return;
+    if (hasBrowseContext) return;
     let cancelled = false;
     setTrendingLoading(true);
     fetch(`https://api.themoviedb.org/3/trending/all/week?api_key=${API_KEY}&language=en-US`)
@@ -629,7 +820,7 @@ const SearchResults = () => {
       .catch(() => { if (!cancelled) setTrendingItems([]); })
       .finally(() => { if (!cancelled) setTrendingLoading(false); });
     return () => { cancelled = true; };
-  }, [query, genreParam]);
+  }, [query, genreParam, hasBrowseContext]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -646,44 +837,62 @@ const SearchResults = () => {
 
   useEffect(() => {
     const node = loadMoreRef.current;
-    if (!node || page >= totalPages || loading || loadingMore || (!query && !genreParam)) return;
+    if (!node || page >= totalPages || loading || loadingMore || !hasBrowseContext) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries[0]?.isIntersecting) void fetchPage(page + 1, true);
     }, { rootMargin: '700px 0px' });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [page, totalPages, loading, loadingMore, query, genreParam, fetchPage]);
+  }, [page, totalPages, loading, loadingMore, hasBrowseContext, fetchPage]);
 
   useEffect(() => {
     if (!results.length) return;
     let cancelled = false;
-    const pending = results.filter((item) => item.media_type !== 'person' && !providerFetchedRef.current.has(mediaKey(item)));
-    pending.forEach((item) => providerFetchedRef.current.add(mediaKey(item)));
+    const cacheKey = (item: SearchResult) => `${watchRegion}|${mediaKey(item)}`;
+    const pending = results.filter((item) => item.media_type !== 'person' && !providerFetchedRef.current.has(cacheKey(item)));
+    pending.forEach((item) => providerFetchedRef.current.add(cacheKey(item)));
+    if (!pending.length) return;
     const run = async () => {
       for (let index = 0; index < pending.length; index += 6) {
         const batch = pending.slice(index, index + 6);
         const resolved = await Promise.all(batch.map(async (item) => {
           const type = item.media_type === 'tv' ? 'tv' : 'movie';
           try {
-            const response = await fetch(`https://api.themoviedb.org/3/${type}/${item.id}/watch/providers?api_key=${API_KEY}`);
-            if (!response.ok) return [mediaKey(item), [] as ProviderInfo[]] as const;
+            const response = await fetch(`${API_ROOT}/${type}/${item.id}?api_key=${API_KEY}&language=en-US&append_to_response=watch/providers`);
+            if (!response.ok) return null;
             const data = await response.json();
-            return [mediaKey(item), extractProviders(data.results?.[WATCH_REGION])] as const;
+            const regionData = data?.['watch/providers']?.results?.[watchRegion];
+            const runtime = type === 'movie'
+              ? Number(data?.runtime) || 0
+              : Number(data?.episode_run_time?.[0] || data?.last_episode_to_air?.runtime) || 0;
+            return {
+              key: mediaKey(item),
+              providers: extractProviders(regionData),
+              runtime,
+              language: String(data?.original_language || ''),
+            };
           } catch {
-            return [mediaKey(item), [] as ProviderInfo[]] as const;
+            return null;
           }
         }));
         if (cancelled) return;
+        const valid = resolved.filter((entry): entry is { key: string; providers: ProviderInfo[]; runtime: number; language: string } => Boolean(entry));
+        if (!valid.length) continue;
         setProviders((current) => {
           const next = new Map(current);
-          resolved.forEach(([key, value]) => next.set(key, value));
+          valid.forEach((entry) => next.set(entry.key, entry.providers));
+          return next;
+        });
+        setMediaMeta((current) => {
+          const next = new Map(current);
+          valid.forEach((entry) => next.set(entry.key, { runtime: entry.runtime, language: entry.language }));
           return next;
         });
       }
     };
     void run();
     return () => { cancelled = true; };
-  }, [results]);
+  }, [results, watchRegion]);
 
   useEffect(() => {
     if (!user?.uid) {
@@ -893,30 +1102,63 @@ const SearchResults = () => {
     });
   }, [statusFilters, activeTab, favoriteTalentIds, historyKeys, watchlistKeys, myListKeys, favoriteKeys, userRatings]);
 
+  const passesDiscoverFilters = useCallback((item: SearchResult) => {
+    if (item.media_type === 'person' || item.media_type === 'company') return true;
+    const year = Number(getYear(item));
+    if (decadeFilter !== 'any') {
+      if (!year) return false;
+      if (decadeFilter === 'older') {
+        if (year >= 1980) return false;
+      } else {
+        const start = Number(decadeFilter.slice(0, 4));
+        if (!Number.isFinite(start) || year < start || year > start + 9) return false;
+      }
+    }
+    if (ratingFilter !== 'any' && Number(item.vote_average || 0) < Number(ratingFilter)) return false;
+    if (moodFilter !== 'any') {
+      const mood = MOOD_OPTIONS.find((option) => option.value === moodFilter);
+      if (mood?.genres?.length && !(item.genre_ids || []).some((id) => mood.genres!.includes(id))) return false;
+    }
+    const key = mediaKey(item);
+    const meta = mediaMeta.get(key);
+    if (runtimeFilter !== 'any') {
+      const option = RUNTIME_OPTIONS.find((entry) => entry.value === runtimeFilter);
+      if (!meta?.runtime || !option) return false;
+      if (meta.runtime < (option.min ?? 0) || meta.runtime > (option.max ?? 10000)) return false;
+    }
+    if (languageFilter !== 'any' && meta?.language !== languageFilter) return false;
+    if (providerFilter !== 'any') {
+      const list = providers.get(key) || [];
+      if (!list.some((provider) => String(provider.id) === providerFilter)) return false;
+    }
+    return true;
+  }, [decadeFilter, ratingFilter, moodFilter, runtimeFilter, languageFilter, providerFilter, mediaMeta, providers]);
+
   const { movies, tvShows, talents } = useMemo(() => ({
-    movies: results.filter((item) => item.media_type === 'movie' && passesStatusFilter(item)),
-    tvShows: results.filter((item) => item.media_type === 'tv' && passesStatusFilter(item)),
+    movies: results.filter((item) => item.media_type === 'movie' && passesStatusFilter(item) && passesDiscoverFilters(item)),
+    tvShows: results.filter((item) => item.media_type === 'tv' && passesStatusFilter(item) && passesDiscoverFilters(item)),
     talents: results.filter((item) => item.media_type === 'person' && passesStatusFilter(item)),
-  }), [results, passesStatusFilter]);
+  }), [results, passesStatusFilter, passesDiscoverFilters]);
 
   const tabCounts = useMemo(() => ({
-    all: movies.length + tvShows.length + talents.length,
+    all: movies.length + tvShows.length + talents.length + (query.trim().length >= 2 ? companyResults.length : 0),
     movies: movies.length,
     tv: tvShows.length,
     talents: talents.length,
+    companies: companyResults.length,
     members: memberResults.length,
-  }), [movies.length, tvShows.length, talents.length, memberResults.length]);
+  }), [movies.length, tvShows.length, talents.length, companyResults.length, memberResults.length, query]);
 
   const filteredResults = useMemo(() => {
     if (activeTab === 'movies') return movies;
     if (activeTab === 'tv') return tvShows;
     if (activeTab === 'talents') return talents;
-    if (activeTab === 'members') return [];
+    if (activeTab === 'companies' || activeTab === 'members') return [];
     return [...movies, ...tvShows, ...talents];
   }, [activeTab, movies, tvShows, talents]);
 
   useEffect(() => {
-    if ((activeTab === 'talents' || activeTab === 'members' || activeTab === 'all') && viewMode === 'list') setViewMode('grid');
+    if ((activeTab === 'talents' || activeTab === 'companies' || activeTab === 'members' || activeTab === 'all') && viewMode === 'list') setViewMode('grid');
   }, [activeTab, viewMode]);
 
   const suggestedCorrection = useMemo(() => {
@@ -1237,7 +1479,7 @@ const SearchResults = () => {
         || youtube.find((video: any) => video.type === 'Trailer')
         || youtube.find((video: any) => video.type === 'Teaser')
         || youtube[0];
-      const regionData = data['watch/providers']?.results?.[WATCH_REGION];
+      const regionData = data['watch/providers']?.results?.[watchRegion];
       const nextProviders = extractProviders(regionData);
       setProviders((current) => new Map(current).set(mediaKey(item), nextProviders));
       setQuickPeekDetails({
@@ -1262,7 +1504,7 @@ const SearchResults = () => {
     } finally {
       setQuickPeekLoading(false);
     }
-  }, [haptic, providers]);
+  }, [haptic, providers, watchRegion]);
 
   const openActionMenu = useCallback((item: SearchResult) => {
     actionMenuOpenedAtRef.current = Date.now();
@@ -1499,11 +1741,35 @@ const SearchResults = () => {
     );
   };
 
+  const renderCompanyCard = (item: SearchResult) => (
+    <motion.article key={`company-${item.id}`} variants={CARD_VARIANTS} className="group relative h-full">
+      <Link to={getRoute(item)} className={`block h-full overflow-hidden rounded-[24px] border border-white/[0.075] bg-[linear-gradient(145deg,rgba(18,18,20,.9),rgba(7,7,8,.98))] p-4 shadow-[0_16px_42px_rgba(0,0,0,.26)] transition duration-300 hover:-translate-y-1 hover:border-white/20 ${FOCUS_RING}`}>
+        <div className="flex items-center gap-3">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.09] bg-black/45 p-2">
+            {imageUrl(item, 'w185') ? (
+              <img src={imageUrl(item, 'w185') || ''} alt={getTitle(item)} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
+            ) : (
+              <Building2 className="h-6 w-6 text-zinc-500" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-bold tracking-tight text-white">{getTitle(item)}</span>
+            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-zinc-500">Studio & Company</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600 transition group-hover:translate-x-0.5 group-hover:text-white" />
+        </div>
+        <span className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-semibold text-sky-300/80">
+          <Film className="h-3 w-3" /> View all titles
+        </span>
+      </Link>
+    </motion.article>
+  );
+
   const renderAllSection = (title: string, tab: Exclude<TabType, 'all'>, items: SearchResult[]) => {
     if (!items.length) return null;
     const config = TAB_CONFIG.find((entry) => entry.key === tab)!;
     const Icon = config.icon;
-    const iconColor = tab === 'movies' ? 'text-red-400' : tab === 'tv' ? 'text-cyan-400' : 'text-violet-400';
+    const iconColor = tab === 'movies' ? 'text-red-400' : tab === 'tv' ? 'text-cyan-400' : tab === 'companies' ? 'text-sky-400' : 'text-violet-400';
     return (
       <section className="mt-7 first:mt-0 sm:mt-9">
         <div className="mb-3 flex items-center justify-between px-1 sm:mb-4">
@@ -1514,7 +1780,7 @@ const SearchResults = () => {
           <button type="button" onClick={() => setActiveTab(tab)} className={`flex min-h-11 items-center gap-1 rounded-xl px-3 text-[10px] font-black text-zinc-500 transition hover:bg-white/[0.04] hover:text-white ${FOCUS_RING}`}>See all <ChevronRight className="h-3.5 w-3.5" /></button>
         </div>
         <motion.div variants={CONTAINER_VARIANTS} initial="hidden" animate="visible" className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-4 sm:gap-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
-          {items.map((item) => <div key={`${tab}-${item.id}`} className="w-[min(43vw,195px)] shrink-0 snap-start sm:w-[210px] lg:w-[225px]">{tab === 'talents' ? renderTalentCard(item) : renderGridCard(item)}</div>)}
+          {items.map((item) => <div key={`${tab}-${item.id}`} className={`${tab === 'companies' ? 'w-[min(78vw,330px)] sm:w-[330px]' : 'w-[min(43vw,195px)] sm:w-[210px] lg:w-[225px]'} shrink-0 snap-start`}>{tab === 'talents' ? renderTalentCard(item) : tab === 'companies' ? renderCompanyCard(item) : renderGridCard(item)}</div>)}
         </motion.div>
       </section>
     );
@@ -1523,14 +1789,90 @@ const SearchResults = () => {
   const availableStatusFilters = useMemo(
     () => activeTab === 'talents'
       ? STATUS_FILTERS.filter((filter) => filter.key === 'all' || filter.key === 'favorites')
-      : STATUS_FILTERS,
+      : activeTab === 'companies'
+        ? STATUS_FILTERS.filter((filter) => filter.key === 'all')
+        : STATUS_FILTERS,
     [activeTab],
   );
   const effectiveStatusFilters = useMemo(
-    () => activeTab === 'talents' ? statusFilters.filter((filter) => filter === 'favorites') : statusFilters,
+    () => activeTab === 'talents'
+      ? statusFilters.filter((filter) => filter === 'favorites')
+      : activeTab === 'companies'
+        ? []
+        : statusFilters,
     [activeTab, statusFilters],
   );
   const activeFilterCount = effectiveStatusFilters.length;
+  const totalFilterCount = activeFilterCount + discoverFilterCount;
+
+  const clearDiscoverFilters = () => {
+    setRuntimeFilter('any');
+    setDecadeFilter('any');
+    setRatingFilter('any');
+    setLanguageFilter('any');
+    setProviderFilter('any');
+    setMoodFilter('any');
+  };
+
+  const saveAsSmartList = async () => {
+    if (!user?.uid) {
+      flash('Sign in to save a Smart List.', 'info');
+      return;
+    }
+    if (savingSmart) return;
+    const mood = MOOD_OPTIONS.find((option) => option.value === moodFilter);
+    const provider = PROVIDER_OPTIONS.find((option) => option.value === providerFilter);
+    const runtime = RUNTIME_OPTIONS.find((option) => option.value === runtimeFilter);
+    const fallbackParts = [
+      genreLabel,
+      providerFilter !== 'any' ? provider?.label : '',
+      decadeFilter !== 'any' ? DECADE_OPTIONS.find((option) => option.value === decadeFilter)?.label : '',
+      moodFilter !== 'any' ? mood?.label : '',
+      languageFilter !== 'any' ? LANGUAGE_OPTIONS.find((option) => option.value === languageFilter)?.label : '',
+    ].filter(Boolean);
+    const name = smartName.trim() || `Smart List · ${fallbackParts.join(' · ') || searchContext || 'Discover'}`;
+    const rules: Record<string, any> = {
+      mediaType: activeTab === 'movies' ? 'movie' : activeTab === 'tv' ? 'tv' : 'all',
+    };
+    if (genreLabel) rules.genre = genreLabel;
+    if (ratingFilter !== 'any') rules.minRating = Number(ratingFilter);
+    if (runtime?.min !== undefined && runtime.min > 0) rules.minRuntimeMinutes = runtime.min;
+    if (runtime?.max !== undefined) rules.maxRuntimeMinutes = runtime.max;
+    if (provider && providerFilter !== 'any') {
+      rules.provider = provider.label;
+      rules.providerId = Number(providerFilter);
+    }
+    if (decadeFilter === '2020s' || decadeFilter === '2010s' || decadeFilter === '2000s') rules.release = decadeFilter;
+    if (decadeFilter !== 'any') rules.decade = decadeFilter;
+    if (moodFilter !== 'any' && mood) rules.mood = mood.value;
+    if (languageFilter !== 'any') rules.language = languageFilter;
+    setSavingSmart(true);
+    try {
+      const folderRef = doc(collection(db, `users/${user.uid}/customWatchlists`));
+      await setDoc(folderRef, {
+        name: name.slice(0, 80),
+        description: 'Saved from search filters',
+        items: [],
+        smartList: true,
+        smartRules: rules,
+        coverMode: 'auto',
+        coverBackdrops: [],
+        pinned: false,
+        accent: 'auto',
+        visibility: 'private',
+        order: Date.now(),
+        storageVersion: 1,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setSmartName('');
+      flash(`Saved “${name}” as a Smart List.`);
+    } catch {
+      flash('Could not save the Smart List.', 'error');
+    } finally {
+      setSavingSmart(false);
+    }
+  };
   const activeFilterLabel = useMemo(() => {
     if (!activeFilterCount) return '';
     const labels = effectiveStatusFilters
@@ -1565,10 +1907,10 @@ const SearchResults = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-[9px] font-black uppercase tracking-[.22em] text-zinc-600">Cinescape / Discovery</p>
-                <h1 className="mt-0.5 break-words text-lg font-black tracking-[-.025em] text-white sm:text-xl">{query ? `Results for “${query}”` : genreParam ? searchContext : 'Discover'}</h1>
+                <h1 className="mt-0.5 break-words text-lg font-black tracking-[-.025em] text-white sm:text-xl">{query ? `Results for “${query}”` : genreParam ? searchContext : hasBrowseContext ? 'Filtered discover' : 'Discover'}</h1>
               </div>
             </div>
-            {(query || genreParam) && <span className="hidden rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[10px] font-semibold text-zinc-500 sm:inline">{results.length} loaded</span>}
+            {hasBrowseContext && <span className="hidden rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[10px] font-semibold text-zinc-500 sm:inline">{results.length} loaded</span>}
           </div>
 
           <form
@@ -1617,11 +1959,11 @@ const SearchResults = () => {
           </form>
 
           <div className="mt-5 space-y-3 sm:mt-6 sm:flex sm:items-center sm:gap-3 sm:space-y-0">
-            <div className="inline-grid w-full min-w-0 grid-cols-5 gap-0.5 rounded-[18px] border border-white/[0.10] bg-white/[0.045] p-1 backdrop-blur-2xl sm:inline-flex sm:w-fit sm:max-w-full sm:flex-none sm:items-center sm:gap-0.5">
+            <div className="inline-grid w-full min-w-0 grid-cols-6 gap-0.5 rounded-[18px] border border-white/[0.10] bg-white/[0.045] p-1 backdrop-blur-2xl sm:inline-flex sm:w-fit sm:max-w-full sm:flex-none sm:items-center sm:gap-0.5">
               {TAB_CONFIG.map((tab) => {
                 const active = activeTab === tab.key;
                 const Icon = tab.icon;
-                const activeColor = tab.key === 'all' ? 'text-amber-300' : tab.key === 'movies' ? 'text-red-400' : tab.key === 'tv' ? 'text-cyan-400' : tab.key === 'members' ? 'text-rose-400' : 'text-violet-400';
+                const activeColor = tab.key === 'all' ? 'text-amber-300' : tab.key === 'movies' ? 'text-red-400' : tab.key === 'tv' ? 'text-cyan-400' : tab.key === 'companies' ? 'text-sky-400' : tab.key === 'members' ? 'text-rose-400' : 'text-violet-400';
                 return (
                   <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} className={`relative flex min-h-11 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[12px] px-0.5 text-[10px] font-black transition sm:min-h-10 sm:shrink-0 sm:gap-1.5 sm:px-3 sm:text-[11px] ${FOCUS_RING}`} aria-pressed={active}>
                     {active && <motion.span layoutId="search-tab-pill" className="absolute inset-0 rounded-[12px] border border-white/[0.11] bg-gradient-to-b from-white/[0.095] to-white/[0.025] shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_4px_16px_rgba(0,0,0,.18)]" transition={{ type: 'spring', stiffness: 340, damping: 28 }} />}
@@ -1634,10 +1976,10 @@ const SearchResults = () => {
             </div>
 
             <div className="flex w-full items-center gap-2 sm:w-auto">
-              <button type="button" onClick={() => setShowFilterSheet(true)} className={`relative flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[14px] border px-3 transition sm:h-10 sm:w-auto sm:flex-none sm:gap-1.5 ${activeFilterCount > 0 ? 'border-amber-400/20 bg-amber-400/10 text-amber-300' : 'border-white/[0.07] bg-black/30 text-zinc-500 hover:text-white'} ${FOCUS_RING}`} aria-label="Filter search results" title="Filter">
+              <button type="button" onClick={() => setShowFilterSheet(true)} className={`relative flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[14px] border px-3 transition sm:h-10 sm:w-auto sm:flex-none sm:gap-1.5 ${totalFilterCount > 0 ? 'border-amber-400/20 bg-amber-400/10 text-amber-300' : 'border-white/[0.07] bg-black/30 text-zinc-500 hover:text-white'} ${FOCUS_RING}`} aria-label="Filter search results" title="Filters">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span className="text-[10px] font-bold">Filter</span>
-                {activeFilterCount > 0 && <span className="rounded-md bg-amber-300/10 px-1.5 py-0.5 text-[8px] font-black text-amber-200">{activeFilterCount}</span>}
+                <span className="text-[10px] font-bold">Filters</span>
+                {totalFilterCount > 0 && <span className="rounded-md bg-amber-300/10 px-1.5 py-0.5 text-[8px] font-black text-amber-200">{totalFilterCount}</span>}
               </button>
 
               {(activeTab === 'movies' || activeTab === 'tv') && (
@@ -1650,15 +1992,15 @@ const SearchResults = () => {
           </div>
         </section>
 
-        {(query || genreParam) && !loading && !error && (
+        {hasBrowseContext && !loading && !error && (
           <div className="mb-3 mt-6 flex items-end justify-between gap-3 px-1 sm:mb-4 sm:mt-8">
             <div>
               <p className="text-[9px] font-black uppercase tracking-[.22em] text-zinc-700">Results</p>
-              <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'all' ? 'All matches' : activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'TV Shows' : activeTab === 'talents' ? 'Talents' : 'Members'} <span className="ml-1 text-zinc-700">{tabCounts[activeTab]}</span></h2>
+              <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'all' ? 'All matches' : activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'TV Shows' : activeTab === 'talents' ? 'People' : activeTab === 'companies' ? 'Studios & Companies' : 'Members'} <span className="ml-1 text-zinc-700">{tabCounts[activeTab]}</span></h2>
             </div>
             <div className="text-right">
-              <p className="max-w-[48vw] break-words text-[10px] font-semibold text-zinc-600 sm:max-w-none">for “{searchContext}”</p>
-              {activeFilterCount > 0 && <p className="mt-1 text-[8px] font-black uppercase tracking-[.14em] text-amber-400/70">{activeFilterLabel}</p>}
+              <p className="max-w-[48vw] break-words text-[10px] font-semibold text-zinc-600 sm:max-w-none">{query ? `for “${query}”` : genreLabel ? `for “${genreLabel}”` : hasDiscoverFilters ? 'browse filters' : ''}</p>
+              {totalFilterCount > 0 && <p className="mt-1 text-[8px] font-black uppercase tracking-[.14em] text-amber-400/70">{activeFilterLabel}{activeFilterLabel && discoverFilterCount > 0 ? ' · ' : ''}{discoverFilterCount > 0 ? `${discoverFilterCount} browse filter${discoverFilterCount === 1 ? '' : 's'}` : ''}</p>}
             </div>
           </div>
         )}
@@ -1668,10 +2010,15 @@ const SearchResults = () => {
 
           {activeTab === 'members' && membersLoading && <div role="status" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="media-skeleton h-20 rounded-2xl" />)}</div>}
           {activeTab === 'members' && membersError && <EmptyState icon={<AlertCircle className="h-5 w-5" />} title="Member search unavailable" description={membersError} tone="error" className="mt-6 min-h-[240px]" />}
-          {activeTab === 'members' && !membersLoading && !membersError && (query || genreParam) && memberResults.length > 0 && <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{memberResults.map((member) => <Link key={member.ownerUid} to={`/members/${encodeURIComponent(member.ownerUid)}`} className="group flex min-h-20 min-w-0 items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3 transition hover:border-rose-400/25 hover:bg-rose-500/[0.045]"><UserAvatar name={member.displayName || 'Cinescape Member'} photo={member.avatarUrl} mode={member.avatarUrl ? 'google' : 'initial'} className="h-12 w-12 rounded-full text-base" /><span className="min-w-0"><span className="block truncate text-sm font-bold text-zinc-100 group-hover:text-white">{member.displayName}</span><span className="mt-1 block truncate text-xs text-zinc-500">{member.username ? `@${member.username}` : 'Cinescape Member'}{member.memberSinceYear ? ` · Member since ${member.memberSinceYear}` : ''}</span></span></Link>)}</div>}
+          {activeTab === 'members' && !membersLoading && !membersError && hasBrowseContext && memberResults.length > 0 && <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{memberResults.map((member) => <Link key={member.ownerUid} to={`/members/${encodeURIComponent(member.ownerUid)}`} className="group flex min-h-20 min-w-0 items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3 transition hover:border-rose-400/25 hover:bg-rose-500/[0.045]"><UserAvatar name={member.displayName || 'Cinescape Member'} photo={member.avatarUrl} mode={member.avatarUrl ? 'google' : 'initial'} className="h-12 w-12 rounded-full text-base" /><span className="min-w-0"><span className="block truncate text-sm font-bold text-zinc-100 group-hover:text-white">{member.displayName}</span><span className="mt-1 block truncate text-xs text-zinc-500">{member.username ? `@${member.username}` : 'Cinescape Member'}{member.memberSinceYear ? ` · Member since ${member.memberSinceYear}` : ''}</span></span></Link>)}</div>}
           {activeTab === 'members' && !membersLoading && !membersError && query.trim().length >= 2 && memberResults.length === 0 && <EmptyState icon={<Search className="h-5 w-5" />} title="No members found" description="Try another name or username. Members who set their profile to Public appear here." className="mt-6 min-h-[240px]" />}
 
-          {!loading && activeTab !== 'members' && error && (
+          {activeTab === 'companies' && companiesLoading && <div role="status" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="media-skeleton h-[104px] rounded-[24px]" />)}</div>}
+          {activeTab === 'companies' && !companiesLoading && query.trim().length >= 2 && companyResults.length > 0 && <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">{companyResults.map((company) => renderCompanyCard(company))}</div>}
+          {activeTab === 'companies' && !companiesLoading && query.trim().length >= 2 && companyResults.length === 0 && <EmptyState icon={<Building2 className="h-5 w-5" />} title="No studios found" description="Try another company name or check the spelling." className="mt-6 min-h-[240px]" />}
+          {activeTab === 'companies' && query.trim().length < 2 && <EmptyState icon={<Building2 className="h-5 w-5" />} title="Search studios and companies" description="Type a studio name, then open it to see every title it made." className="mt-6 min-h-[240px]" />}
+
+          {!loading && activeTab !== 'members' && activeTab !== 'companies' && error && (
             <EmptyState
               icon={<AlertCircle className="h-5 w-5" />}
               title="Search unavailable"
@@ -1682,23 +2029,24 @@ const SearchResults = () => {
             />
           )}
 
-          {!loading && !error && activeTab !== 'members' && (query || genreParam) && activeTab === 'all' && tabCounts.all > 0 && (
+          {!loading && !error && activeTab === 'all' && hasBrowseContext && tabCounts.all > 0 && (
             <div className="mt-1">
               {renderAllSection('Films', 'movies', movies)}
               {renderAllSection('TV Shows', 'tv', tvShows)}
-              {renderAllSection('Talent', 'talents', talents)}
+              {renderAllSection('People', 'talents', talents)}
+              {renderAllSection('Studios', 'companies', query.trim().length >= 2 ? companyResults : [])}
             </div>
           )}
 
-          {!loading && !error && activeTab !== 'members' && (query || genreParam) && activeTab !== 'all' && filteredResults.length > 0 && (
+          {!loading && !error && activeTab !== 'members' && activeTab !== 'companies' && hasBrowseContext && activeTab !== 'all' && filteredResults.length > 0 && (
             <AnimatePresence mode="wait">
-              <motion.div key={`${activeTab}-${viewMode}-${statusFilters.join('-')}`} variants={CONTAINER_VARIANTS} initial="hidden" animate="visible" className={activeTab === 'talents' || viewMode === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5' : 'space-y-2.5 sm:space-y-3'}>
+              <motion.div key={`${activeTab}-${viewMode}-${statusFilters.join('-')}-${decadeFilter}-${ratingFilter}-${moodFilter}-${runtimeFilter}-${languageFilter}-${providerFilter}`} variants={CONTAINER_VARIANTS} initial="hidden" animate="visible" className={activeTab === 'talents' || viewMode === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5' : 'space-y-2.5 sm:space-y-3'}>
                 {filteredResults.map((item) => activeTab === 'talents' ? renderTalentCard(item) : viewMode === 'grid' ? renderGridCard(item) : renderListCard(item))}
               </motion.div>
             </AnimatePresence>
           )}
 
-          {!loading && !error && activeTab !== 'members' && (query || genreParam) && tabCounts[activeTab] === 0 && (
+          {!loading && !error && activeTab !== 'members' && activeTab !== 'companies' && hasBrowseContext && tabCounts[activeTab] === 0 && (
             <EmptyState
               icon={<Search className="h-[18px] w-[18px]" />}
               title="No matching results here"
@@ -1706,14 +2054,14 @@ const SearchResults = () => {
               className="mt-6 min-h-[320px] sm:mt-8"
               action={<>
                 {activeTab !== 'all' && results.length > 0 && <button type="button" onClick={() => setActiveTab('all')} className={`focus-ring min-h-11 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[10px] font-black text-zinc-300 hover:text-white ${FOCUS_RING}`}>Search all categories</button>}
-                {activeFilterCount > 0 && <button type="button" onClick={() => setStatusFilters([])} className={`focus-ring min-h-11 rounded-2xl border border-amber-400/15 bg-amber-400/[0.07] px-4 text-[10px] font-black text-amber-300 ${FOCUS_RING}`}>Clear filters</button>}
-                {suggestedCorrection && <button type="button" onClick={() => performSearch(suggestedCorrection)} className={`focus-ring min-h-11 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] px-4 text-[10px] font-black text-cyan-300 ${FOCUS_RING}`}>Try “{suggestedCorrection}”</button>}
+                {totalFilterCount > 0 && <button type="button" onClick={() => { setStatusFilters([]); clearDiscoverFilters(); }} className={`focus-ring min-h-11 rounded-2xl border border-amber-400/15 bg-amber-400/[0.07] px-4 text-[10px] font-black text-amber-300 ${FOCUS_RING}`}>Clear filters</button>}
+                {suggestedCorrection && <button type="button" onClick={() => performSearch(suggestedCorrection)} className={`focus-ring min-h-11 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] px-4 text-[10px] font-black text-cyan-300 ${FOCUS_RING}`}>Did you mean “{suggestedCorrection}”?</button>}
                 {query.split(/\s+/).filter(Boolean).length > 1 && <button type="button" onClick={() => performSearch(query.split(/\s+/)[0])} className={`focus-ring min-h-11 rounded-2xl border border-violet-400/15 bg-violet-400/[0.06] px-4 text-[10px] font-black text-violet-300 ${FOCUS_RING}`}>Browse similar titles</button>}
               </>}
             />
           )}
 
-          {!query && !genreParam && !loading && (
+          {!hasBrowseContext && !loading && (
             <div className="mt-6 space-y-5 sm:mt-8 sm:space-y-6">
               {recentSearches.length > 0 && (
                 <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.02] p-4 backdrop-blur-2xl sm:p-5">
@@ -1743,7 +2091,7 @@ const SearchResults = () => {
             </div>
           )}
 
-          {(query || genreParam) && page < totalPages && <div ref={loadMoreRef} className="flex min-h-28 items-center justify-center">{loadingMore && <div className="flex items-center gap-2.5 rounded-full border border-white/[0.09] bg-gradient-to-r from-white/[0.065] to-white/[0.025] px-4 py-2.5 text-[10px] font-semibold tracking-wide text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-xl"><Loader2 className="h-3.5 w-3.5 animate-spin text-red-400 motion-reduce:animate-none" />Loading titles</div>}</div>}
+          {hasBrowseContext && page < totalPages && <div ref={loadMoreRef} className="flex min-h-28 items-center justify-center">{loadingMore && <div className="flex items-center gap-2.5 rounded-full border border-white/[0.09] bg-gradient-to-r from-white/[0.065] to-white/[0.025] px-4 py-2.5 text-[10px] font-semibold tracking-wide text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-xl"><Loader2 className="h-3.5 w-3.5 animate-spin text-red-400 motion-reduce:animate-none" />Loading titles</div>}</div>}
         </section>
       </main>
 
@@ -1752,12 +2100,26 @@ const SearchResults = () => {
       {showFilterSheet && createPortal(
         <div className="fixed inset-0 z-[10035] flex items-end justify-center sm:items-center sm:p-5">
           <button type="button" aria-label="Close filters" onClick={() => setShowFilterSheet(false)} className="absolute inset-0 bg-[#000000]" />
-          <motion.div initial={{ y: 55, opacity: 0, scale: .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-[#000000] p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px] sm:p-5">
+          <motion.div initial={{ y: 55, opacity: 0, scale: .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[30px] border border-white/[0.12] bg-[#0a0a0d]/90 p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75),inset_0_1px_0_rgba(255,255,255,.09)] backdrop-blur-3xl sm:rounded-[30px] sm:p-5">
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
-            <div className="flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-amber-400/70">Search filters</p><h3 className="mt-1 text-base font-black text-white">{activeTab === 'talents' ? 'Talent status' : 'Library status'}</h3></div><button type="button" onClick={() => setShowFilterSheet(false)} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 ${FOCUS_RING}`} aria-label="Close filters"><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-amber-400/70">Search filters</p><h3 className="mt-1 text-base font-black text-white">{activeTab === 'talents' || activeTab === 'companies' ? 'Talent status' : 'Filters & status'}</h3></div><button type="button" onClick={() => setShowFilterSheet(false)} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 ${FOCUS_RING}`} aria-label="Close filters"><X className="h-4 w-4" /></button></div>
             <div className="mt-4">
+              {activeTab !== 'talents' && activeTab !== 'companies' && activeTab !== 'members' && (
+                <div className="mb-4 space-y-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.14em] text-zinc-400"><Compass className="h-3.5 w-3.5 text-cyan-300" /> Discover filters</p>
+                    {discoverFilterCount > 0 && <button type="button" onClick={clearDiscoverFilters} className={`min-h-8 rounded-full border border-white/[0.08] px-2.5 text-[9px] font-bold text-zinc-400 hover:text-white ${FOCUS_RING}`}>Reset</button>}
+                  </div>
+                  <FilterPills label="Runtime" icon={<Timer className="h-3 w-3 text-red-300" />} options={RUNTIME_OPTIONS} value={runtimeFilter} onChange={setRuntimeFilter} />
+                  <FilterPills label="Decade" icon={<CalendarDays className="h-3 w-3 text-amber-300" />} options={DECADE_OPTIONS} value={decadeFilter} onChange={setDecadeFilter} />
+                  <FilterPills label="Rating" icon={<Star className="h-3 w-3 text-yellow-300" />} options={RATING_OPTIONS} value={ratingFilter} onChange={setRatingFilter} />
+                  <FilterPills label="Language" icon={<Languages className="h-3 w-3 text-violet-300" />} options={LANGUAGE_OPTIONS} value={languageFilter} onChange={setLanguageFilter} />
+                  <FilterPills label={`Streaming service · ${watchRegion}`} icon={<Tv className="h-3 w-3 text-emerald-300" />} options={PROVIDER_OPTIONS} value={providerFilter} onChange={setProviderFilter} />
+                  <FilterPills label="Mood" icon={<Sparkles className="h-3 w-3 text-pink-300" />} options={MOOD_OPTIONS} value={moodFilter} onChange={setMoodFilter} />
+                </div>
+              )}
               <div className="mb-3 rounded-2xl border border-white/[0.055] bg-white/[0.025] px-3 py-2.5">
-                <p className="text-[9px] font-semibold leading-relaxed text-zinc-500">{activeTab === 'talents' ? 'Talent supports Favorite filtering.' : 'Select multiple statuses to combine them. Tap an active filter again to remove it.'}</p>
+                <p className="text-[9px] font-semibold leading-relaxed text-zinc-500">{activeTab === 'talents' ? 'Talent supports Favorite filtering.' : activeTab === 'companies' ? 'Studios do not support library filters.' : 'Select multiple statuses to combine them. Tap an active filter again to remove it.'}</p>
               </div>
               <div className="space-y-1.5">
                 {availableStatusFilters.map((filter) => {
@@ -1778,9 +2140,28 @@ const SearchResults = () => {
                   );
                 })}
               </div>
+              {(activeTab === 'all' || activeTab === 'movies' || activeTab === 'tv') && (
+                <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[linear-gradient(145deg,rgba(255,255,255,.05),rgba(255,255,255,.015))] p-3">
+                  <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.14em] text-zinc-400"><BookmarkPlus className="h-3.5 w-3.5 text-amber-300" /> Save as Smart List</p>
+                  <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">This list updates itself when new titles match these filters.</p>
+                  <div className="mt-2.5 flex gap-2">
+                    <input
+                      value={smartName}
+                      onChange={(event) => setSmartName(event.target.value)}
+                      maxLength={80}
+                      placeholder={genreLabel || query.trim() ? `${genreLabel || query.trim()} picks` : 'Smart List name'}
+                      className="min-h-10 min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-black/35 px-3 text-[11px] font-semibold text-white outline-none placeholder:text-zinc-600 focus:border-amber-300/35"
+                    />
+                    <button type="button" onClick={() => void saveAsSmartList()} disabled={savingSmart} className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-amber-300/25 bg-gradient-to-b from-amber-200 to-amber-400 px-3 text-[10px] font-black text-black transition active:scale-[.97] disabled:opacity-50 ${FOCUS_RING}`}>
+                      {savingSmart ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
+                      Save
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="mt-4 flex gap-2">
-                <button type="button" disabled={!activeFilterCount} onClick={() => toggleStatusFilter('all')} className={`min-h-11 flex-1 rounded-2xl border border-white/[0.07] bg-white/[0.035] px-4 text-[10px] font-black text-zinc-400 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-35 ${FOCUS_RING}`}>Clear</button>
-                <button type="button" onClick={() => setShowFilterSheet(false)} className={`min-h-11 flex-1 rounded-2xl border border-amber-300/20 bg-gradient-to-b from-amber-300 to-amber-500 px-4 text-[10px] font-black text-black shadow-[0_6px_18px_rgba(245,158,11,.18)] active:scale-[.99] ${FOCUS_RING}`}>Done{activeFilterCount ? ` · ${activeFilterCount}` : ''}</button>
+                <button type="button" disabled={totalFilterCount === 0} onClick={() => { toggleStatusFilter('all'); clearDiscoverFilters(); }} className={`min-h-11 flex-1 rounded-2xl border border-white/[0.07] bg-white/[0.035] px-4 text-[10px] font-black text-zinc-400 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-35 ${FOCUS_RING}`}>Clear</button>
+                <button type="button" onClick={() => setShowFilterSheet(false)} className={`min-h-11 flex-1 rounded-2xl border border-amber-300/20 bg-gradient-to-b from-amber-300 to-amber-500 px-4 text-[10px] font-black text-black shadow-[0_6px_18px_rgba(245,158,11,.18)] active:scale-[.99] ${FOCUS_RING}`}>Done{totalFilterCount ? ` · ${totalFilterCount}` : ''}</button>
               </div>
             </div>
           </motion.div>

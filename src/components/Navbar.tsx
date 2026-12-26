@@ -1,13 +1,15 @@
 import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, Tv, User, Loader2, AlertCircle, SearchX, ListPlus, ListChecks, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, BookmarkCheck, Check, Activity, Keyboard } from 'lucide-react';
+import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, User, Loader2, AlertCircle, SearchX, ListPlus, ListChecks, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, BookmarkCheck, Check, Activity, Keyboard } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import { getAuth, signOut } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from '../components/UserAvatar.tsx';
 import FounderBadge from '../components/FounderBadge.tsx';
+import NotificationBell from '../components/NotificationBell.tsx';
 import { isFounderUid } from '../config/founder.ts';
 import { PublicProfileRecord, searchPublicProfiles } from '../services/socialService.ts';
 
@@ -71,6 +73,7 @@ const Navbar: React.FC = () => {
   const searchRef = useRef<HTMLInputElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef(0);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!user?.uid) { setPhotoUrl(null); setProfileName(''); setAvatarMode('initial'); return; }
@@ -101,6 +104,16 @@ const Navbar: React.FC = () => {
   useEffect(() => {
     if (searchOpen) requestAnimationFrame(() => searchRef.current?.focus());
   }, [searchOpen]);
+
+  useEffect(() => {
+    const onQuickSearch = () => {
+      setIsTrayOpen(false);
+      setProfileOpen(false);
+      setSearchOpen(true);
+    };
+    window.addEventListener('cinescape:search', onQuickSearch);
+    return () => window.removeEventListener('cinescape:search', onQuickSearch);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -491,15 +504,62 @@ const Navbar: React.FC = () => {
                 <button type="button" disabled={actionBusy === 'favourite-talent:' + String(result.id)} onClick={() => void toggleTalentFavorite(result)} aria-pressed={isTalentFavorite} aria-label={isTalentFavorite ? `Remove ${result.name || result.title} from Favorites` : `Add ${result.name || result.title} to Favorites`} title={isTalentFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={actionButton}><Heart className={`h-4 w-4 shrink-0 transition-colors duration-200 ${isTalentFavorite ? 'fill-current text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)]' : 'text-zinc-400 group-hover/btn:text-red-400'}`} /></button>
               </div>}
             </div>
-            {isTitle && listPickerKey === key && <div className="mx-2.5 mb-2 rounded-xl border border-white/10 bg-black/45 p-2">
-              <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Manage list</p>
-              {folderOptions.length
-                ? folderOptions.map((folder) => <button key={folder.id} type="button" disabled={Boolean(actionBusy)} onClick={() => void toggleFolderItem(result, folder)} aria-pressed={Boolean(folderMember[folder.id])} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-zinc-300 transition-colors hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60">
-                  <span className={folderMember[folder.id] ? 'flex h-4 w-4 items-center justify-center rounded border border-emerald-400/40 bg-emerald-400/15 text-emerald-300' : 'flex h-4 w-4 items-center justify-center rounded border border-white/15 text-transparent'}><Check className="h-3 w-3" /></span>
-                  <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-                </button>)
-                : <p className="px-1 py-1 text-[11px] text-zinc-500">No custom lists yet. Create one in My List.</p>}
-            </div>}
+                        {isTitle && <AnimatePresence initial={false}>
+              {listPickerKey === key && <motion.div
+                key="list-picker"
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -6, scale: 0.98 }}
+                animate={reduceMotion ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0, scale: 1 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4, scale: 0.98 }}
+                transition={reduceMotion ? { duration: 0.15 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformOrigin: 'top center' }}
+                className="overflow-hidden"
+              >
+                <div className="relative mx-2 mb-2 overflow-hidden rounded-[20px] border border-white/[0.12] bg-[#0c0d10]/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_45px_-18px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150">
+                  <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+                  <div className="pointer-events-none absolute -top-16 right-4 h-28 w-40 rounded-full bg-fuchsia-500/20 blur-3xl" />
+                  <div className="relative flex items-center gap-2 px-3 pb-2 pt-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-fuchsia-500 to-violet-600 text-white shadow-[0_2px_10px_rgba(217,70,239,0.45)]">
+                      <ListChecks className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                    </span>
+                    <span className="flex-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-300">Manage list</span>
+                    {folderOptions.length > 0 && <span className="rounded-full border border-fuchsia-400/20 bg-fuchsia-500/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-fuchsia-200">{folderOptions.filter((folder) => folderMember[folder.id]).length}/{folderOptions.length}</span>}
+                  </div>
+                  <div className="relative space-y-0.5 px-1.5 pb-1.5">
+                    {folderOptions.length
+                      ? folderOptions.map((folder, index) => {
+                        const selected = Boolean(folderMember[folder.id]);
+                        return <motion.button
+                          key={folder.id}
+                          type="button"
+                          disabled={Boolean(actionBusy)}
+                          onClick={() => void toggleFolderItem(result, folder)}
+                          aria-pressed={selected}
+                          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.22, delay: reduceMotion ? 0 : 0.04 + index * 0.035, ease: [0.22, 1, 0.36, 1] }}
+                          whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                          className={`group flex min-h-[44px] w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-fuchsia-400/60 disabled:opacity-60 ${selected ? 'bg-gradient-to-r from-fuchsia-500/[0.22] via-violet-500/[0.12] to-transparent text-white ring-1 ring-inset ring-fuchsia-400/25' : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'}`}
+                        >
+                          <motion.span
+                            whileTap={reduceMotion ? undefined : { scale: 0.82 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 26, mass: 0.7 }}
+                            className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[8px] transition-[background-color,border-color,box-shadow] duration-200 ${selected ? 'border border-fuchsia-300/60 bg-gradient-to-br from-fuchsia-500 to-violet-600 text-white shadow-[0_2px_12px_rgba(217,70,239,0.55)]' : 'border border-white/20 bg-white/[0.04] text-transparent group-hover:border-fuchsia-400/50 group-hover:bg-fuchsia-500/10'}`}
+                          >
+                            <Check className={`h-3.5 w-3.5 stroke-[3.5] transition-all duration-200 ${selected ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`} aria-hidden="true" />
+                          </motion.span>
+                          <span className={`min-w-0 flex-1 truncate transition-colors duration-200 ${selected ? 'font-semibold' : ''}`}>{folder.name}</span>
+                          <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-[0.1em] transition-all duration-200 ${selected ? 'translate-x-0 text-fuchsia-300 opacity-100' : 'translate-x-1 text-zinc-500 opacity-0 group-hover:opacity-60'}`}>In list</span>
+                        </motion.button>;
+                      })
+                      : <div className="flex flex-col items-center gap-1.5 px-3 py-4 text-center">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-500"><ListPlus className="h-4 w-4" aria-hidden="true" /></span>
+                        <p className="text-[12px] font-medium text-zinc-300">No custom lists yet</p>
+                        <p className="text-[11px] text-zinc-500">Create one in My List to group titles here.</p>
+                      </div>}
+                  </div>
+                </div>
+              </motion.div>}
+            </AnimatePresence>}
           </div>;
         })}
       </div>
@@ -511,6 +571,9 @@ const Navbar: React.FC = () => {
     { label: 'Watched', detail: 'Your viewing history', icon: Eye, path: '/history' },
     { label: 'Watchlist', detail: 'Your watchlist', icon: Bookmark, path: '/watchlist' },
     { label: 'Favorites', detail: 'Loved it', icon: Heart, path: '/favourites' },
+    { label: 'Film Diary', detail: 'Notes, stats & Year in Film', icon: Film, path: '/diary' },
+    { label: 'Franchises', detail: 'Release & story watch order', icon: Clapperboard, path: '/franchises' },
+    { label: 'Community', detail: 'Polls & weekly club pick', icon: Users, path: '/community' },
     { label: "Director's Cut", detail: 'Cinematic lineage map', icon: Clapperboard, path: '/directors-cut' }
   ];
 
@@ -533,6 +596,7 @@ const Navbar: React.FC = () => {
             })}
           </div>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <NotificationBell />
             <button type="button" onClick={() => { setIsTrayOpen(v => !v); setSearchOpen(false); setProfileOpen(false); }} aria-label={isTrayOpen ? 'Close menu' : 'Open menu'} aria-expanded={isTrayOpen} className="press-sm flex h-11 w-11 items-center justify-center rounded-full text-zinc-200 transition hover:bg-black/60 lg:hidden">{isTrayOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
             <div ref={profileRef} className="relative">
               <button type="button" onClick={() => { setProfileOpen(v => !v); setIsTrayOpen(false); setSearchOpen(false); }} aria-label="Account menu" aria-expanded={profileOpen} className="press-sm flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-black/70 transition hover:border-white/40">
@@ -560,6 +624,11 @@ const Navbar: React.FC = () => {
           <div className="relative space-y-1">
             {navItems.map(item => { const active = location.pathname === item.path; return <Link key={item.path} to={item.path} onClick={closePanels} className={`flex items-center gap-4 rounded-xl px-3 py-2.5 text-[14px] transition ${active ? 'border border-red-400/20 bg-gradient-to-r from-red-500/15 to-white/[0.035] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]' : 'border border-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}><item.icon className={`h-[19px] w-[19px] ${active ? 'text-red-500' : ''}`} /><span>{item.label}</span>{active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-red-500" />}</Link>; })}
           </div>
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            <Link to="/diary" onClick={closePanels} className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.035] px-2 py-2.5 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/[0.07] hover:text-white"><Film className="h-3.5 w-3.5" />Diary</Link>
+            <Link to="/franchises" onClick={closePanels} className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.035] px-2 py-2.5 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/[0.07] hover:text-white"><Clapperboard className="h-3.5 w-3.5" />Franchises</Link>
+            <Link to="/community" onClick={closePanels} className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.035] px-2 py-2.5 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/[0.07] hover:text-white"><Users className="h-3.5 w-3.5" />Community</Link>
+          </div>
           <div className="my-2 h-px bg-white/10" />
           <button type="button" onClick={() => { closePanels(); window.dispatchEvent(new CustomEvent('cinescape:shortcuts')); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] text-zinc-400 hover:bg-white/5 hover:text-white"><Keyboard className="h-[18px] w-[18px]" /><span>Keyboard shortcuts</span><span className="ml-auto rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-500">?</span></button>
           <Link to="/profile" onClick={closePanels} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] text-zinc-300 hover:bg-white/5 hover:text-white"><UserAvatar name={profileName || getGoogleName(user)} photo={photoUrl} mode={avatarMode} className="h-8 w-8 rounded-full text-sm" /><span className="min-w-0 flex-1 truncate font-medium">{profileName || user?.displayName || user?.email?.split("@")[0] || "Profile"}</span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" /></Link>
@@ -579,8 +648,8 @@ const Navbar: React.FC = () => {
             <form onSubmit={handleSearch} className="flex items-center gap-2 border-b border-white/10 pb-3">
               <Search className="ml-2 h-5 w-5 shrink-0 text-zinc-500" />
               <input ref={searchRef} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search titles or jump to..." aria-label="Search movies, series and talents" className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[15px] text-white outline-none placeholder:text-zinc-500" />
-              {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="rounded-full p-2 text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>}
-              <button type="button" onClick={() => setSearchOpen(false)} aria-label="Close search" className="rounded-full p-2 text-zinc-400 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
+              {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search text" title="Clear search text" className="flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-zinc-400 transition hover:bg-white/[0.07] hover:text-white"><X className="h-3.5 w-3.5" /><span className="hidden sm:inline">Clear</span></button>}
+              <button type="button" onClick={() => setSearchOpen(false)} aria-label="Close search" title="Close search (Esc)" className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 text-[11px] font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition hover:bg-white/[0.16] active:scale-95"><span>Close</span><X className="h-3.5 w-3.5" /></button>
             </form>
             <div className="relative max-h-[min(75dvh,650px)] overflow-y-auto overscroll-contain pt-2">
               {!searchQuery.trim() ? <div className="space-y-0.5">{quickLinks.map(link => <Link key={link.label} to={link.path} onClick={closePanels} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-zinc-400 transition hover:bg-white/5 hover:text-white"><link.icon className="h-[17px] w-[17px]" /><span>{link.label}</span><span className="ml-auto text-xs text-zinc-600">{link.detail}</span></Link>)}</div> : <div className="relative min-h-[80px] pb-2"><SearchDropdownContent /></div>}

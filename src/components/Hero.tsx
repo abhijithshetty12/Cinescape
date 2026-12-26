@@ -44,7 +44,11 @@ const SLIDE_VARIANTS = {
   }),
 };
 
-const Hero = () => {
+interface HeroProps {
+  onBackdropChange?: (url: string) => void;
+}
+
+const Hero = ({ onBackdropChange }: HeroProps) => {
   const [currentMovie, setCurrentMovie] = useState(0);
   const [trendingMovies, setTrendingMovies] = useState<Movie[]>([]);
   const [direction, setDirection] = useState(1);
@@ -144,6 +148,10 @@ const Hero = () => {
 
   const movie: Movie | undefined = trendingMovies[currentMovie];
   const backdropUrl = movie?.backdrop_path ? `https://image.tmdb.org/t/p/original${movie.backdrop_path}` : "";
+
+  useEffect(() => {
+    if (backdropUrl && onBackdropChange) onBackdropChange(backdropUrl);
+  }, [backdropUrl, onBackdropChange]);
   const textlessPosterUrl = movie?.textlessPosterPath 
     ? `https://image.tmdb.org/t/p/original${movie.textlessPosterPath}` 
     : (movie?.poster_path ? `https://image.tmdb.org/t/p/original${movie.poster_path}` : "");

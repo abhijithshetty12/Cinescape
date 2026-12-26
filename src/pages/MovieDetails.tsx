@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { moviePath, readMediaId } from '../utils/routes.ts';
 import axios from 'axios';
-import { Star, Calendar, Clock, DollarSign, Bookmark, ThumbsDown, ThumbsUp, BookmarkCheck, TvMinimalPlay, ImageOff, Check, Plus, Loader2, Users, Award, MessageCircle, MoreHorizontal, Edit2, Trash2, Quote, Lock, Send, SquarePen, Share2, Heart, ListChecks, RotateCcw, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, X, CheckCheck, Info, ExternalLink, Pencil, Settings2, Bell, EyeOff, ArrowUpRight, Download, Clapperboard, Sparkles, Film, Image as ImageIcon } from 'lucide-react';
+import { Star, Calendar, DollarSign, Bookmark, ThumbsDown, ThumbsUp, BookmarkCheck, TvMinimalPlay, ImageOff, Check, Plus, Loader2, Users, Award, MessageCircle, MoreHorizontal, Edit2, Trash2, Quote, Lock, Send, SquarePen, Share2, Heart, ListChecks, RotateCcw, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, X, CheckCheck, Info, ExternalLink, Pencil, Settings2, Bell, EyeOff, ArrowUpRight, Download, Clapperboard, Sparkles, Film, Image as ImageIcon, Play } from 'lucide-react';
+import { HiCalendarDays, HiClock, HiFilm, HiGlobeAlt, HiPlayCircle, HiShieldCheck, HiSignal, HiStar, HiVideoCamera } from 'react-icons/hi2';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import { getAuth } from 'firebase/auth';
@@ -21,9 +22,13 @@ import { enqueueWatchlistOp, registerWatchlistSync } from '../utils/watchlistQue
 import { getMovieEmbedUrls, PlayerSource } from '../utils/playerSources.ts';
 import PlayerControl from '../components/PlayerControl.tsx';
 import MovieCollection from '../components/MovieCollection.tsx';
+import WatchAlertButton from '../components/WatchAlertButton.tsx';
+import ReviewReplies from '../components/ReviewReplies.tsx';
+import { countryLabel, getWatchRegion } from '../services/region.ts';
 import SimilarTitles from '../components/SimilarTitles.tsx';
 import ProductionMediaTrailers from '../components/ProductionMediaTrailers.tsx';
 import MediaRating from '../components/MediaRating.tsx';
+import MediaInfoSheet, { MediaInfoSection, MediaInfoRow, MediaInfoBlock, MediaInfoChip } from '../components/MediaInfoSheet.tsx';
 
 const TMDB_KEY = TMDB_API_KEY;
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
@@ -1493,6 +1498,13 @@ const formatRuntime = (minutes: number) => {
   return `${mins}m`;
 };
 
+const formatReleaseDate = (value?: string) => {
+  if (!value) return '—';
+  const date = new Date(`${value}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+};
+
 const buildCalendarDays = (month: Date) => {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const start = new Date(first);
@@ -2338,6 +2350,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
   const [crew, setCrew] = useState<any[]>([]);
   const [movieParts, setMovieParts] = useState<any[]>([]);
   const [collectionName, setCollectionName] = useState<string | null>(null);
+  const [collectionId, setCollectionId] = useState<number | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     type: 'success' | 'error' | 'info';
@@ -2354,7 +2367,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
   const [showMyListPicker, setShowMyListPicker] = useState(false);
   const [isUpdatingLibrary, setIsUpdatingLibrary] = useState(false);
   const [showMovieInfo, setShowMovieInfo] = useState(false);
-  const [providerRegion, setProviderRegion] = useState('IN');
+  const [providerRegion, setProviderRegion] = useState(() => getWatchRegion());
   const [showTrailerPreview, setShowTrailerPreview] = useState(false);
   const [reviewSpoiler, setReviewSpoiler] = useState(false);
   const [revealOwnSpoiler, setRevealOwnSpoiler] = useState(false);
@@ -2734,6 +2747,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
 
         if (data.belongs_to_collection?.id) {
           setCollectionName(data.belongs_to_collection.name);
+          setCollectionId(Number(data.belongs_to_collection.id));
           const colResp = await axios.get(
             `https://api.themoviedb.org/3/collection/${data.belongs_to_collection.id}?api_key=${TMDB_KEY}`,
           );
@@ -2745,6 +2759,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
           );
         } else {
           setCollectionName(null);
+          setCollectionId(null);
           setMovieParts([]);
         }
       } catch {
@@ -2829,6 +2844,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
           title: movieDetails.title,
           posterPath: movieDetails.poster_path,
           releaseDate: movieDetails.release_date,
+          genres: Array.isArray(movieDetails.genres) ? movieDetails.genres.map((genre: any) => String(genre?.name || '')).filter(Boolean) : [],
           addedAt: serverTimestamp(),
         }, { merge: true });
         showToast('Added to favourites', 'success');
@@ -3167,6 +3183,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
   if (error || !movieDetails) return <p className="text-center text-red-500 py-20">{error}</p>;
 
   const language = LANGUAGE_MAP[movieDetails.language] ?? movieDetails.language ?? 'Unknown';
+  const releaseDateLabel = formatReleaseDate(movieDetails.release_date);
   const boxOffice = movieDetails.boxOffice
     ? `$${Number(movieDetails.boxOffice).toLocaleString()}`
     : 'N/A';
@@ -3192,10 +3209,11 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
   const circumference = 2 * Math.PI * r;
   const gapPx = 4;
 
+  const preferredRegion = getWatchRegion();
   const providerRegions = Object.keys(movieDetails.watchProviders || {}).filter((code) => {
     const region = movieDetails.watchProviders?.[code];
     return region?.flatrate?.length || region?.rent?.length || region?.buy?.length;
-  }).sort((a, b) => (a === 'IN' ? -1 : b === 'IN' ? 1 : a.localeCompare(b)));
+  }).sort((a, b) => (a === preferredRegion ? -1 : b === preferredRegion ? 1 : a.localeCompare(b)));
   const effectiveProviderRegion = providerRegions.includes(providerRegion) ? providerRegion : (providerRegions[0] || providerRegion);
   const selectedProviders = movieDetails.watchProviders?.[effectiveProviderRegion] || {};
   const latestWatch = currentWatchDates[currentWatchDates.length - 1] || null;
@@ -3346,44 +3364,85 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
         document.body,
       )}
 
-      {showMovieInfo && createPortal(
-        <div className="fixed inset-0 z-[10045] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close movie information" onClick={() => setShowMovieInfo(false)} className="absolute inset-0 bg-black/72 backdrop-blur-xl" />
-          <motion.div initial={{ opacity: 0, y: 38, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="relative z-10 flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[34px] border border-white/10 bg-zinc-950/95 shadow-[0_30px_100px_rgba(0,0,0,0.8)] backdrop-blur-3xl sm:rounded-[34px]">
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
-            <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-4 sm:px-6 sm:py-5">
-              <div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-600">Movie Information</p><h2 className="mt-1 truncate text-lg font-black text-white">{movieDetails.title}</h2></div>
-              <button type="button" onClick={() => setShowMovieInfo(false)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-400 transition hover:text-white"><X className="h-4 w-4" /></button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-              <section>
-                <p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">General</p>
-                <div className="grid grid-cols-2 gap-x-7 gap-y-5">
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Release Date</p><p className="mt-1 text-sm font-bold text-zinc-200">{movieDetails.release_date ? formatWatchDate(`${movieDetails.release_date}T12:00:00`) : 'Unknown'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Runtime</p><p className="mt-1 text-sm font-bold text-zinc-200">{formatRuntime(movieDetails.runtime)}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Status</p><p className="mt-1 text-sm font-bold text-zinc-200">{movieDetails.status || 'Unknown'}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Original Language</p><p className="mt-1 text-sm font-bold text-zinc-200">{language}</p></div>
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Certification</p><p className="mt-1 text-sm font-bold text-zinc-200">{movieDetails.certification || 'NR'}</p></div>
-                  <div className="col-span-2"><p className="text-[10px] font-semibold text-zinc-600">Original Title</p><p className="mt-1 text-sm font-bold text-zinc-200">{movieDetails.original_title || movieDetails.title}</p></div>
-                </div>
-                <div className="mt-5 flex flex-wrap gap-2">{genres.map((genre) => <span key={genre.id} className="rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300">{genre.name}</span>)}</div>
-              </section>
-              <div className="my-6 h-px bg-white/[0.07]" />
-              <section>
-                <p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">Production</p>
-                <div className="space-y-4">
-                  <div><p className="text-[10px] font-semibold text-zinc-600">Director</p>{movieDetails.directorId ? <Link to={`/talent/${movieDetails.directorId}`} onClick={() => setShowMovieInfo(false)} className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-zinc-200 transition hover:text-amber-300">{movieDetails.director}<ChevronRight className="h-3.5 w-3.5" /></Link> : <p className="mt-1 text-sm font-bold text-zinc-200">{movieDetails.director}</p>}</div>
-                  {!!movieDetails.productionCountries?.length && <div><p className="text-[10px] font-semibold text-zinc-600">Countries</p><div className="mt-2 flex flex-wrap gap-2">{movieDetails.productionCountries.map((country) => <span key={country.iso_3166_1} className="inline-flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300"><span className="text-base leading-none" role="img" aria-label={`${country.name} flag`}>{countryFlag(country.iso_3166_1)}</span><span>{country.name}</span></span>)}</div></div>}
-                  {!!movieDetails.productionCompanies?.length && <div><p className="text-[10px] font-semibold text-zinc-600">Companies</p><div className="mt-2 flex flex-wrap gap-2">{movieDetails.productionCompanies.map((company) => <span key={company.id} className="rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300">{company.name}</span>)}</div></div>}
-                </div>
-              </section>
-              {!!movieDetails.releases?.length && <><div className="my-6 h-px bg-white/[0.07]" /><section><p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">Releases</p><div className="space-y-2">{movieDetails.releases.filter((release, index, array) => release.release_date && array.findIndex((item) => item.iso_3166_1 === release.iso_3166_1 && item.release_date === release.release_date && item.type === release.type) === index).slice(0, 8).map((release, index) => <div key={`${release.iso_3166_1}-${release.release_date}-${index}`} className="flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-3"><span className="text-xl">{countryFlag(release.iso_3166_1)}</span><div className="min-w-0 flex-1"><p className="text-xs font-bold text-zinc-200">{release.iso_3166_1}</p><p className="mt-0.5 text-[10px] text-zinc-500">{release.release_date ? formatWatchDate(release.release_date) : ''} · {releaseTypeLabel(release.type)}</p></div>{release.certification && <span className="rounded-lg border border-white/[0.07] bg-black/30 px-2 py-1 text-[9px] font-black text-zinc-400">{release.certification}</span>}</div>)}</div></section></>}
-              {(movieDetails.imdb_id || movieDetails.homepage) && <><div className="my-6 h-px bg-white/[0.07]" /><section><p className="mb-4 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-600">Links</p><div className="flex flex-wrap gap-2">{movieDetails.imdb_id && <a href={`https://www.imdb.com/title/${movieDetails.imdb_id}/`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300 hover:text-white">IMDb<ExternalLink className="h-3.5 w-3.5" /></a>}{movieDetails.homepage && <a href={movieDetails.homepage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-xs font-bold text-zinc-300 hover:text-white">Official Site<ExternalLink className="h-3.5 w-3.5" /></a>}</div></section></>}
-            </div>
-          </motion.div>
-        </div>,
-        document.body,
-      )}
+      <MediaInfoSheet open={showMovieInfo} onClose={() => setShowMovieInfo(false)} eyebrow="Movie Information" title={movieDetails.title}>
+        <MediaInfoSection title="General" delay={0.06}>
+          <MediaInfoRow icon={<HiCalendarDays className="h-4 w-4" />} label="Release Date">
+            {movieDetails.release_date ? formatReleaseDate(movieDetails.release_date) : 'Unknown'}
+          </MediaInfoRow>
+          <MediaInfoRow icon={<HiClock className="h-4 w-4" />} label="Runtime">{formatRuntime(movieDetails.runtime)}</MediaInfoRow>
+          <MediaInfoRow icon={<HiSignal className="h-4 w-4" />} label="Status">{movieDetails.status || 'Unknown'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiStar size={16} className="text-amber-400" aria-hidden="true" />} label="TMDB Rating">{movieDetails.vote_average.toFixed(1)} / 10</MediaInfoRow>
+          <MediaInfoRow icon={<HiGlobeAlt className="h-4 w-4" />} label="Original Language">{language}</MediaInfoRow>
+          <MediaInfoRow icon={<HiShieldCheck className="h-4 w-4" />} label="Certification">{movieDetails.certification || 'NR'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiFilm className="h-4 w-4" />} label="Original Title">{movieDetails.original_title || movieDetails.title}</MediaInfoRow>
+          {genres.length > 0 && (
+            <MediaInfoBlock icon={<HiFilm className="h-3.5 w-3.5" />} label="Genres">
+              {genres.map((genre) => <MediaInfoChip key={genre.id}>{genre.name}</MediaInfoChip>)}
+            </MediaInfoBlock>
+          )}
+        </MediaInfoSection>
+
+        <MediaInfoSection title="Production" delay={0.12}>
+          <MediaInfoRow icon={<HiVideoCamera className="h-4 w-4" />} label="Director">
+            {movieDetails.directorId ? (
+              <Link to={`/talent/${movieDetails.directorId}`} onClick={() => setShowMovieInfo(false)} className="inline-flex items-center gap-1 transition-colors duration-200 hover:text-amber-300">
+                {movieDetails.director}
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              movieDetails.director || 'Unknown'
+            )}
+          </MediaInfoRow>
+          {!!movieDetails.productionCountries?.length && (
+            <MediaInfoBlock icon={<HiGlobeAlt className="h-3.5 w-3.5" />} label="Countries">
+              {movieDetails.productionCountries.map((country) => (
+                <MediaInfoChip key={country.iso_3166_1}>
+                  <span className="text-base leading-none" role="img" aria-label={`${country.name} flag`}>{countryFlag(country.iso_3166_1)}</span>
+                  {country.name}
+                </MediaInfoChip>
+              ))}
+            </MediaInfoBlock>
+          )}
+          {!!movieDetails.productionCompanies?.length && (
+            <MediaInfoBlock icon={<HiFilm className="h-3.5 w-3.5" />} label="Companies">
+              {movieDetails.productionCompanies.map((company) => <MediaInfoChip key={company.id}>{company.name}</MediaInfoChip>)}
+            </MediaInfoBlock>
+          )}
+        </MediaInfoSection>
+
+        {!!movieDetails.releases?.length && (
+          <MediaInfoSection title="Releases" delay={0.18}>
+            {movieDetails.releases.filter((release, index, array) => release.release_date && array.findIndex((item) => item.iso_3166_1 === release.iso_3166_1 && item.release_date === release.release_date && item.type === release.type) === index).slice(0, 8).map((release, index) => (
+              <MediaInfoRow key={`${release.iso_3166_1}-${release.release_date}-${index}`} icon={<span className="text-lg leading-none" role="img" aria-label={`${release.iso_3166_1} flag`}>{countryFlag(release.iso_3166_1)}</span>} label={release.iso_3166_1}>
+                <span className="flex flex-wrap items-center gap-2">
+                  {release.release_date ? formatReleaseDate(release.release_date) : 'Unknown'}
+                  <span className="text-[11px] font-medium text-zinc-500">· {releaseTypeLabel(release.type)}</span>
+                  {release.certification && <span className="rounded-lg border border-white/[0.08] bg-black/30 px-2 py-0.5 text-[9px] font-black text-zinc-300">{release.certification}</span>}
+                </span>
+              </MediaInfoRow>
+            ))}
+          </MediaInfoSection>
+        )}
+
+        {(movieDetails.imdb_id || movieDetails.homepage) && (
+          <MediaInfoSection title="Links" delay={0.24}>
+            {movieDetails.imdb_id && (
+              <a href={`https://www.imdb.com/title/${movieDetails.imdb_id}/`} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3.5 transition-colors duration-200 hover:bg-white/[0.04]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.05] text-zinc-300"><ExternalLink className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500">IMDb</p><p className="mt-0.5 text-sm font-bold text-zinc-100">Open title page</p></div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
+              </a>
+            )}
+            {movieDetails.homepage && (
+              <a href={movieDetails.homepage} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3.5 transition-colors duration-200 hover:bg-white/[0.04]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.05] text-zinc-300"><ExternalLink className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500">Official Site</p><p className="mt-0.5 text-sm font-bold text-zinc-100">Open website</p></div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
+              </a>
+            )}
+          </MediaInfoSection>
+        )}
+      </MediaInfoSheet>
 
       {showTrailerPreview && movieDetails.trailers?.[0] && createPortal(
         <div className="fixed inset-0 z-[10080] flex items-center justify-center bg-black/90 p-3 backdrop-blur-2xl">
@@ -3458,11 +3517,26 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
             </div>
 
             <div className="flex-1 flex flex-col justify-end w-full text-center md:text-left order-2 md:order-none">
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.3 }}
+                className="mb-3 hidden items-center gap-2 text-[13px] font-medium text-zinc-400 md:flex"
+              >
+                <span className="inline-flex items-center gap-1.5"><HiCalendarDays className="h-4 w-4 text-zinc-500" />{releaseDateLabel}</span>
+                {movieDetails.trailers?.[0] && (
+                  <>
+                    <span className="text-zinc-700">·</span>
+                    <button type="button" onClick={() => setShowTrailerPreview(true)} className="inline-flex items-center gap-1.5 font-semibold text-zinc-200 underline-offset-4 transition hover:text-red-300 hover:underline"><HiPlayCircle className="h-4 w-4 text-zinc-500" />Trailer</button>
+                  </>
+                )}
+              </motion.div>
+
               <motion.h1
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
-                className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black mb-3 leading-tight tracking-tight"
+                className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black mb-3 leading-[1.05] tracking-tight"
               >
                 <span className="bg-gradient-to-r from-white via-gray-100 to-gray-300 bg-clip-text text-transparent">
                   {movieDetails.title}
@@ -3473,73 +3547,50 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.45 }}
-                className="mb-4"
+                className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] font-medium text-zinc-300 sm:text-sm md:justify-start"
               >
-                <div className="flex items-center justify-center gap-2 text-[15px] font-semibold text-zinc-300 md:hidden">
-                  <span>{movieDetails.release_date?.slice(0, 4) || '—'}</span>
-                  <span className="text-zinc-600">•</span>
-                  <span>{formatRuntime(movieDetails.runtime)}</span>
-                  <span className="text-zinc-600">•</span>
-                  <span>{language}</span>
-                  {movieDetails.certification && <><span className="text-zinc-600">•</span><span>{movieDetails.certification}</span></>}
-                  <button
-                    type="button"
-                    onClick={() => setShowMovieInfo(true)}
-                    className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
-                    title="Movie information"
-                    aria-label="Movie information"
-                  >
-                    <Info className="h-[19px] w-[19px] stroke-[2.2]" />
-                  </button>
-                </div>
-
-                <div className="mt-3 flex items-center justify-center md:hidden">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.045] px-3 py-1.5 backdrop-blur-md">
-                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                    <span className="text-sm font-bold text-white">{movieDetails.vote_average.toFixed(1)}</span>
-                    <span className="text-[10px] font-semibold text-zinc-500">TMDB</span>
-                  </div>
-                </div>
-
-                <div className="hidden flex-wrap items-center gap-2 md:flex">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10">
-                    <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <span className="text-white font-semibold text-sm">{movieDetails.vote_average.toFixed(1)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10">
-                    <Clock className="w-4 h-4 text-blue-500" />
-                    <span className="text-white/80 font-medium text-sm">{formatRuntime(movieDetails.runtime)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10">
-                    <Calendar className="w-4 h-4 text-green-500" />
-                    <span className="text-white/80 font-medium text-sm">{movieDetails.release_date}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowMovieInfo(true)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 backdrop-blur-md transition hover:border-white/20 hover:bg-white/10 hover:text-white"
-                    title="Movie information"
-                    aria-label="Movie information"
-                  >
-                    <Info className="h-4 w-4" />
-                  </button>
-                </div>
+                <span className="inline-flex items-center gap-1.5"><HiClock className="h-4 w-4 text-zinc-500" />{formatRuntime(movieDetails.runtime)}</span>
+                {movieDetails.genres.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5"><HiFilm className="h-4 w-4 text-zinc-500" />{movieDetails.genres.map((genre) => genre.name).join(', ')}</span>
+                )}
               </motion.div>
 
               <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.5 }}
-                className="flex flex-wrap justify-center md:justify-start gap-2 mb-6"
+                transition={{ duration: 0.55, delay: 0.48 }}
+                className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[13px] text-zinc-400 sm:text-sm md:justify-start"
               >
-                {movieDetails.genres.map((g) => (
-                  <span
-                    key={g.id}
-                    className="px-3 py-1.5 rounded-full bg-white/5 backdrop-blur-md border border-white/10 text-xs font-medium text-white/80 hover:bg-white/10 hover:text-white transition-all duration-300"
-                  >
-                    {g.name}
+                {movieDetails.director && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <HiVideoCamera className="h-4 w-4 text-zinc-500" />
+                    <span>Directed by</span>
+                    {movieDetails.directorId ? (
+                      <Link to={`/talent/${movieDetails.directorId}`} className="font-semibold text-zinc-200 transition-colors hover:text-amber-300">{movieDetails.director}</Link>
+                    ) : (
+                      <span className="font-semibold text-zinc-200">{movieDetails.director}</span>
+                    )}
                   </span>
-                ))}
+                )}
+                <span className="inline-flex items-center gap-1.5 md:hidden"><HiCalendarDays className="h-4 w-4 text-zinc-500" />{releaseDateLabel}</span>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.5 }}
+                className="mb-5 mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[11px] font-medium text-zinc-500 md:justify-start"
+              >
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1"><HiStar size={13} className="text-amber-400" aria-hidden="true" /><span className="font-bold text-zinc-100">{movieDetails.vote_average.toFixed(1)}</span><span>/10</span><span className="text-zinc-500">TMDB</span></span>
+                <button
+                  type="button"
+                  onClick={() => setShowMovieInfo(true)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
+                  title="Movie information"
+                  aria-label="Movie information"
+                >
+                  <Info className="h-4 w-4" />
+                </button>
               </motion.div>
 
               {isUpcoming && (
@@ -3551,10 +3602,36 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.6 }}
-                className="flex w-full justify-center md:flex-nowrap md:items-center md:justify-start md:gap-2 lg:gap-2.5"
+                transition={{ duration: 0.6, delay: 0.55 }}
+                className="mb-4 flex w-full flex-nowrap items-center justify-center gap-2.5 md:w-auto md:justify-start"
               >
-                <div className="relative flex max-w-full items-center gap-1.5 overflow-hidden rounded-[30px] border border-white/[0.12] bg-black/60 p-2 shadow-[0_18px_46px_rgba(0,0,0,0.50),inset_0_1px_1px_rgba(255,255,255,0.09)] backdrop-blur-2xl md:contents md:overflow-visible">
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('watch-now')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="group inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-red-400/40 bg-gradient-to-r from-red-600 to-orange-500 px-6 text-sm font-bold text-white shadow-[0_10px_28px_rgba(239,68,68,0.35),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-300 hover:from-red-500 hover:to-orange-400 active:scale-95"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Watch Now
+                </button>
+                {collectionName && (
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('franchise')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium text-zinc-400 transition-colors duration-200 hover:bg-white/[0.06] hover:text-amber-200 active:scale-95"
+                  >
+                    <Clapperboard className="h-3.5 w-3.5 text-amber-300/80" />
+                    Explore Franchise
+                  </button>
+                )}
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.6 }}
+                className="flex w-full justify-center md:justify-start"
+              >
+                <div className="relative flex items-center gap-1.5 rounded-[30px] border border-white/[0.12] bg-black/60 p-2 shadow-[0_18px_46px_rgba(0,0,0,0.50),inset_0_1px_1px_rgba(255,255,255,0.09)] backdrop-blur-2xl md:flex-wrap md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
                   <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent md:hidden" />
 
                   <WatchedButton
@@ -3626,17 +3703,6 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
                   </button>
 
                   <div className="mx-0.5 h-7 w-px bg-white/10 md:hidden" />
-
-                  <button
-                    type="button"
-                    onClick={() => setShareOpen(true)}
-                    className="relative group flex h-12 w-12 shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full border border-white/10 bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 font-bold text-white shadow-xl shadow-black/40 transition-all duration-300 hover:scale-105 hover:border-amber-400/25 active:scale-95 md:h-auto md:w-auto md:min-h-[46px] md:rounded-2xl md:bg-gradient-to-r md:from-zinc-700 md:to-zinc-600 md:px-4 md:py-3 md:text-xs md:whitespace-nowrap md:shadow-zinc-500/25 lg:px-5 lg:text-sm md:hover:from-zinc-600 md:hover:to-zinc-500"
-                    title="Share"
-                  >
-                    <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-white/0 via-white/20 to-white/0 transition-transform duration-700 group-hover:translate-x-full" />
-                    <Share2 className="relative z-10 h-5 w-5 text-amber-400 transition-colors duration-300 group-hover:text-amber-300 md:h-4 md:w-4 md:text-amber-300" />
-                    <span className="relative z-10 hidden md:inline">Share</span>
-                  </button>
                 </div>
               </motion.div>
 
@@ -3644,7 +3710,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.7 }}
-                className="flex justify-center md:justify-start"
+                className="mt-0 flex justify-center md:justify-start"
               >
                 <WatchHistoryPill movie={movieDetails} onToast={showToast} />
               </motion.div>
@@ -3822,7 +3888,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
       {providerRegions.length > 0 && (
         <section className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:px-8" id="watch">
           <div className="rounded-[28px] border border-white/[0.07] bg-zinc-950/55 p-5 shadow-2xl backdrop-blur-3xl sm:p-6">
-            <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="text-xl font-black text-white sm:text-2xl">Where to Watch</h2><p className="mt-1 text-xs text-zinc-500">Availability varies by region</p></div><select value={effectiveProviderRegion} onChange={(e) => setProviderRegion(e.target.value)} className="rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs font-bold text-zinc-200 outline-none">{providerRegions.map((code) => <option key={code} value={code}>{code === 'IN' ? '🇮🇳 India' : `${countryFlag(code)} ${code}`}</option>)}</select></div>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black text-white sm:text-2xl">Where to Watch</h2><p className="mt-1 text-xs text-zinc-500">Stream, rent and buy options for your country</p></div><div className="flex flex-wrap items-center gap-2"><WatchAlertButton mediaType="movie" mediaId={movieDetails.id} title={movieDetails.title} posterPath={movieDetails.poster_path} region={effectiveProviderRegion} /><select value={effectiveProviderRegion} onChange={(e) => setProviderRegion(e.target.value)} aria-label="Watch country" className="rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs font-bold text-zinc-200 outline-none">{providerRegions.map((code) => <option key={code} value={code}>{countryLabel(code)}</option>)}</select></div></div>
             <div className="grid gap-3 md:grid-cols-3">{[['Stream', 'flatrate'], ['Rent', 'rent'], ['Buy', 'buy']].map(([label, key]) => { const providers = selectedProviders?.[key] || []; return <div key={key} className="rounded-2xl border border-white/[0.06] bg-black/25 p-4"><p className="mb-3 text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">{label}</p>{providers.length ? <div className="flex flex-wrap gap-2">{providers.map((provider: any) => <div key={`${key}-${provider.provider_id}`} className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] p-2 pr-3"><img src={`https://image.tmdb.org/t/p/w92${provider.logo_path}`} alt="" className="h-8 w-8 rounded-lg" /><span className="text-[10px] font-bold text-zinc-300">{provider.provider_name}</span></div>)}</div> : <p className="text-xs text-zinc-600">Not listed</p>}</div>; })}</div>
           </div>
         </section>
@@ -3975,10 +4041,11 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
 
       <div className="container mx-auto px-4 py-8 space-y-8 md:space-y-12">
         <motion.section
+          id="watch-now"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="relative mx-auto w-full max-w-6xl overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0A0A0A] p-3.5 sm:p-5 md:p-6"
+          className="relative mx-auto w-full max-w-6xl scroll-mt-24 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0A0A0A] p-3.5 sm:p-5 md:p-6"
         >
           <div className="mb-5 flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg relative overflow-hidden">
@@ -4339,6 +4406,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
         <MovieCollection
           movieParts={movieParts}
           collectionName={collectionName}
+          collectionId={collectionId}
           watchedMovieIds={watchedMovieIds}
           SpatialCard={SpatialCard}
         />
@@ -4683,6 +4751,7 @@ const MovieDetails = ({ routeId }: { routeId?: string }) => {
                       <span className="text-[11px] font-mono font-bold">{review.dislikes ?? 0}</span>
                     </motion.button>
                   </div>
+                  <ReviewReplies reviewId={`movie-${review.id}`} compact />
                 </motion.div>
               ))
             ) : (

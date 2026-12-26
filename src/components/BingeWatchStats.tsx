@@ -626,9 +626,9 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
         backgroundColor: '#09090b',
       });
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], `cinescape-${annualRecap.year}-watch-recap.png`, { type: 'image/png' });
+      const file = new File([blob], `cinescape-${annualRecap.year}-year-in-film.png`, { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-        await navigator.share({ files: [file], title: `${annualRecap.year} Watch Recap`, text: 'My Cinescape watch recap' });
+        await navigator.share({ files: [file], title: `${annualRecap.year} Year in Film`, text: 'My Cinescape Year in Film' });
       } else {
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
@@ -669,7 +669,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-2xl font-black uppercase tracking-[0.28em] text-indigo-300">Cinescape</p>
-                  <p className="mt-2 text-lg font-medium text-white/45">Annual Watch Recap</p>
+                  <p className="mt-2 text-lg font-medium text-white/45">Year in Film</p>
                 </div>
                 <div className="rounded-full border border-white/15 bg-white/10 px-7 py-3 text-3xl font-black">{annualRecap.year}</div>
               </div>

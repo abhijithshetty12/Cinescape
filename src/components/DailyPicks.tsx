@@ -2,9 +2,8 @@ import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Compass } from "lucide-react";
-import { HiCheck, HiOutlineHandThumbDown, HiOutlineHandThumbUp, HiPlus } from "react-icons/hi2";
-import { Star1 } from "iconsax-react";
+import { Compass, X } from "lucide-react";
+import { HiCheck, HiOutlineHandThumbDown, HiOutlineHandThumbUp, HiPlus, HiStar } from "react-icons/hi2";
 import { CompassIcon, PopcornIcon, SparkleIcon } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import {
@@ -58,6 +57,15 @@ type PendingCandidate = {
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
 const TARGET_PICKS = 30;
+const SKIPPED_GENRE_OPTIONS = ["Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Fantasy", "Horror", "Romance", "Sci-Fi", "Thriller"];
+const GROUP_MODES: { key: "solo" | "family" | "friends"; label: string }[] = [
+    { key: "solo", label: "Just me" },
+    { key: "family", label: "Family" },
+    { key: "friends", label: "Friends" },
+];
+const FAMILY_BLOCKED_GENRES = new Set(["horror", "thriller", "crime", "war"]);
+const isFamilySafePick = (pick: DailyPick) => pick.genres.length > 0
+    && !pick.genres.some((genre) => FAMILY_BLOCKED_GENRES.has(normalizeGenre(genre)));
 
 const todayKey = () => {
     const now = new Date();
@@ -169,6 +177,25 @@ const DailyPicks: React.FC = () => {
     const [items, setItems] = useState<DailyPick[]>([]);
     const [phase, setPhase] = useState<"idle" | "loading" | "generating" | "ready">("loading");
     const [visibleCount, setVisibleCount] = useState(16);
+    const [skippedGenres, setSkippedGenres] = useState<string[]>(() => {
+        try {
+            const raw = window.localStorage.getItem(`cinescape:daily:skip:${todayKey()}`);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed.filter((genre): genre is string => typeof genre === "string") : [];
+        } catch {
+            return [];
+        }
+    });
+    const [groupMode, setGroupMode] = useState<"solo" | "family" | "friends">(() => {
+        try {
+            const raw = window.localStorage.getItem("cinescape:daily:group");
+            return raw === "family" || raw === "friends" ? raw : "solo";
+        } catch {
+            return "solo";
+        }
+    });
+    const [showSkipMenu, setShowSkipMenu] = useState(false);
+    const [surpriseOrder, setSurpriseOrder] = useState<string[]>([]);
     const startedRef = useRef("");
     const mountedRef = useRef(true);
     const runIdRef = useRef(0);
@@ -487,6 +514,14 @@ const DailyPicks: React.FC = () => {
                 if (!posterPath) return;
                 const key = `${mediaType}-${id}`;
                 if (excludedKeys.has(key)) return;
+                if (skippedGenres.length && Array.isArray(raw?.genre_ids)) {
+                    const skipSet = new Set(skippedGenres.map((genre) => normalizeGenre(genre)));
+                    const blocked = raw.genre_ids.some((genreId: number) => {
+                        const genreName = genreNames[mediaType].get(Number(genreId));
+                        return genreName ? skipSet.has(normalizeGenre(genreName)) : false;
+                    });
+                    if (blocked) return;
+                }
                 const genreIds: number[] = Array.isArray(raw?.genre_ids)
                     ? raw.genre_ids.map(Number).filter(Number.isFinite)
                     : [];
@@ -641,7 +676,7 @@ const DailyPicks: React.FC = () => {
                 setPhase("ready");
             }
         }
-    }, [dayKey, excludedKeys, favouriteTalents, interestProfile, librarySize, likedTitles, tasteProfile]);
+    }, [dayKey, excludedKeys, favouriteTalents, interestProfile, librarySize, likedTitles, skippedGenres, tasteProfile]);
 
     useEffect(() => {
         if (!user?.uid || phase !== "generating" || !libraryReady) return;
@@ -742,10 +777,49 @@ const DailyPicks: React.FC = () => {
         }
     };
 
-    const visibleItems = useMemo(
-        () => items.filter((item) => !dismissedKeys.has(pickKey(item))),
-        [items, dismissedKeys],
-    );
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(`cinescape:daily:skip:${dayKey}`, JSON.stringify(skippedGenres));
+        } catch {
+            return;
+        }
+    }, [skippedGenres, dayKey]);
+
+    useEffect(() => {
+        try {
+            window.localStorage.setItem("cinescape:daily:group", groupMode);
+        } catch {
+            return;
+        }
+    }, [groupMode]);
+
+    const visibleItems = useMemo(() => {
+        const skipSet = new Set(skippedGenres.map((genre) => normalizeGenre(genre)));
+        const base = items.filter((item) => !dismissedKeys.has(pickKey(item))
+            && !item.genres.some((genre) => skipSet.has(normalizeGenre(genre))));
+        const grouped = groupMode === "family"
+            ? [...base].sort((left, right) => Number(isFamilySafePick(right)) - Number(isFamilySafePick(left))
+                || right.voteAverage - left.voteAverage)
+            : groupMode === "friends"
+                ? [...base].sort((left, right) => right.popularity - left.popularity
+                    || right.voteAverage - left.voteAverage)
+                : base;
+        if (!surpriseOrder.length) return grouped;
+        const rank = new Map(surpriseOrder.map((key, index) => [key, index]));
+        return [...grouped].sort((left, right) => (rank.get(pickKey(left)) ?? 9999) - (rank.get(pickKey(right)) ?? 9999));
+    }, [items, dismissedKeys, skippedGenres, groupMode, surpriseOrder]);
+
+    const surpriseMe = () => {
+        const keys = items
+            .filter((item) => !dismissedKeys.has(pickKey(item)))
+            .map(pickKey);
+        for (let index = keys.length - 1; index > 0; index -= 1) {
+            const swapIndex = Math.floor(Math.random() * (index + 1));
+            [keys[index], keys[swapIndex]] = [keys[swapIndex], keys[index]];
+        }
+        setSurpriseOrder(keys);
+        setVisibleCount(TARGET_PICKS);
+    };
 
     if (!user) return null;
 
@@ -776,10 +850,90 @@ const DailyPicks: React.FC = () => {
                             Daily Picks
                         </h2>
                         <p className="mt-0.5 truncate text-xs font-medium tracking-[0.01em] text-zinc-400">
-                            Fresh for {formatDayLabel(dayKey)} · Picked for your taste
+                            Fresh for {formatDayLabel(dayKey)} · {groupMode === "family" ? "Family night picks" : groupMode === "friends" ? "Crowd-pleasing picks" : "Picked for your taste"}
                         </p>
                     </div>
                 </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setShowSkipMenu((previous) => !previous)}
+                        aria-expanded={showSkipMenu}
+                        aria-label="Skip a genre"
+                        className={`focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition active:scale-95 ${showSkipMenu || skippedGenres.length ? "border-white/25 bg-white/[0.12] text-white" : "border-white/10 bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1] hover:text-white"}`}
+                    >
+                        <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Skip genre</span>
+                        <span className="sm:hidden">Skip</span>
+                        {skippedGenres.length > 0 && <span className="rounded-full bg-white/15 px-1.5 text-[9px] font-bold">{skippedGenres.length}</span>}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={surpriseMe}
+                        aria-label="Surprise me with a new order"
+                        className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-gradient-to-b from-white/[0.16] to-white/[0.06] px-3 text-[11px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition hover:from-white/[0.22] hover:to-white/[0.1] active:scale-95"
+                    >
+                        <SparkleIcon size={13} weight="fill" className="text-amber-300" aria-hidden="true" />
+                        Surprise me
+                    </button>
+                </div>
+            </div>
+
+            {showSkipMenu && (
+                <motion.div
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="relative z-10 mb-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl"
+                >
+                    <p className="text-[10px] font-bold uppercase tracking-[.14em] text-zinc-500">Hide titles with these genres today</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                        {SKIPPED_GENRE_OPTIONS.map((genre) => {
+                            const active = skippedGenres.includes(genre);
+                            return (
+                                <button
+                                    key={genre}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setSkippedGenres((previous) => active ? previous.filter((entry) => entry !== genre) : [...previous, genre])}
+                                    className={`min-h-9 rounded-full border px-3 text-[10px] font-semibold transition active:scale-[0.97] ${active ? "border-white/30 bg-white text-zinc-950" : "border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white"}`}
+                                >
+                                    {genre}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </motion.div>
+            )}
+
+            <div className="relative z-10 mb-3 flex flex-wrap items-center gap-1.5">
+                <div className="flex rounded-full border border-white/[0.08] bg-white/[0.035] p-0.5" role="group" aria-label="Who is watching">
+                    {GROUP_MODES.map((mode) => {
+                        const active = groupMode === mode.key;
+                        return (
+                            <button
+                                key={mode.key}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setGroupMode(mode.key)}
+                                className={`min-h-8 rounded-full px-3 text-[10px] font-bold transition ${active ? "bg-white text-zinc-950 shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]" : "text-zinc-400 hover:text-white"}`}
+                            >
+                                {mode.label}
+                            </button>
+                        );
+                    })}
+                </div>
+                {skippedGenres.map((genre) => (
+                    <button
+                        key={genre}
+                        type="button"
+                        onClick={() => setSkippedGenres((previous) => previous.filter((entry) => entry !== genre))}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-white/15 bg-white/[0.07] px-2.5 text-[10px] font-semibold text-zinc-300 transition hover:bg-white/[0.12] hover:text-white"
+                        aria-label={`Stop skipping ${genre}`}
+                    >
+                        No {genre}
+                        <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                ))}
             </div>
 
             <div className="relative z-10">
@@ -859,7 +1013,7 @@ const DailyPicks: React.FC = () => {
                                                 {item.voteAverage > 0 && (
                                                     <>
                                                         <span className="inline-flex items-center gap-1 text-zinc-300">
-                                                            <Star1 size={11} variant="Bold" color="#FFD60A" aria-hidden="true" />
+                                                            <HiStar size={11} className="text-[#FFD60A]" aria-hidden="true" />
                                                             {item.voteAverage.toFixed(1)}
                                                         </span>
                                                         <span className="text-zinc-500" aria-hidden="true">·</span>
@@ -869,10 +1023,10 @@ const DailyPicks: React.FC = () => {
                                                 <span className="text-zinc-500" aria-hidden="true">·</span>
                                                 <span>{item.mediaType === "tv" ? "Series" : "Movie"}</span>
                                             </div>
-                                            {item.reason && (
+                                            {(groupMode === "family" ? (isFamilySafePick(item) ? "Family night friendly" : item.reason) : groupMode === "friends" ? "Crowd favourite" : item.reason) && (
                                                 <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-zinc-400">
                                                     <SparkleIcon size={11} weight="fill" className="shrink-0 text-zinc-500" aria-hidden="true" />
-                                                    <span className="truncate">{item.reason}</span>
+                                                    <span className="truncate">{groupMode === "family" ? (isFamilySafePick(item) ? "Family night friendly" : item.reason) : groupMode === "friends" ? "Crowd favourite" : item.reason}</span>
                                                 </p>
                                             )}
                                         </div>

@@ -8,7 +8,8 @@ export type PlayerSource =
   | "twoembed"
   | "vidlink"
   | "vidly"
-  | "vidy";
+  | "vidy"
+  | "vidrift";
 
 export interface MovieEmbedUrls {
   cinelite: string;
@@ -21,6 +22,7 @@ export interface MovieEmbedUrls {
   vidlink: string;
   vidly: string;
   vidy: string;
+  vidrift: string;
 }
 
 export interface TvEmbedUrls {
@@ -34,6 +36,7 @@ export interface TvEmbedUrls {
   vidlink: string;
   vidly: string;
   vidy: string;
+  vidrift: string;
 }
 
 export function getMovieEmbedUrls(
@@ -90,6 +93,7 @@ export function getMovieEmbedUrls(
     vidlink: `https://vidlink.pro/movie/${tmdbId}`,
     vidly: `https://vidly.pro/movie/${tmdbId}?color=fa003f&audioPicker=1&theme=aurora`,
     vidy: `https://www.vidy.st/movie/${tmdbId}?color=fa003f${progressParam}`,
+    vidrift: `https://embed.vidrift.net/embed/movie/${tmdbId}?brandColor=fa003f&download=1&autoplay=1`,
   };
 }
 
@@ -139,5 +143,6 @@ export function getTvEmbedUrls(
     vidlink: `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`,
     vidly: `https://vidly.pro/tv/${tmdbId}/${season}/${episode}?color=fa003f&audioPicker=1&theme=aurora&nextEpisode=1&episodeSelector=1`,
     vidy: `https://www.vidy.st/tv/${tmdbId}/${season}/${episode}?color=fa003f&nextEpisode=true&episodeSelector=true${progressParam}`,
+    vidrift: `https://embed.vidrift.net/embed/tv/${tmdbId}/${season}/${episode}?brandColor=fa003f&download=1&autoplay=1`,
   };
 }

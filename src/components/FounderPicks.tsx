@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HiMagnifyingGlass, HiPlus, HiXMark } from 'react-icons/hi2';
-import { Star1 } from 'iconsax-react';
+import { HiMagnifyingGlass, HiPlus, HiStar, HiXMark } from 'react-icons/hi2';
 import { CircleNotchIcon } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { TMDB_API_KEY } from '../config/env.ts';
@@ -293,7 +292,7 @@ const FounderPicks: React.FC<FounderPicksProps> = ({ className = '', compact = f
                 <span className="founder-pick-index">{String(index + 1).padStart(2, '0')}</span>
                 {collection.featured && (
                   <span className="founder-pin">
-                    <Star1 size={11} variant="Bold" color="currentColor" aria-hidden="true" />
+                    <HiStar size={11} aria-hidden="true" />
                     Pinned
                   </span>
                 )}
@@ -431,7 +430,7 @@ const FounderPicks: React.FC<FounderPicksProps> = ({ className = '', compact = f
                         </span>
                         <span className="mr-0.5 text-zinc-500 group-hover:text-zinc-200" aria-hidden="true">
                           {added ? (
-                            <Star1 size={14} variant="Bold" color="currentColor" aria-hidden="true" />
+                            <HiStar size={14} aria-hidden="true" />
                           ) : (
                             <HiPlus className="h-3.5 w-3.5" aria-hidden="true" />
                           )}

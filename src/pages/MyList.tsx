@@ -7,6 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getCountFromServer, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { Archive, ArrowLeft, BarChart3, Bookmark, BookmarkMinus, Check, CheckSquare, ChevronDown, ChevronRight, ChevronUp, ChevronLeft, Clapperboard, Clock3, Command, Copy, Dices, Download, Edit3, Eye, Film, Filter, FolderOpen, FolderPlus, Grid3X3, GripVertical, Heart, Images, List, ListChecks, ListPlus, Loader2, MoreHorizontal, Palette, Pin, PinOff, Play, Plus, PlusSquare, RotateCcw, Search, Share2, SlidersHorizontal, Sparkles, Star, Trash2, Tv, X, Layers, Info, CalendarDays, Clock, Calendar } from "lucide-react";
 import { useAuth } from "../context/AuthContext.tsx";
+import { getWatchRegion } from "../services/region.ts";
 import { db } from "../config/firebase.ts";
 import { publishCollectionActivity, removeCollectionActivity, syncPublicCollection } from "../services/socialService.ts";
 import Loading from "../components/Loading.tsx";
@@ -21,17 +22,16 @@ type ReleaseFilter = "all" | "upcoming" | "2020s" | "2010s" | "2000s" | "older";
 type RatingFilter = "all" | "8+" | "7+" | "6+";
 type ViewMode = "grid" | "list";
 type AccentId = "auto" | "amber" | "red" | "cyan" | "violet" | "emerald" | "blue";
-interface SmartRules { mediaType?: "all" | MediaType; genre?: string; minRating?: number; maxRuntimeMinutes?: number; provider?: string; release?: ReleaseFilter; unwatchedOnly?: boolean; favoriteOnly?: boolean; recentDays?: number; }
+interface SmartRules { mediaType?: "all" | MediaType; genre?: string; minRating?: number; maxRuntimeMinutes?: number; minRuntimeMinutes?: number; provider?: string; providerId?: number; release?: ReleaseFilter; decade?: string; mood?: string; language?: string; unwatchedOnly?: boolean; favoriteOnly?: boolean; recentDays?: number; }
 interface ProviderInfo { id: number; name: string; logoPath: string; }
-interface ListItem { id: number; title: string; type: MediaType; poster: string | null; backdrop: string | null; releaseYear: string; overview: string; voteAverage: number; runtimeMinutes?: number; genres?: string[]; order?: number; addedAt?: any; providers?: ProviderInfo[]; providersFetched?: boolean; }
+interface ListItem { id: number; title: string; type: MediaType; poster: string | null; backdrop: string | null; releaseYear: string; overview: string; voteAverage: number; runtimeMinutes?: number; genres?: string[]; originalLanguage?: string; order?: number; addedAt?: any; providers?: ProviderInfo[]; providersFetched?: boolean; }
 interface CustomFolder { id: string; name: string; description: string; items: ListItem[]; coverImage?: string | null; coverMode?: CoverMode; coverBackdrops?: string[]; pinned?: boolean; order?: number; storageVersion?: number; smartList?: boolean; smartRules?: SmartRules; accent?: AccentId; archived?: boolean; archivedAt?: any; updatedAt?: any; visibility?: "public" | "private" | "unlisted"; }
 interface SearchResultItem { id: number; title?: string; name?: string; poster_path: string | null; backdrop_path?: string | null; release_date?: string; first_air_date?: string; overview: string; vote_average: number; media_type: MediaType; runtimeMinutes?: number; genres?: string[]; }
-interface DetailsData { poster: string | null; backdrop: string | null; runtimeMinutes: number; genres: string[]; providers: ProviderInfo[]; voteAverage: number; releaseYear: string; }
+interface DetailsData { poster: string | null; backdrop: string | null; runtimeMinutes: number; genres: string[]; originalLanguage?: string; providers: ProviderInfo[]; voteAverage: number; releaseYear: string; }
 interface StatusState { type: "success" | "error"; message: string; }
 interface UndoState { message: string; action: () => Promise<void>; }
 
 const API_KEY = TMDB_API_KEY;
-const WATCH_REGION = "IN";
 const ACCENTS: Record<Exclude<AccentId, "auto">, { label: string; color: string }> = {
     amber: { label: "Amber", color: "#ff9500" },
     red: { label: "Red", color: "#ef062d" },
@@ -111,7 +111,7 @@ const storedPosterPath = (path: string | null | undefined) => {
     if (match?.[1]) return `/${match[1].replace(/^\/+/, "")}`;
     return path;
 };
-const normalizeItem = (item: any, index = 0): ListItem => ({ id: Number(item.id), title: item.title || item.name || "Untitled", type: item.type === "tv" ? "tv" : "movie", poster: item.poster || null, backdrop: item.backdrop || null, releaseYear: item.releaseYear || "", overview: item.overview || "", voteAverage: Number(item.voteAverage) || 0, runtimeMinutes: Number(item.runtimeMinutes) || 0, genres: Array.isArray(item.genres) ? item.genres : [], order: Number.isFinite(Number(item.order)) ? Number(item.order) : index, addedAt: item.addedAt ?? item.addedDate ?? item.createdAt ?? item.timestamp ?? null, providers: Array.isArray(item.providers) ? item.providers : [], providersFetched: Boolean(item.providersFetched) });
+const normalizeItem = (item: any, index = 0): ListItem => ({ id: Number(item.id), title: item.title || item.name || "Untitled", type: item.type === "tv" ? "tv" : "movie", poster: item.poster || null, backdrop: item.backdrop || null, releaseYear: item.releaseYear || "", overview: item.overview || "", voteAverage: Number(item.voteAverage) || 0, runtimeMinutes: Number(item.runtimeMinutes) || 0, genres: Array.isArray(item.genres) ? item.genres : [], originalLanguage: typeof item.originalLanguage === "string" ? item.originalLanguage : "", order: Number.isFinite(Number(item.order)) ? Number(item.order) : index, addedAt: item.addedAt ?? item.addedDate ?? item.createdAt ?? item.timestamp ?? null, providers: Array.isArray(item.providers) ? item.providers : [], providersFetched: Boolean(item.providersFetched) });
 const normalizeSearch = (item: any, type?: MediaType): SearchResultItem => ({ ...item, media_type: (item.media_type || type) === "tv" ? "tv" : "movie" });
 
 const timestampToMillis = (value: any) => {
@@ -170,6 +170,32 @@ const releaseMatches = (item: ListItem, release?: ReleaseFilter) => {
     if (release === "2000s") return year >= 2000 && year <= 2009;
     return year > 0 && year < 2000;
 };
+const MOOD_GENRE_MAP: Record<string, string[]> = {
+    "feel-good": ["Comedy", "Family", "Animation", "Music"],
+    intense: ["Thriller", "Action", "Crime"],
+    "mind-bending": ["Sci-Fi", "Mystery", "Fantasy"],
+    romantic: ["Romance", "Drama"],
+    dark: ["Horror", "Crime", "Thriller"],
+    epic: ["Adventure", "Fantasy", "History", "War"],
+    funny: ["Comedy", "Family"],
+};
+const decadeMatches = (item: ListItem, decade?: string) => {
+    if (!decade) return true;
+    const year = releaseYearNumber(item);
+    if (!year) return false;
+    if (decade === "2020s") return year >= 2020;
+    if (decade === "2010s") return year >= 2010 && year <= 2019;
+    if (decade === "2000s") return year >= 2000 && year <= 2009;
+    if (decade === "1990s") return year >= 1990 && year <= 1999;
+    if (decade === "1980s") return year >= 1980 && year <= 1989;
+    return year < 1980;
+};
+const moodMatches = (item: ListItem, mood?: string) => {
+    if (!mood) return true;
+    const wanted = (MOOD_GENRE_MAP[mood.toLowerCase()] || []).map((genre) => genre.toLowerCase());
+    if (!wanted.length) return true;
+    return (item.genres || []).some((genre) => wanted.includes(genre.toLowerCase()));
+};
 const smartRuleSummary = (rules: SmartRules = {}) => {
     const parts: string[] = [];
     if (rules.unwatchedOnly) parts.push("Unwatched");
@@ -177,9 +203,13 @@ const smartRuleSummary = (rules: SmartRules = {}) => {
     if (rules.mediaType && rules.mediaType !== "all") parts.push(rules.mediaType === "movie" ? "Movies" : "Series");
     if (rules.genre) parts.push(rules.genre);
     if (rules.minRating) parts.push(`${rules.minRating}+ TMDB`);
+    if (rules.minRuntimeMinutes) parts.push(`≥ ${formatRuntime(rules.minRuntimeMinutes)}`);
     if (rules.maxRuntimeMinutes) parts.push(`≤ ${formatRuntime(rules.maxRuntimeMinutes)}`);
     if (rules.provider) parts.push(rules.provider);
+    if (rules.language) parts.push(`Language: ${rules.language.toUpperCase()}`);
     if (rules.release && rules.release !== "all") parts.push(rules.release === "older" ? "Before 2000" : rules.release);
+    if (rules.decade) parts.push(rules.decade);
+    if (rules.mood) parts.push(rules.mood.charAt(0).toUpperCase() + rules.mood.slice(1));
     if (rules.recentDays) parts.push(`Last ${rules.recentDays}d`);
     return parts.join(" · ") || "All titles";
 };
@@ -205,7 +235,7 @@ const fetchDetails = (id: number, type: MediaType) => {
     if (!detailsCache.has(key)) detailsCache.set(key, (async () => {
         try {
             const { data } = await axios.get(`${TMDB_BASE}/${type}/${id}`, { params: { api_key: API_KEY, language: "en-US", append_to_response: "watch/providers" } });
-            const region = data?.["watch/providers"]?.results?.[WATCH_REGION] || {};
+            const region = data?.["watch/providers"]?.results?.[getWatchRegion()] || {};
             const providerSource = region.flatrate || region.free || region.ads || region.rent || [];
             const seen = new Set<number>();
             const providers: ProviderInfo[] = providerSource
@@ -222,12 +252,13 @@ const fetchDetails = (id: number, type: MediaType) => {
                 backdrop: backdropUrl(data.backdrop_path),
                 runtimeMinutes: type === "movie" ? Number(data.runtime) || 0 : Number(data.episode_run_time?.[0] || data.last_episode_to_air?.runtime) || 0,
                 genres: Array.isArray(data.genres) ? data.genres.map((g: { name: string }) => g.name).filter(Boolean) : [],
+                originalLanguage: String(data.original_language || ""),
                 providers,
                 voteAverage: Number(data.vote_average) || 0,
                 releaseYear: type === "tv" ? data.first_air_date || "" : data.release_date || "",
             };
         } catch {
-            return { poster: null, backdrop: null, runtimeMinutes: 0, genres: [], providers: [], voteAverage: 0, releaseYear: "" };
+            return { poster: null, backdrop: null, runtimeMinutes: 0, genres: [], originalLanguage: "", providers: [], voteAverage: 0, releaseYear: "" };
         }
     })());
     return detailsCache.get(key)!;
@@ -1129,6 +1160,7 @@ const MyList: React.FC = () => {
             backdrop: item.backdrop || details.backdrop,
             runtimeMinutes: item.runtimeMinutes || details.runtimeMinutes,
             genres: item.genres?.length ? item.genres : details.genres,
+            originalLanguage: item.originalLanguage || details.originalLanguage || "",
             providers: item.providers?.length ? item.providers : details.providers,
             voteAverage: item.voteAverage || details.voteAverage,
             releaseYear: item.releaseYear || details.releaseYear,
@@ -1144,9 +1176,14 @@ const MyList: React.FC = () => {
             if (rules.mediaType && rules.mediaType !== "all" && item.type !== rules.mediaType) return false;
             if (rules.genre && !(item.genres || []).some(genre => genre.toLowerCase() === rules.genre!.toLowerCase())) return false;
             if (rules.minRating && item.voteAverage < rules.minRating) return false;
+            if (rules.minRuntimeMinutes && (!item.runtimeMinutes || item.runtimeMinutes < rules.minRuntimeMinutes)) return false;
             if (rules.maxRuntimeMinutes && (!item.runtimeMinutes || item.runtimeMinutes > rules.maxRuntimeMinutes)) return false;
-            if (rules.provider && !(item.providers || []).some(provider => provider.name.toLowerCase().includes(rules.provider!.toLowerCase()))) return false;
+            if (rules.providerId && !(item.providers || []).some(provider => Number(provider.id) === rules.providerId)) return false;
+            else if (rules.provider && !(item.providers || []).some(provider => provider.name.toLowerCase().includes(rules.provider!.toLowerCase()))) return false;
             if (!releaseMatches(item, rules.release)) return false;
+            if (!decadeMatches(item, rules.decade)) return false;
+            if (!moodMatches(item, rules.mood)) return false;
+            if (rules.language && (item.originalLanguage || "").toLowerCase() !== rules.language.toLowerCase()) return false;
             if (rules.unwatchedOnly && watchHistory.has(key)) return false;
             if (rules.favoriteOnly && !favoriteKeys.has(key)) return false;
             if (rules.recentDays) {
@@ -1498,7 +1535,7 @@ const MyList: React.FC = () => {
         if (!folders.some(folder => folder.smartList) || !baseSmartSourceItems.length) return;
         const missing = baseSmartSourceItems.filter(item => {
             const cached = smartEnrichment.get(itemKey(item));
-            return !cached && (!item.runtimeMinutes || !item.genres?.length || !item.providersFetched);
+            return !cached && (!item.runtimeMinutes || !item.genres?.length || !item.originalLanguage || !item.providersFetched);
         }).slice(0, 80);
         if (!missing.length) return;
         let cancelled = false;
@@ -1783,7 +1820,7 @@ const MyList: React.FC = () => {
     const addItem = async (result: SearchResultItem) => {
         if (!activeFolder || !user?.uid) return;
         if (existingKeys.has(itemKey({ id: result.id, type: result.media_type }))) return;
-        const d = await fetchDetails(result.id, result.media_type), minOrder = Math.min(0, ...activeFolder.items.map(i => i.order || 0)) - 1, item: ListItem = { id: result.id, title: result.title || result.name || "Untitled", type: result.media_type, poster: d.poster || posterUrl(result.poster_path) || null, backdrop: d.backdrop || backdropUrl(result.backdrop_path) || null, releaseYear: result.release_date || result.first_air_date || "", overview: result.overview || "No description available.", voteAverage: Number((result.vote_average || 0).toFixed(1)), runtimeMinutes: d.runtimeMinutes, genres: d.genres, order: minOrder, providers: d.providers, providersFetched: true };
+        const d = await fetchDetails(result.id, result.media_type), minOrder = Math.min(0, ...activeFolder.items.map(i => i.order || 0)) - 1, item: ListItem = { id: result.id, title: result.title || result.name || "Untitled", type: result.media_type, poster: d.poster || posterUrl(result.poster_path) || null, backdrop: d.backdrop || backdropUrl(result.backdrop_path) || null, releaseYear: result.release_date || result.first_air_date || "", overview: result.overview || "No description available.", voteAverage: Number((result.vote_average || 0).toFixed(1)), runtimeMinutes: d.runtimeMinutes, genres: d.genres, originalLanguage: d.originalLanguage || "", order: minOrder, providers: d.providers, providersFetched: true };
         try {
             await setDoc(doc(db, itemsPath(activeFolder.id), itemKey(item)), { ...item, addedAt: serverTimestamp() });
             await touchFolder(activeFolder.id);
@@ -3300,7 +3337,7 @@ const MyList: React.FC = () => {
                         </section>
 
                         <section>
-                            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Streaming in {WATCH_REGION}</p>
+                            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Streaming in {getWatchRegion()}</p>
                             <div className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3"><ProviderRow providers={actionItem.providers} /></div>
                         </section>
 
@@ -3390,7 +3427,7 @@ const MyList: React.FC = () => {
                     <div className="space-y-5 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5">
                         <div className="flex flex-wrap gap-1.5">{(quickPeekItem.genres || []).slice(0, 4).map(genre => <span key={genre} className="rounded-lg border border-white/[0.07] bg-white/[0.04] px-2.5 py-1 text-[9px] font-bold text-zinc-400">{genre}</span>)}</div>
                         <p className="text-xs leading-relaxed text-zinc-400 sm:text-sm">{quickPeekItem.overview || "No overview available."}</p>
-                        <section><p className="mb-2 text-[10px] font-black uppercase tracking-[.16em] text-zinc-600">Streaming in {WATCH_REGION}</p><div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3"><ProviderRow providers={quickPeekItem.providers} /></div></section>
+                        <section><p className="mb-2 text-[10px] font-black uppercase tracking-[.16em] text-zinc-600">Streaming in {getWatchRegion()}</p><div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3"><ProviderRow providers={quickPeekItem.providers} /></div></section>
                         <section>
                             <p className="mb-2 text-[10px] font-black uppercase tracking-[.16em] text-zinc-600">Trailer</p>
                             <div className="aspect-video overflow-hidden rounded-2xl border border-white/[0.07] bg-black">

@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
+import { getWatchRegion } from '../services/region.ts';
+import { checkWatchlistProviderAlerts } from '../services/watchAlerts.ts';
 import { db } from '../config/firebase.ts';
 import { collection, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, } from 'firebase/firestore';
 import { AlertCircle, ArrowDown, ArrowUpDown, Bookmark, BookmarkMinus, Calendar, CalendarDays, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock3, Filter, Flag, Flame, Grid3X3, Heart, List, ListChecks, MoreHorizontal, Play, Search, Sparkles, Star, Trash2, TrendingUp, Tv, X, RotateCcw, Loader2, CalendarClock } from 'lucide-react';
@@ -68,7 +70,6 @@ interface MediaEnrichment {
   posterPath: string;
 }
 const API_KEY = TMDB_API_KEY;
-const WATCH_REGION = 'IN';
 const PREF_KEY = 'cinescape-watchlist-prefs-v2';
 const mediaDetailsCache = new Map<string, MediaEnrichment>();
 const priorityMeta: Record<Priority, { label: string; text: string; surface: string; rank: number; icon: typeof Flag }> = {
@@ -355,6 +356,10 @@ const WatchlistPage = () => {
     }
   };
   useEffect(() => {
+    if (!user?.uid) return;
+    void checkWatchlistProviderAlerts(user.uid, getWatchRegion());
+  }, [user?.uid]);
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const prefs: StoredPrefs = {
       mediaType,
@@ -387,7 +392,7 @@ const WatchlistPage = () => {
         params: { api_key: API_KEY, language: 'en-US', append_to_response: 'watch/providers' },
       });
       const data = response.data || {};
-      const region = data?.['watch/providers']?.results?.[WATCH_REGION] || {};
+      const region = data?.['watch/providers']?.results?.[getWatchRegion()] || {};
       const providerSource = region.flatrate || region.free || region.ads || region.rent || [];
       const seen = new Set<number>();
       const providers: ProviderInfo[] = providerSource
@@ -1261,7 +1266,7 @@ const WatchlistPage = () => {
                 <div className="flex flex-wrap gap-1.5">{addedReasons.map((reason) => <button type="button" key={reason} onClick={() => updateWatchlistItem(actionItem, { addedReason: reason })} className={`rounded-xl border px-3 py-2 text-[11px] font-bold ${actionItem.addedReason === reason ? 'border-violet-500/25 bg-violet-500/10 text-violet-300' : 'border-white/[0.06] bg-white/[0.03] text-zinc-400'}`}>{reason}</button>)}</div>
               </section>
               <section>
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Streaming in {WATCH_REGION}</p>
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Streaming in {getWatchRegion()}</p>
                 <div className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3"><ProviderRow providers={actionItem.providers} /></div>
               </section>
               <button type="button" onClick={() => toggleFavorite(actionItem)} className={`flex w-full items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-bold ${favoriteKeys.has(mediaKey(actionItem)) ? 'border-rose-500/20 bg-rose-500/10 text-rose-300' : 'border-white/10 bg-white/[0.05] text-white'}`}><Heart className={`h-4 w-4 ${favoriteKeys.has(mediaKey(actionItem)) ? 'fill-current' : ''}`} />{favoriteKeys.has(mediaKey(actionItem)) ? 'Remove Favorite' : 'Favorite'}</button>

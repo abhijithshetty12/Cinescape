@@ -11,6 +11,7 @@ import {
 import { collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext.tsx";
 import { db } from "../config/firebase.ts";
+import { WatchOrderMode, orderFranchiseParts } from "../services/franchises.ts";
 
 export interface MoviePart {
   id: number;
@@ -28,6 +29,7 @@ export interface MoviePart {
 export interface MovieCollectionProps {
   movieParts: MoviePart[];
   collectionName?: string | null;
+  collectionId?: number | null;
   watchedMovieIds?: number[];
   SpatialCard?: React.ComponentType<{
     children: React.ReactNode;
@@ -102,10 +104,12 @@ const StatusCluster = ({
 export const MovieCollection: React.FC<MovieCollectionProps> = ({
   movieParts = [],
   collectionName,
+  collectionId = null,
   watchedMovieIds = [],
   SpatialCard = ({ children }) => <div>{children}</div>,
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'timeline'>('grid');
+  const [orderMode, setOrderMode] = useState<WatchOrderMode>('release');
   const moviePartsContainerRef = useRef<HTMLDivElement | null>(null);
   const { user } = useAuth();
 
@@ -359,11 +363,7 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
   const getItemDate = (item: MoviePart) => item.release_date || item.first_air_date || '';
   const getItemRoute = (item: MoviePart) => item.media_type === 'tv' ? `/tv/${item.id}` : `/movie/${item.id}`;
 
-  const sortedParts = [...movieParts].sort((a, b) => {
-    const timeA = getItemDate(a) ? new Date(getItemDate(a)).getTime() : 0;
-    const timeB = getItemDate(b) ? new Date(getItemDate(b)).getTime() : 0;
-    return timeA - timeB;
-  });
+  const sortedParts = orderFranchiseParts(movieParts, collectionName || '', orderMode);
 
   const isItemWatched = (item: MoviePart) => watchedMovieIds.includes(item.id) || historyKeys.has(getMediaKey(item));
 
@@ -392,11 +392,12 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
   return (
     <>
       <motion.section
+        id="franchise"
         initial={{ opacity: 0, y: 30 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         transition={{ duration: 0.8, delay: 0.7, ease: [0.22, 1, 0.36, 1] }}
-        className="relative lg:col-span-2 w-full bg-zinc-950/40 backdrop-blur-3xl rounded-3xl p-5 sm:p-6 md:p-8 border border-white/[0.04] shadow-[inset_0_1px_2px_rgba(255,255,255,0.05),0_16px_48px_rgba(0,0,0,0.6)] overflow-hidden group flex flex-col justify-between gap-6 sm:gap-8"
+        className="relative lg:col-span-2 w-full scroll-mt-24 bg-zinc-950/40 backdrop-blur-3xl rounded-3xl p-5 sm:p-6 md:p-8 border border-white/[0.04] shadow-[inset_0_1px_2px_rgba(255,255,255,0.05),0_16px_48px_rgba(0,0,0,0.6)] overflow-hidden group flex flex-col justify-between gap-6 sm:gap-8"
       >
         <div className="absolute top-0 inset-x-12 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent blur-sm pointer-events-none" />
         <div className="absolute -bottom-20 -right-20 w-80 h-80 bg-gradient-to-br from-red-600/10 via-orange-600/10 to-transparent rounded-full blur-3xl opacity-60 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
@@ -415,15 +416,24 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
             </div>
             <div>
               <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-zinc-100 tracking-tight leading-tight">
-                {collectionName ? `Part of ${collectionName}` : 'Franchise Collection'}
+                {collectionName || 'Franchise Universe'}
               </h2>
               <p className="text-[13px] text-zinc-400 font-medium tracking-wide mt-0.5">
-                {sortedParts.length} {sortedParts.length === 1 ? 'Title' : 'Titles in Order'}
+                Franchise / Universe · {sortedParts.length} {sortedParts.length === 1 ? 'Title' : 'Titles'} · {orderMode === 'story' ? 'Story order' : 'Release order'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+            {collectionId && (
+              <Link
+                to={`/franchise/${collectionId}`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-[0.97]"
+              >
+                Franchise page
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
             {nextUnwatchedMovie && (
               <Link
                 to={getItemRoute(nextUnwatchedMovie)}
@@ -451,6 +461,38 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
               </Link>
             )}
 
+            <div className="flex items-center rounded-full bg-[#0b0b0c] p-1 border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
+              <button
+                type="button"
+                onClick={() => { triggerHapticOnly(); setOrderMode('release'); }}
+                aria-pressed={orderMode === 'release'}
+                className={`relative flex h-8 items-center justify-center rounded-full px-3 text-[10px] font-bold transition-colors duration-300 ${orderMode === 'release' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+              >
+                {orderMode === 'release' && (
+                  <motion.div
+                    layoutId="order-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
+                  />
+                )}
+                <span className="relative z-10">Release</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { triggerHapticOnly(); setOrderMode('story'); }}
+                aria-pressed={orderMode === 'story'}
+                className={`relative flex h-8 items-center justify-center rounded-full px-3 text-[10px] font-bold transition-colors duration-300 ${orderMode === 'story' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+              >
+                {orderMode === 'story' && (
+                  <motion.div
+                    layoutId="order-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
+                  />
+                )}
+                <span className="relative z-10">Story</span>
+              </button>
+            </div>
             <div className="flex items-center rounded-full bg-[#0b0b0c] p-1 border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
               <button
                 type="button"
@@ -504,7 +546,7 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
           <div className="flex justify-between items-center text-[12px] font-medium text-zinc-400 mb-2.5">
             <span className="flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#ff9068]" />
-              Franchise Completion
+              Franchise Completion · {orderMode === 'story' ? 'Story order' : 'Release order'}
             </span>
             <span className="text-zinc-300 font-semibold">
               {watchedCount}/{sortedParts.length} Watched

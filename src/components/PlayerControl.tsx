@@ -122,6 +122,15 @@ const PlayerControl: React.FC<PlayerControlProps> = ({ source, onChange, disable
       )
     },
     {
+      id: 'vidrift' as PlayerSource,
+      label: 'VidRift',
+      icon: (
+        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 5.25h16.5M3.75 9.75h16.5m-16.5 4.5h7.5m-7.5 4.5h4.5" />
+        </svg>
+      )
+    },
+    {
       id: 'vidy' as PlayerSource,
       label: 'Vidy',
       icon: (
