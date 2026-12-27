@@ -199,7 +199,7 @@ const NotFound: React.FC = () => {
               className="h-3.5 w-3.5 text-zinc-300 transition-transform duration-200 group-hover:scale-110 group-hover:text-white sm:h-4 sm:w-4"
               aria-hidden="true"
             />
-            <span>Find a Movie</span>
+            <span>Find a Film</span>
           </Link>
         </motion.div>
 

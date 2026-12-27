@@ -1,6 +1,17 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { TrendingUp, Play, Image as ImageIcon, Download, X, ImageOff, ShieldCheck } from 'lucide-react';
+import {
+  TrendingUp,
+  Play,
+  Images,
+  GalleryVerticalEnd,
+  Download,
+  X,
+  ImageOff,
+  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 
 export interface TrailerItem {
   key: string;
@@ -37,8 +48,8 @@ const ORIGINAL = `${TMDB_BASE}/original`;
 const TABS = [
   { id: 'popular', label: 'Popular', icon: TrendingUp },
   { id: 'videos', label: 'Videos', icon: Play },
-  { id: 'backdrops', label: 'Backdrops', icon: ImageIcon },
-  { id: 'posters', label: 'Posters', icon: ImageIcon },
+  { id: 'backdrops', label: 'Backdrops', icon: Images },
+  { id: 'posters', label: 'Posters', icon: GalleryVerticalEnd },
 ];
 
 const ProductionMediaTrailers = ({
@@ -50,10 +61,15 @@ const ProductionMediaTrailers = ({
 }: ProductionMediaTrailersProps) => {
   const [activeTab, setActiveTab] = useState('popular');
   const [featuredVideo, setFeaturedVideo] = useState<TrailerItem | null>(trailers[0] || null);
-  const [viewingImage, setViewingImage] = useState<{ src: string; name: string } | null>(null);
+  const [viewingImage, setViewingImage] = useState<{
+    src: string;
+    name: string;
+    items: TmdbImageItem[];
+    index: number;
+  } | null>(null);
   const [downloading, setDownloading] = useState(false);
 
-  const mediaAlt = mediaType === 'tv' ? 'Series still' : 'Movie still';
+  const mediaAlt = mediaType === 'tv' ? 'Series still' : 'Film still';
   const hasAny = trailers.length > 0 || backdrops.length > 0 || posters.length > 0;
 
   const downloadImage = useCallback(async (file_path: string, filename: string) => {
@@ -79,6 +95,32 @@ const ProductionMediaTrailers = ({
 
   const handleDownload = (file_path: string) =>
     downloadImage(file_path, `${title.replace(/\s+/g, '_')}_${file_path.split('/').pop()}`);
+
+  const openImage = (items: TmdbImageItem[], index: number) => {
+    const item = items[index];
+    if (!item) return;
+    setViewingImage({ src: `${ORIGINAL}/${item.file_path}`, name: item.file_path, items, index });
+  };
+
+  const stepImage = useCallback((delta: number) => {
+    setViewingImage((current) => {
+      if (!current || current.items.length < 2) return current;
+      const next = (current.index + delta + current.items.length) % current.items.length;
+      const item = current.items[next];
+      return { ...current, index: next, src: `${ORIGINAL}/${item.file_path}`, name: item.file_path };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!viewingImage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') stepImage(-1);
+      if (event.key === 'ArrowRight') stepImage(1);
+      if (event.key === 'Escape') setViewingImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewingImage, stepImage]);
 
   const topVideo = trailers[0];
   const topBackdrop = backdrops[0];
@@ -158,11 +200,11 @@ const ProductionMediaTrailers = ({
                   <div className="w-[85vw] sm:w-[360px] lg:w-auto lg:col-span-7 xl:col-span-4 flex flex-col gap-3 shrink-0 snap-center">
                     <div className="flex items-center justify-between px-1">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
-                        <ImageIcon className="w-3.5 h-3.5 text-blue-500" /> Featured Backdrop
+                        <Images className="w-3.5 h-3.5 text-blue-500" /> Featured Backdrop
                       </h4>
                     </div>
                     <div
-                      onClick={() => setViewingImage({ src: `${ORIGINAL}/${topBackdrop.file_path}`, name: topBackdrop.file_path })}
+                      onClick={() => openImage(backdrops, 0)}
                       className="group relative aspect-video w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 backdrop-blur-2xl cursor-pointer shadow-lg hover:border-white/25 transition-all duration-500"
                     >
                       <img
@@ -194,11 +236,11 @@ const ProductionMediaTrailers = ({
                   <div className="w-[55vw] sm:w-[220px] lg:w-auto lg:col-span-5 xl:col-span-2 flex flex-col gap-3 shrink-0 snap-center">
                     <div className="flex items-center justify-between px-1">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2 truncate">
-                        <TrendingUp className="w-3.5 h-3.5 text-blue-500 shrink-0" /> Key Poster
+                        <GalleryVerticalEnd className="w-3.5 h-3.5 text-blue-500 shrink-0" /> Key Poster
                       </h4>
                     </div>
                     <div
-                      onClick={() => setViewingImage({ src: `${ORIGINAL}/${topPoster.file_path}`, name: topPoster.file_path })}
+                      onClick={() => openImage(posters, 0)}
                       className="group relative aspect-[2/3] w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 backdrop-blur-2xl cursor-pointer shadow-xl hover:border-white/25 transition-all duration-500"
                     >
                       <img
@@ -297,16 +339,16 @@ const ProductionMediaTrailers = ({
               <section className="flex flex-col gap-4">
                 <div className="flex items-center justify-between px-1">
                   <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
-                    <ImageIcon className="w-4 h-4 text-blue-500" /> Production Backdrops
+                    <Images className="w-4 h-4 text-blue-500" /> Production Backdrops
                   </h3>
                   <span className="text-xs font-medium text-zinc-500">{backdrops.length} Stills</span>
                 </div>
 
                 <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto pb-4 scrollbar-none sm:scrollbar-thin sm:scrollbar-thumb-zinc-800 snap-x snap-mandatory">
-                  {backdrops.map((item) => (
+                  {backdrops.map((item, index) => (
                     <div
                       key={item.file_path}
-                      onClick={() => setViewingImage({ src: `${ORIGINAL}/${item.file_path}`, name: item.file_path })}
+                      onClick={() => openImage(backdrops, index)}
                       className="group relative aspect-video w-72 sm:w-96 rounded-2xl sm:rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 backdrop-blur-2xl cursor-pointer shrink-0 shadow-lg hover:border-white/25 transition-all duration-500 snap-center"
                     >
                       <img
@@ -340,16 +382,16 @@ const ProductionMediaTrailers = ({
               <section className="flex flex-col gap-4">
                 <div className="flex items-center justify-between px-1">
                   <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-blue-500" /> Key Art & Posters
+                    <GalleryVerticalEnd className="w-4 h-4 text-blue-500" /> Key Art & Posters
                   </h3>
                   <span className="text-xs font-medium text-zinc-500">{posters.length} Posters</span>
                 </div>
 
                 <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto pb-4 scrollbar-none sm:scrollbar-thin sm:scrollbar-thumb-zinc-800 snap-x snap-mandatory">
-                  {posters.map((item) => (
+                  {posters.map((item, index) => (
                     <div
                       key={item.file_path}
-                      onClick={() => setViewingImage({ src: `${ORIGINAL}/${item.file_path}`, name: item.file_path })}
+                      onClick={() => openImage(posters, index)}
                       className="group relative aspect-[2/3] w-40 sm:w-52 rounded-2xl sm:rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 backdrop-blur-2xl cursor-pointer shrink-0 shadow-xl hover:border-white/25 transition-all duration-500 snap-center"
                     >
                       <img
@@ -401,11 +443,42 @@ const ProductionMediaTrailers = ({
                     alt="Vault Media High Resolution"
                     className="w-full h-auto max-h-[70vh] sm:max-h-[75vh] object-contain"
                   />
+                  {viewingImage.items.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Previous image"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          stepImage(-1);
+                        }}
+                        className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 p-2 sm:p-3 rounded-full bg-black/60 hover:bg-blue-600 text-white backdrop-blur-xl border border-white/20 transition-all active:scale-90"
+                      >
+                        <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next image"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          stepImage(1);
+                        }}
+                        className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 p-2 sm:p-3 rounded-full bg-black/60 hover:bg-blue-600 text-white backdrop-blur-xl border border-white/20 transition-all active:scale-90"
+                      >
+                        <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 <div className="p-3.5 sm:p-5 bg-zinc-950/90 border-t border-white/10 backdrop-blur-2xl flex items-center justify-between gap-3 sm:gap-4">
                   <span className="text-[10px] sm:text-xs font-medium text-zinc-400 truncate max-w-[150px] sm:max-w-none">
                     {viewingImage.name}
+                    {viewingImage.items.length > 1 && (
+                      <span className="ml-2 text-zinc-500">
+                        {viewingImage.index + 1} / {viewingImage.items.length}
+                      </span>
+                    )}
                   </span>
                   <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     <button

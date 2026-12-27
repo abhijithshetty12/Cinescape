@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { readDocumentId, readMemberUid, sharedListPath } from '../utils/routes.ts';
+import { readDocumentId, readMemberUid, sharedListPath , mediaRoutePath } from '../utils/routes.ts';
 import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
 import {
   ArrowLeft,
@@ -663,7 +663,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                         {titles.length} {titles.length === 1 ? 'Title' : 'Titles'}
                       </span>
                       <span className="rounded-full border border-white/10 bg-black/50 px-2.5 py-1 backdrop-blur-md sm:py-1.5">
-                        {stats.movies} Movies
+                        {stats.movies} Films
                       </span>
                       <span className="rounded-full border border-white/10 bg-black/50 px-2.5 py-1 backdrop-blur-md sm:py-1.5">
                         {stats.series} Series
@@ -744,7 +744,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                   <div className="flex flex-1 items-center rounded-xl border border-white/15 bg-white/[0.08] p-1 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_10px_28px_rgba(0,0,0,0.24)] backdrop-blur-3xl sm:flex-initial sm:rounded-2xl">
                     {([
                       ['all', 'All', Layers],
-                      ['movie', 'Movies', Clapperboard],
+                      ['movie', 'Films', Clapperboard],
                       ['tv', 'Series', Tv],
                     ] as const).map(([value, label, Icon]) => {
                       const active = filterType === value;
@@ -909,7 +909,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                         className="group relative min-w-0 rounded-2xl border border-zinc-900 bg-zinc-950 shadow-md transition hover:border-zinc-800 hover:shadow-[0_14px_34px_rgba(0,0,0,0.42)]"
                       >
                         <Link
-                          to={`/${title.type === 'tv' ? 'tv' : 'movie'}/${normalizeMediaRouteId(title.id)}`}
+                          to={mediaRoutePath(title.type === 'tv' ? 'tv' : 'movie', normalizeMediaRouteId(title.id))}
                           className="block"
                         >
                           <div className="relative aspect-[2/3] overflow-hidden rounded-t-2xl bg-zinc-900">
@@ -975,7 +975,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                         transition={{ duration: 0.24 }}
                       >
                         <Link
-                          to={`/${title.type === 'tv' ? 'tv' : 'movie'}/${normalizeMediaRouteId(title.id)}`}
+                          to={mediaRoutePath(title.type === 'tv' ? 'tv' : 'movie', normalizeMediaRouteId(title.id))}
                           className="group relative flex min-h-[96px] items-center gap-3 overflow-hidden rounded-[18px] border border-white/[0.055] bg-[#08090b]/95 px-2.5 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.18)] transition-all duration-300 hover:border-white/[0.10] hover:bg-[#0b0c0f] sm:min-h-[102px] sm:gap-3.5 sm:px-3"
                         >
                           <div className="relative h-[80px] w-[56px] shrink-0 overflow-hidden rounded-[12px] border border-white/[0.08] bg-zinc-900 shadow-[0_7px_18px_rgba(0,0,0,.30)] transition-transform duration-300 group-hover:scale-[1.02] sm:h-[82px] sm:w-[57px]">
@@ -1030,7 +1030,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                               ) : (
                                 <Clapperboard className="h-3 w-3 text-red-500" />
                               )}
-                              <span className="hidden sm:inline">{title.type === 'tv' ? 'Series' : 'Movie'}</span>
+                              <span className="hidden sm:inline">{title.type === 'tv' ? 'Series' : 'Film'}</span>
                             </span>
                           </div>
                         </Link>
@@ -1047,7 +1047,7 @@ const SharedList: React.FC<{ routeOwnerUid?: string; routeFolderId?: string }> =
                   <p className="mt-1 text-[11px] text-zinc-500 sm:text-xs">
                     {titles.length
                       ? 'Try clearing your search or switching back to All titles.'
-                      : 'The owner hasn’t added any movies or series here yet.'}
+                      : 'The owner hasn’t added any films or series here yet.'}
                   </p>
                   {hasActiveFilters && (
                     <button

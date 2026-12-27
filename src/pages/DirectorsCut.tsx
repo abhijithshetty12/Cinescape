@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
@@ -630,7 +631,7 @@ export default function DirectorsCut() {
     if (!inspector) return null;
     if (inspector.id.startsWith('title:')) {
       const [, mediaType, idStr] = inspector.id.split(':');
-      return `/${mediaType}/${idStr}`;
+      return mediaRoutePath(mediaType, idStr);
     }
     if (inspector.id.startsWith('person:')) {
       const actorId = inspector.id.split(':')[1];

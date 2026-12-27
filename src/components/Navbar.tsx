@@ -12,6 +12,7 @@ import FounderBadge from '../components/FounderBadge.tsx';
 import NotificationBell from '../components/NotificationBell.tsx';
 import { isFounderUid } from '../config/founder.ts';
 import { PublicProfileRecord, searchPublicProfiles } from '../services/socialService.ts';
+import { mediaLabel } from '../constants/terminology.ts';
 
 type FolderOption = { id: string; name: string; smartList?: boolean };
 
@@ -240,7 +241,7 @@ const Navbar: React.FC = () => {
     closePanels();
   };
   const handleResultClick = (id: number, mediaType: string) => {
-    navigate(mediaType === 'person' ? `/talent/${id}` : mediaType === 'tv' ? `/tv/${id}` : `/movie/${id}`);
+    navigate(mediaType === 'person' ? `/talent/${id}` : mediaType === 'tv' ? `/series/${id}` : `/film/${id}`);
     setSearchQuery('');
     closePanels();
   };
@@ -435,9 +436,9 @@ const Navbar: React.FC = () => {
   }));
 
   const searchGroups = [
-    { id: 'movie' as const, label: 'Films', items: movies },
-    { id: 'tv' as const, label: 'Shows', items: tvShows },
-    { id: 'person' as const, label: 'Talents', items: talents },
+    { id: 'movie' as const, label: mediaLabel('movie', true), items: movies },
+    { id: 'tv' as const, label: mediaLabel('tv', true), items: tvShows },
+    { id: 'person' as const, label: mediaLabel('person', true), items: talents },
     { id: 'members' as const, label: 'Members', items: members },
   ];
   const activeGroup = searchGroups.find(group => group.id === searchTab) || searchGroups[0];
@@ -647,7 +648,7 @@ const Navbar: React.FC = () => {
             <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -right-20 h-48 w-48 rounded-full bg-blue-500/[0.06] blur-[70px]" />
             <form onSubmit={handleSearch} className="flex items-center gap-2 border-b border-white/10 pb-3">
               <Search className="ml-2 h-5 w-5 shrink-0 text-zinc-500" />
-              <input ref={searchRef} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search titles or jump to..." aria-label="Search movies, series and talents" className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[15px] text-white outline-none placeholder:text-zinc-500" />
+              <input ref={searchRef} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search titles or jump to..." aria-label="Search films, series and talents" className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[15px] text-white outline-none placeholder:text-zinc-500" />
               {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search text" title="Clear search text" className="flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-zinc-400 transition hover:bg-white/[0.07] hover:text-white"><X className="h-3.5 w-3.5" /><span className="hidden sm:inline">Clear</span></button>}
               <button type="button" onClick={() => setSearchOpen(false)} aria-label="Close search" title="Close search (Esc)" className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 text-[11px] font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition hover:bg-white/[0.16] active:scale-95"><span>Close</span><X className="h-3.5 w-3.5" /></button>
             </form>

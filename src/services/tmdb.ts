@@ -46,7 +46,7 @@ const fetchRandomMovieImages = async () => {
     const randomMovie = movies[Math.floor(Math.random() * movies.length)];
     return `https://image.tmdb.org/t/p/original${randomMovie.backdrop_path}`;
   } catch (error) {
-    console.error('Error fetching random movie image:', error);
+    console.error('Error fetching random film image:', error);
     return null;
   }
 };
@@ -69,7 +69,7 @@ const fetchPopularMovies = async (page: number = 1) => {
           videoUrl = `https://www.youtube.com/embed/${trailer.key}`;
         }
       } catch (videoError) {
-        console.error('Error fetching video for movie:', movie.id, videoError);
+        console.error('Error fetching video for film:', movie.id, videoError);
       }
 
       return {
@@ -85,7 +85,7 @@ const fetchPopularMovies = async (page: number = 1) => {
 
     return await Promise.all(moviePromises);
   } catch (error) {
-    console.error('Error fetching popular movies:', error);
+    console.error('Error fetching popular films:', error);
     return [];
   }
 };
@@ -125,7 +125,7 @@ export const fetchTVShows = async (page: number = 1): Promise<MediaItem[]> => {
 
     return await Promise.all(promises);
   } catch (error) {
-    console.error('Error fetching TV shows:', error);
+    console.error('Error fetching series:', error);
     return [];
   }
 };

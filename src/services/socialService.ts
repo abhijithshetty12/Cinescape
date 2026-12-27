@@ -740,7 +740,7 @@ export const followUser = async (viewerUid: string, ownerUid: string): Promise<F
       transaction.get(publicProfileRef(ownerUid)),
       transaction.get(publicProfileRef(viewerUid)),
     ]);
-    if (existing.exists() || reverseExisting.exists()) throw new SocialServiceError('already-following', 'You already follow this person.');
+    if (existing.exists() || reverseExisting.exists()) throw new SocialServiceError('already-following', 'You already follow this member.');
     if (!profileSnapshot.exists()) throw new SocialServiceError('user-not-found', 'That profile could not be found.');
     const data = profileSnapshot.data();
     const viewerData = viewerProfileSnapshot.data();

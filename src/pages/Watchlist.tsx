@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -107,7 +108,7 @@ const storedMediaKey = (data: any, fallbackId?: string) => {
   return `${mediaType}-${numericId}`;
 };
 const mediaKey = (item: MediaItem) => `${item.mediaType}-${item.movieId}`;
-const getMediaLabel = (type: 'movie' | 'tv') => type === 'tv' ? 'Series' : 'Movie';
+const getMediaLabel = (type: 'movie' | 'tv') => type === 'tv' ? 'Series' : 'Film';
 const timestampToMillis = (value: any) => {
   if (!value) return 0;
   if (typeof value.toMillis === 'function') return value.toMillis();
@@ -907,7 +908,7 @@ const WatchlistPage = () => {
       toggleSelection(item);
       return;
     }
-    navigate(`/${item.mediaType}/${item.movieId}`);
+    navigate(mediaRoutePath(item.mediaType, item.movieId));
   };
   const totalMovies = fullWatchlist.filter((item) => item.mediaType === 'movie').length;
   const totalSeries = fullWatchlist.filter((item) => item.mediaType === 'tv').length;
@@ -972,7 +973,7 @@ const WatchlistPage = () => {
                   return (
                     <button type="button" key={type} onClick={() => { setMediaType(type); setSelectedGenres([]); setSearchTerm(''); }} className={`relative z-10 flex flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold tracking-wide transition-all sm:flex-initial sm:px-5 ${active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'}`}>
                       <Icon className={`h-3.5 w-3.5 ${active ? (type === 'movie' ? 'text-red-400' : 'text-cyan-400') : ''}`} />
-                      <span>{type === 'movie' ? 'Movies' : 'Series'}</span>
+                      <span>{type === 'movie' ? 'Films' : 'Series'}</span>
                       {active && <motion.div layoutId="watchlist-media-pill" className="absolute inset-0 -z-10 rounded-lg border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-white/[0.01] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" transition={{ type: 'spring', stiffness: 320, damping: 26 }} />}
                     </button>
                   );
@@ -986,7 +987,7 @@ const WatchlistPage = () => {
             <div className="flex w-full items-center gap-2 lg:max-w-3xl lg:flex-1 lg:justify-end">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
-                <input aria-label={`Search ${mediaType === 'movie' ? 'movies' : 'series'} in watchlist`} value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={`Search ${mediaType === 'movie' ? 'movies' : 'series'}...`} className="focus-ring w-full rounded-xl border border-white/[0.05] bg-zinc-900/60 py-2.5 pl-10 pr-9 text-xs text-white outline-none backdrop-blur-md placeholder:text-zinc-500 focus:border-red-500/30" />
+                <input aria-label={`Search ${mediaType === 'movie' ? 'films' : 'series'} in watchlist`} value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={`Search ${mediaType === 'movie' ? 'films' : 'series'}...`} className="focus-ring w-full rounded-xl border border-white/[0.05] bg-zinc-900/60 py-2.5 pl-10 pr-9 text-xs text-white outline-none backdrop-blur-md placeholder:text-zinc-500 focus:border-red-500/30" />
                 {searchTerm && <button type="button" onClick={() => setSearchTerm('')} aria-label="Clear watchlist search" className="focus-ring absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-white"><X className="h-3 w-3" /></button>}
               </div>
               <div className="relative shrink-0">
@@ -1057,7 +1058,7 @@ const WatchlistPage = () => {
           <EmptyState
             icon={<Bookmark className="h-6 w-6" />}
             title={noResultsBecauseFilters ? 'No matches found' : 'No tracking assets found'}
-            description={noResultsBecauseFilters ? 'Your active filters or search are hiding everything in this watchlist.' : `Your active ${mediaType === 'movie' ? 'movie' : 'series'} watchlist is empty.`}
+            description={noResultsBecauseFilters ? 'Your active filters or search are hiding everything in this watchlist.' : `Your active ${mediaType === 'movie' ? 'film' : 'series'} watchlist is empty.`}
             action={noResultsBecauseFilters
               ? <button type="button" onClick={clearFilters} className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-100 px-5 text-xs font-bold text-zinc-950 transition hover:bg-white"><X className="h-3.5 w-3.5" />Clear filters</button>
               : <button type="button" onClick={() => navigate('/trending')} className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-100 px-5 text-xs font-bold text-zinc-950 transition hover:bg-white"><TrendingUp className="h-3.5 w-3.5" />Discover Media</button>}

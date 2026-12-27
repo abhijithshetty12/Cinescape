@@ -14,6 +14,7 @@
     "canvas-confetti": "^1.9.4",
     "cors": "^2.8.5",
     "firebase": "^11.1.0",
+    "firebase-admin": "^14.7.0",
     "framer-motion": "^11.12.0",
     "html-to-image": "^1.11.13",
     "html2canvas": "^1.4.1",

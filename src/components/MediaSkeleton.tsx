@@ -26,7 +26,7 @@ export const PosterSkeleton: React.FC<PosterSkeletonProps> = ({
   </div>
 );
 
-export const MovieCarouselSkeleton: React.FC = () => (
+export const FilmCarouselSkeleton: React.FC = () => (
   <div role="status" aria-live="polite" aria-label="Loading titles" aria-busy="true" className="flex w-full gap-1 overflow-hidden rounded-2xl px-2 py-1">
     <span className="sr-only">Loading titles</span>
     {Array.from({ length: 5 }).map((_, index) => (

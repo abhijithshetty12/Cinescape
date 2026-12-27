@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import React, { useEffect, useState, useContext, useRef, useMemo, useCallback } from "react";
 import axios from "axios";
 import { Heart, HeartOff, ImageOff, ChartNoAxesCombined, Clapperboard, Tv, Layers, Flame, CalendarDays, Calendar, ChevronDown, Check, Network, Images, Download, X, ChevronLeft, ChevronRight, User, Film, Crown, Star, CalendarCheck, Bookmark, ListChecks, Trophy, MoreHorizontal, History, Plus, BookmarkMinus } from "lucide-react";
@@ -173,7 +174,7 @@ const MediaStatusIcons = ({
   );
 };
 
-const Talentsdetails = ({ routeId }: { routeId?: string }) => {
+const TalentDetails = ({ routeId }: { routeId?: string }) => {
   const { id: idParam } = useParams();
   const id = routeId || readMediaId(idParam);
   const navigate = useNavigate();
@@ -1628,7 +1629,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
 
                     return (
                       <div key={`milestone-${mediaType}-${work.id}`} className="group relative w-[210px] shrink-0 snap-start sm:w-[238px]">
-                        <Link to={`/${mediaType}/${work.id}`} className="block">
+                        <Link to={mediaRoutePath(mediaType, work.id)} className="block">
                           <div className="relative z-10 mb-3 flex items-center gap-2 pl-2">
                             <div className="flex h-4 w-4 items-center justify-center rounded-full border border-amber-300/40 bg-black shadow-[0_0_0_4px_rgba(0,0,0,0.75)]">
                               <div className="h-1.5 w-1.5 rounded-full bg-amber-400" />
@@ -1668,7 +1669,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                                     {milestoneLabel}
                                   </span>
                                   <span className="text-[8px] font-semibold uppercase tracking-[0.08em] text-zinc-600">
-                                    {mediaType === 'tv' ? 'Series' : 'Movie'}
+                                    {mediaType === 'tv' ? 'Series' : 'Film'}
                                   </span>
                                 </div>
 
@@ -1724,7 +1725,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                     </span>
                   </div>
                   <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 sm:text-xs">
-                    Movies and series featuring {talentName} from your watch history
+                    Films and series featuring {talentName} from your watch history
                   </p>
                 </div>
               </div>
@@ -1753,7 +1754,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                 return (
                   <div key={`watched-${mediaType}-${work.id}`} className="group relative w-[142px] shrink-0 snap-start sm:w-[164px] md:w-[184px]">
                     <Link
-                      to={`/${mediaType}/${work.id}`}
+                      to={mediaRoutePath(mediaType, work.id)}
                       className="block"
                     >
                       <div className="relative">
@@ -1792,7 +1793,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                         <div className="mt-1.5 flex items-center gap-1.5 text-[9px] font-medium text-zinc-500 sm:text-[10px]">
                           <span>{workYear}</span>
                           <span className="text-white/20">•</span>
-                          <span>{mediaType === 'tv' ? 'Series' : 'Movie'}</span>
+                          <span>{mediaType === 'tv' ? 'Series' : 'Film'}</span>
                         </div>
                         <p className="mt-1 flex items-center gap-1 truncate text-[9px] font-medium text-zinc-500 sm:text-[10px]">
                           <CalendarCheck className="h-3 w-3 shrink-0 text-emerald-500" />
@@ -1840,7 +1841,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
 
                 return (
                   <div key={`${mediaType}-${work.id}`} className="group relative shrink-0 w-[140px] sm:w-[160px] md:w-[180px] snap-start">
-                    <Link to={`/${mediaType}/${work.id}`} className="block">
+                    <Link to={mediaRoutePath(mediaType, work.id)} className="block">
                       <div className="relative aspect-[2/3] rounded-3xl overflow-hidden bg-gradient-to-b from-white/20 via-white/5 to-transparent p-[1px] shadow-[0_8px_32px_0_rgba(0,0,0,0.36)]">
                         <div className="relative w-full h-full rounded-[23px] overflow-hidden bg-zinc-950">
                           <img
@@ -1962,7 +1963,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                     className={`relative flex min-w-0 flex-1 items-center justify-center gap-1 px-2.5 py-1.5 sm:flex-initial sm:gap-1.5 sm:px-3.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-medium transition-all duration-300 z-10 ${activeTab === 'movie' ? 'text-white font-semibold' : 'text-white/60 hover:text-white'}`}
                   >
                     <Clapperboard className="w-3 h-3 relative z-10" />
-                    <span className="relative z-10">Movies</span>
+                    <span className="relative z-10">Films</span>
                     {activeTab === 'movie' && (
                       <motion.div
                         layoutId="filmographyActive"
@@ -2069,7 +2070,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                     layout={isMobileViewport ? false : "position"}
                     className="filmography-card-static group relative"
                   >
-                    <Link to={`/${mediaType}/${work.id}`} className="relative block h-full group">
+                    <Link to={mediaRoutePath(mediaType, work.id)} className="relative block h-full group">
                       <div className="h-full relative overflow-hidden rounded-2xl p-[1px] bg-gradient-to-b from-white/25 via-white/10 to-transparent shadow-[0_0_15px_rgba(255,255,255,0.05)] transition-colors duration-300 group-hover:from-white/40 group-hover:via-white/20 group-hover:shadow-[0_0_20px_rgba(255,255,255,0.15)]">
                         <div className="filmography-poster-clean relative w-full h-full rounded-[15px] overflow-hidden bg-zinc-950">
                           {rating && (
@@ -2385,7 +2386,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                 <div className="min-w-0 flex-1">
                   <p className="text-[9px] font-black uppercase tracking-[0.18em] text-zinc-500">Quick actions</p>
                   <p className="mt-1 truncate text-sm font-black tracking-tight text-white">{quickActionWork.title || quickActionWork.name || 'Untitled'}</p>
-                  <p className="mt-1 text-[10px] font-medium text-zinc-500">{quickActionMediaType === 'tv' ? 'Series' : 'Movie'} · {quickActionYear}</p>
+                  <p className="mt-1 text-[10px] font-medium text-zinc-500">{quickActionMediaType === 'tv' ? 'Series' : 'Film'} · {quickActionYear}</p>
                 </div>
                 <button
                   type="button"
@@ -2535,7 +2536,7 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
                     {watchDateWork.title || watchDateWork.name || 'Untitled'}
                   </p>
                   <p className="mt-1 text-[10px] font-medium text-zinc-500">
-                    {watchDateWork.media_type === 'tv' ? 'Series' : 'Movie'} · {watchDateWorkYear}
+                    {watchDateWork.media_type === 'tv' ? 'Series' : 'Film'} · {watchDateWorkYear}
                   </p>
                 </div>
                 <button
@@ -2859,4 +2860,4 @@ const Talentsdetails = ({ routeId }: { routeId?: string }) => {
   );
 };
 
-export default Talentsdetails;
+export default TalentDetails;

@@ -4,6 +4,7 @@ import { Play, Star, Calendar, ChevronLeft, ChevronRight, Info } from "lucide-re
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
+import { mediaLabel } from '../constants/terminology.ts';
 
 interface Movie {
   backdrop_path: string | null;
@@ -234,7 +235,7 @@ const Hero = ({ onBackdropChange }: HeroProps) => {
               >
                 <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/80 to-transparent pointer-events-none" />
                 <span className="relative z-10 tracking-wide drop-shadow-sm">
-                  {movie?.media_type === "tv" ? "TV Series" : "Movie"}
+                  {mediaLabel(movie?.media_type)}
                 </span>
               </div>
             </div>
@@ -267,7 +268,7 @@ const Hero = ({ onBackdropChange }: HeroProps) => {
               </button>
 
               <Link
-                to={movie?.media_type === "tv" ? `/tv/${movie?.id}` : `/movie/${movie?.id}`}
+                to={movie?.media_type === "tv" ? `/series/${movie?.id}` : `/film/${movie?.id}`}
                 className="group relative flex flex-1 xs:flex-none items-center justify-center gap-2 h-12 sm:h-auto px-6 sm:px-8 sm:py-3.5 rounded-full font-bold text-white text-xs sm:text-base no-underline overflow-hidden transition-all duration-300 ease-out hover:scale-[1.03] active:scale-[0.97]"
                 style={{
                   backdropFilter: 'blur(30px) saturate(220%)',
@@ -347,7 +348,7 @@ const Hero = ({ onBackdropChange }: HeroProps) => {
                 >
                   <img
                     src={`https://image.tmdb.org/t/p/w300${item.backdrop_path}`}
-                    alt={item.title || item.name || "Movie thumbnail"}
+                    alt={item.title || item.name || "Film thumbnail"}
                     className="w-full h-full object-cover"
                   />
                   {isActive && (

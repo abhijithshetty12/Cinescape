@@ -39,6 +39,56 @@ const formatRuntime = (minutes?: number) => {
     return `${hours ? `${hours}h ` : ''}${mins ? `${mins}m` : ''}`.trim();
 };
 
+const franchiseTypeLabel = (collection: FranchiseCollection) => (
+    collection.parts.some((part) => part.media_type === 'tv') ? 'Film & TV' : 'Film'
+);
+
+const franchiseSummary = (collection: FranchiseCollection) => {
+    const overview = (collection.overview || '').trim();
+    if (overview) return overview;
+    return collection.parts.slice(0, 3).map(partTitle).join(' · ');
+};
+
+const franchisePoster = (collection: FranchiseCollection) => {
+    const withPoster = [...collection.parts].reverse().find((part) => part.poster_path);
+    return withPoster?.poster_path || collection.poster_path || null;
+};
+
+const PosterStack = ({ parts }: { parts: FranchisePart[] }) => {
+    const posters = parts.map((part) => part.poster_path).filter((path): path is string => Boolean(path)).slice(0, 4);
+    if (!posters.length) {
+        return (
+            <div className="flex h-full w-full items-center justify-center text-zinc-700">
+                <Layers className="h-8 w-8" />
+            </div>
+        );
+    }
+    return (
+        <div className="flex h-full w-full items-center justify-center">
+            {posters.map((path, index) => {
+                const offset = index - (posters.length - 1) / 2;
+                const zClass = index === 0 ? 'z-[1]' : index === 1 ? 'z-[2]' : index === 2 ? 'z-[3]' : 'z-[4]';
+                return (
+                    <img
+                        key={`${path}-${index}`}
+                        src={`https://image.tmdb.org/t/p/w342${path}`}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        style={{
+                            ['--poster-x' as string]: `${offset * 40}%`,
+                            ['--poster-y' as string]: `${Math.abs(offset) * 5}%`,
+                            ['--poster-r' as string]: `${offset * 10}deg`,
+                        } as React.CSSProperties}
+                        className={`absolute aspect-[2/3] w-[44%] cursor-pointer rounded-xl object-cover shadow-[0_16px_34px_rgba(0,0,0,0.6)] ring-1 ring-white/15 transition-all duration-300 ease-out [transform:translateX(var(--poster-x))_translateY(var(--poster-y))_rotate(var(--poster-r))] hover:z-[60] hover:shadow-[0_26px_50px_rgba(0,0,0,0.75)] hover:ring-white/40 hover:[transform:translateX(var(--poster-x))_translateY(-14px)_rotate(0deg)_scale(1.08)] ${zClass}`}
+                    />
+                );
+            })}
+        </div>
+    );
+};
+
 const Franchises: React.FC = () => {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -49,6 +99,7 @@ const Franchises: React.FC = () => {
 
     const [popular, setPopular] = useState<FranchiseCollection[]>([]);
     const [popularLoading, setPopularLoading] = useState(true);
+    const [showAll, setShowAll] = useState(false);
     const [collection, setCollection] = useState<FranchiseCollection | null>(null);
     const [loading, setLoading] = useState(isDetail);
     const [notFound, setNotFound] = useState(false);
@@ -241,7 +292,7 @@ const Franchises: React.FC = () => {
                             <div className="flex flex-wrap items-center gap-2">
                                 {nextPart && (
                                     <Link
-                                        to={`/movie/${nextPart.id}`}
+                                        to={`/film/${nextPart.id}`}
                                         className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.09] px-4 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition hover:bg-white/[0.16] active:scale-[0.97]"
                                     >
                                         <Play className="h-3.5 w-3.5 fill-current" />
@@ -299,7 +350,7 @@ const Franchises: React.FC = () => {
                                     transition={{ duration: 0.4, delay: Math.min(index * 0.035, 0.3), ease: EASE_OUT }}
                                     className="group relative flex min-w-0 flex-col"
                                 >
-                                    <Link to={`/movie/${part.id}`} className="block overflow-hidden rounded-[20px] border border-white/[0.09] bg-white/[0.03] p-2 shadow-[0_14px_40px_rgba(0,0,0,0.3)] transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+                                    <Link to={`/film/${part.id}`} className="block overflow-hidden rounded-[20px] border border-white/[0.09] bg-white/[0.03] p-2 shadow-[0_14px_40px_rgba(0,0,0,0.3)] transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
                                         <div className="relative aspect-[2/3] overflow-hidden rounded-[14px] bg-zinc-900">
                                             {part.poster_path ? (
                                                 <img
@@ -398,58 +449,128 @@ const Franchises: React.FC = () => {
                 {findError && <p className="mt-2 text-xs font-medium text-amber-300">{findError}</p>}
 
                 {popularLoading ? (
-                    <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                        {Array.from({ length: 8 }).map((_, index) => <div key={index} className="media-skeleton aspect-[16/11] rounded-[24px]" />)}
+                    <div className="mt-8">
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 lg:grid-cols-4">
+                            {Array.from({ length: 4 }).map((_, index) => (
+                                <div key={index}>
+                                    <div className="media-skeleton h-[168px] rounded-[24px] sm:h-[216px]" />
+                                    <div className="media-skeleton mt-3 h-4 w-2/3 rounded-md" />
+                                    <div className="media-skeleton mt-2 h-3 w-1/2 rounded-md" />
+                                </div>
+                            ))}
+                        </div>
+                        <div className="mt-10 space-y-2">
+                            {Array.from({ length: 5 }).map((_, index) => <div key={index} className="media-skeleton h-16 rounded-2xl" />)}
+                        </div>
                     </div>
-                ) : (
-                    <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {popular.map((item, index) => {
-                            const backdrop = franchiseBackdrop(item);
-                            return (
-                                <motion.div
-                                    key={item.id}
-                                    initial={reduceMotion ? undefined : { opacity: 0, y: 16 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ duration: 0.4, delay: Math.min(index * 0.03, 0.25), ease: EASE_OUT }}
-                                >
-                                    <Link
-                                        to={`/franchise/${item.id}`}
-                                        className="group relative block overflow-hidden rounded-[26px] border border-white/[0.09] bg-white/[0.03] shadow-[0_18px_50px_rgba(0,0,0,0.32)] transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_24px_60px_rgba(0,0,0,0.48)]"
-                                    >
-                                        <div className="relative aspect-[16/9] overflow-hidden bg-zinc-900">
-                                            {backdrop ? (
-                                                <img
-                                                    src={`https://image.tmdb.org/t/p/w780${backdrop}`}
-                                                    alt=""
-                                                    loading="lazy"
-                                                    decoding="async"
-                                                    className="h-full w-full object-cover object-center opacity-75 transition duration-500 ease-out group-hover:scale-[1.045] group-hover:opacity-90"
-                                                />
-                                            ) : (
-                                                <div className="flex h-full w-full items-center justify-center text-zinc-700"><Layers className="h-8 w-8" /></div>
-                                            )}
-                                            <div className="absolute inset-0 bg-gradient-to-t from-[#08090c] via-[#08090c]/25 to-transparent" />
-                                            <span className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-xl">
-                                                {item.parts.length} titles
-                                            </span>
+                ) : popular.length > 0 ? (
+                    (() => {
+                        const featured = popular.slice(0, 4);
+                        const rest = popular.slice(4);
+                        const visibleRest = showAll ? rest : rest.slice(0, 8);
+                        return (
+                            <>
+                                <section className="mt-8" aria-labelledby="top-franchises-heading">
+                                    <div className="mb-4 flex items-end justify-between gap-3">
+                                        <div>
+                                            <h2 id="top-franchises-heading" className="text-base font-bold tracking-[-0.02em] text-white sm:text-lg">Top franchises</h2>
+                                            <p className="mt-0.5 text-[11px] text-zinc-500">Pick a franchise and follow it in release or story order.</p>
                                         </div>
-                                        <div className="relative -mt-8 px-4 pb-4">
-                                            <h2 className="text-lg font-bold leading-tight tracking-[-0.02em] text-white">{item.name}</h2>
-                                            <div className="mt-2 flex items-center justify-between gap-3">
-                                                <p className="line-clamp-1 text-[11px] text-zinc-400">
-                                                    {item.parts[0] ? `${partYear(item.parts[0])} – ${partYear(item.parts[item.parts.length - 1])}` : 'Franchise'}
-                                                </p>
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-400 transition group-hover:text-white">
-                                                    Release & story order <ChevronRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
-                                                </span>
+                                        <span className="shrink-0 text-[11px] font-medium text-zinc-500">{popular.length} franchises</span>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 lg:grid-cols-4">
+                                        {featured.map((item, index) => (
+                                            <motion.div
+                                                key={item.id}
+                                                initial={reduceMotion ? undefined : { opacity: 0, y: 16 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                transition={{ duration: 0.4, delay: Math.min(index * 0.05, 0.25), ease: EASE_OUT }}
+                                            >
+                                                <Link to={`/franchise/${item.id}`} className="group block">
+                                                    <div className="relative h-[176px] px-2 py-3 sm:h-[224px]">
+                                                        <PosterStack parts={item.parts} />
+                                                    </div>
+                                                    <h3 className="mt-3 truncate text-sm font-bold tracking-[-0.01em] text-white sm:text-base">{item.name}</h3>
+                                                    <div className="mt-1.5 flex items-center gap-2 text-[10px] font-medium text-zinc-500 sm:text-[11px]">
+                                                        <span className="rounded-md border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[.1em] text-zinc-300">{franchiseTypeLabel(item)}</span>
+                                                        <span>{item.parts.length} titles</span>
+                                                    </div>
+                                                </Link>
+                                            </motion.div>
+                                        ))}
+                                    </div>
+                                </section>
+
+                                {rest.length > 0 && (
+                                    <section className="mt-10 border-t border-white/[0.07] pt-5" aria-labelledby="more-franchises-heading">
+                                        <div className="mb-2 flex items-end justify-between gap-3 px-2 sm:px-3">
+                                            <h2 id="more-franchises-heading" className="text-base font-bold tracking-[-0.02em] text-white sm:text-lg">More franchises</h2>
+                                            <span className="shrink-0 text-[11px] font-medium text-zinc-500">{rest.length} more</span>
+                                        </div>
+                                        <div className="space-y-1">
+                                            {visibleRest.map((item, index) => {
+                                                const poster = franchisePoster(item);
+                                                return (
+                                                    <motion.div
+                                                        key={item.id}
+                                                        initial={reduceMotion ? undefined : { opacity: 0, y: 10 }}
+                                                        whileInView={{ opacity: 1, y: 0 }}
+                                                        viewport={{ once: true, margin: '-30px' }}
+                                                        transition={{ duration: 0.32, delay: Math.min(index * 0.025, 0.2), ease: EASE_OUT }}
+                                                    >
+                                                        <Link
+                                                            to={`/franchise/${item.id}`}
+                                                            className="group flex items-center gap-3 rounded-2xl border border-transparent px-2 py-2.5 transition duration-200 hover:border-white/[0.08] hover:bg-white/[0.035] sm:gap-4 sm:px-3"
+                                                        >
+                                                            <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-xl bg-zinc-900 shadow-[0_8px_20px_rgba(0,0,0,0.45)] ring-1 ring-white/10 sm:h-16 sm:w-11">
+                                                                {poster ? (
+                                                                    <img
+                                                                        src={`https://image.tmdb.org/t/p/w185${poster}`}
+                                                                        alt=""
+                                                                        loading="lazy"
+                                                                        decoding="async"
+                                                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                                                    />
+                                                                ) : (
+                                                                    <div className="flex h-full w-full items-center justify-center text-zinc-700"><Layers className="h-4 w-4" /></div>
+                                                                )}
+                                                            </div>
+                                                            <div className="min-w-0 flex-1">
+                                                                <h3 className="truncate text-sm font-bold text-white">{item.name}</h3>
+                                                                <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500 sm:text-xs">{franchiseSummary(item)}</p>
+                                                                <div className="mt-1.5 flex items-center gap-2 sm:hidden">
+                                                                    <span className="rounded-md border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[.1em] text-zinc-300">{franchiseTypeLabel(item)}</span>
+                                                                    <span className="text-[10px] font-medium text-zinc-500">{item.parts.length} titles</span>
+                                                                </div>
+                                                            </div>
+                                                            <div className="hidden shrink-0 items-center gap-2 sm:flex">
+                                                                <span className="rounded-md border border-white/10 bg-white/[0.05] px-2 py-1 text-[9px] font-bold uppercase tracking-[.1em] text-zinc-300">{franchiseTypeLabel(item)}</span>
+                                                                <span className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10px] font-semibold text-zinc-400">{item.parts.length} titles</span>
+                                                            </div>
+                                                            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600 transition duration-200 group-hover:translate-x-0.5 group-hover:text-white" />
+                                                        </Link>
+                                                    </motion.div>
+                                                );
+                                            })}
+                                        </div>
+                                        {rest.length > visibleRest.length && !showAll && (
+                                            <div className="mt-4 flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowAll(true)}
+                                                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.05] px-5 text-xs font-semibold text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-2xl transition hover:bg-white/[0.1] active:scale-[0.97]"
+                                                >
+                                                    Show more franchises
+                                                    <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-zinc-300">{rest.length - visibleRest.length}</span>
+                                                </button>
                                             </div>
-                                        </div>
-                                    </Link>
-                                </motion.div>
-                            );
-                        })}
-                    </div>
-                )}
+                                        )}
+                                    </section>
+                                )}
+                            </>
+                        );
+                    })()
+                ) : null}
 
                 {!popularLoading && popular.length === 0 && (
                     <div className="mt-10 rounded-[28px] border border-white/[0.08] bg-white/[0.025] p-10 text-center">

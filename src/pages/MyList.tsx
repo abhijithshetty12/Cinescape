@@ -1,9 +1,10 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath, readNameSlug, slugify } from '../utils/routes.ts';
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getCountFromServer, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { Archive, ArrowLeft, BarChart3, Bookmark, BookmarkMinus, Check, CheckSquare, ChevronDown, ChevronRight, ChevronUp, ChevronLeft, Clapperboard, Clock3, Command, Copy, Dices, Download, Edit3, Eye, Film, Filter, FolderOpen, FolderPlus, Grid3X3, GripVertical, Heart, Images, List, ListChecks, ListPlus, Loader2, MoreHorizontal, Palette, Pin, PinOff, Play, Plus, PlusSquare, RotateCcw, Search, Share2, SlidersHorizontal, Sparkles, Star, Trash2, Tv, X, Layers, Info, CalendarDays, Clock, Calendar } from "lucide-react";
 import { useAuth } from "../context/AuthContext.tsx";
@@ -42,7 +43,7 @@ const ACCENTS: Record<Exclude<AccentId, "auto">, { label: string; color: string 
 };
 const SMART_TEMPLATES: { id: string; label: string; description: string; rules: SmartRules }[] = [
     { id: "unwatched-thrillers", label: "Unwatched Thrillers", description: "Thrillers you still haven’t watched", rules: { genre: "Thriller", unwatchedOnly: true } },
-    { id: "rated-movies", label: "8+ Rated Movies", description: "Movies rated 8.0 or higher", rules: { mediaType: "movie", minRating: 8 } },
+    { id: "rated-films", label: "8+ Rated Films", description: "Films rated 8.0 or higher", rules: { mediaType: "movie", minRating: 8 } },
     { id: "under-two-hours", label: "Under 2 Hours", description: "Quick watches under 120 minutes", rules: { maxRuntimeMinutes: 120 } },
     { id: "prime-video", label: "Available on Prime Video", description: "Titles currently listed on Prime Video", rules: { provider: "Prime Video" } },
     { id: "2020s-scifi", label: "2020s Sci-Fi", description: "Science fiction released in the 2020s", rules: { genre: "Science Fiction", release: "2020s" } },
@@ -52,7 +53,7 @@ const SMART_TEMPLATES: { id: string; label: string; description: string; rules: 
 const CREATE_TEMPLATES: { id: string; label: string; description: string; smart: boolean; name?: string; folderDescription?: string; rules?: SmartRules; icon: typeof FolderPlus }[] = [
     { id: "blank", label: "Blank", description: "Start with an empty manual list", smart: false, icon: FolderPlus },
     { id: "smart", label: "Smart List", description: "Create a rule-driven collection", smart: true, icon: SlidersHorizontal },
-    { id: "marathon", label: "Watch Marathon", description: "Build an ordered movie or series marathon", smart: false, name: "Watch Marathon", folderDescription: "A watch order for a full marathon.", icon: Play },
+    { id: "marathon", label: "Watch Marathon", description: "Build an ordered film or series marathon", smart: false, name: "Watch Marathon", folderDescription: "A watch order for a full marathon.", icon: Play },
     { id: "weekend", label: "Weekend", description: "Unwatched picks under two hours", smart: true, name: "Weekend Picks", folderDescription: "Quick unwatched titles for the weekend.", rules: { maxRuntimeMinutes: 120, unwatchedOnly: true }, icon: Clock3 },
     { id: "favorites", label: "Favorites", description: "Auto-collect titles you favourite", smart: true, name: "Favorites", folderDescription: "Titles marked as favourites across your library.", rules: { favoriteOnly: true }, icon: Heart },
 ];
@@ -200,7 +201,7 @@ const smartRuleSummary = (rules: SmartRules = {}) => {
     const parts: string[] = [];
     if (rules.unwatchedOnly) parts.push("Unwatched");
     if (rules.favoriteOnly) parts.push("Favourites");
-    if (rules.mediaType && rules.mediaType !== "all") parts.push(rules.mediaType === "movie" ? "Movies" : "Series");
+    if (rules.mediaType && rules.mediaType !== "all") parts.push(rules.mediaType === "movie" ? "Films" : "Series");
     if (rules.genre) parts.push(rules.genre);
     if (rules.minRating) parts.push(`${rules.minRating}+ TMDB`);
     if (rules.minRuntimeMinutes) parts.push(`≥ ${formatRuntime(rules.minRuntimeMinutes)}`);
@@ -939,6 +940,7 @@ const BackdropMultiPicker = ({
 
 const MyList: React.FC = () => {
     const navigate = useNavigate();
+    const { listSlug = "" } = useParams<{ listSlug?: string }>();
     const { user } = useAuth();
 
     const [folders, setFolders] = useState<CustomFolder[]>([]);
@@ -1618,10 +1620,34 @@ const MyList: React.FC = () => {
         return () => { cancelled = true; };
     }, [quickPeekItem]);
 
-    useEffect(() => {
-        const id = new URLSearchParams(window.location.search).get("list");
-        if (id && folders.some(f => f.id === id)) setActiveFolderId(id);
+    const folderSlugFor = useCallback((folder: CustomFolder) => {
+        const base = slugify(folder.name);
+        if (!base) return folder.id;
+        const clash = folders.some(other => other.id !== folder.id && slugify(other.name) === base);
+        return clash ? `${base}-${folder.id}` : base;
     }, [folders]);
+
+    useEffect(() => {
+        if (!folders.length) return;
+        const idFromQuery = new URLSearchParams(window.location.search).get("list");
+        if (!listSlug) {
+            if (idFromQuery && folders.some(folder => folder.id === idFromQuery)) setActiveFolderId(idFromQuery);
+            else setActiveFolderId(null);
+            return;
+        }
+        const segment = readNameSlug(listSlug);
+        const match = folders.find(folder => folderSlugFor(folder) === segment)
+            || folders.find(folder => folder.id === listSlug)
+            || folders.find(folder => slugify(folder.name) === segment);
+        if (match) setActiveFolderId(match.id);
+        else navigate("/mylist", { replace: true });
+    }, [folders, listSlug, folderSlugFor, navigate]);
+
+    useEffect(() => {
+        if (!activeFolder) return;
+        const canonical = `/mylist/${folderSlugFor(activeFolder)}`;
+        if (window.location.pathname !== canonical) navigate(canonical, { replace: true });
+    }, [activeFolder, folderSlugFor, navigate]);
     useEffect(() => {
         if (!undo) return;
         const t = window.setTimeout(() => setUndo(null), 5000);
@@ -1720,9 +1746,8 @@ const MyList: React.FC = () => {
         rememberFolderInteraction(id);
         setActiveFolderId(id);
         setMenuId(null);
-        const u = new URL(window.location.href);
-        u.searchParams.set("list", id);
-        window.history.pushState({}, "", u);
+        const folder = folders.find(item => item.id === id);
+        if (folder) navigate(`/mylist/${folderSlugFor(folder)}`);
     };
     const closeFolder = () => {
         setActiveFolderId(null);
@@ -1738,9 +1763,7 @@ const MyList: React.FC = () => {
         setShowFilters(false);
         setActionItem(null);
         setShowInsights(false);
-        const u = new URL(window.location.href);
-        u.searchParams.delete("list");
-        window.history.pushState({}, "", u);
+        navigate("/mylist");
     };
     const openCreatePicker = () => {
         setNewFolderName("");
@@ -2143,7 +2166,7 @@ const MyList: React.FC = () => {
     const handleTitleOpen = (item: ListItem) => {
         if (longPressTriggeredRef.current) { longPressTriggeredRef.current = false; return; }
         if (selectionMode) { toggleSelection(item); return; }
-        navigate(`/${item.type}/${item.id}`);
+        navigate(mediaRoutePath(item.type, item.id));
     };
 
     const handleQuickPeek = (item: ListItem) => {
@@ -2327,7 +2350,7 @@ const MyList: React.FC = () => {
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full border border-white/10 bg-white/[.04] px-2 py-1 text-[9px] font-bold uppercase text-zinc-300">{stats.movies} Movies · {stats.series} Series</span>
+                    <span className="rounded-full border border-white/10 bg-white/[.04] px-2 py-1 text-[9px] font-bold uppercase text-zinc-300">{stats.movies} Films · {stats.series} Series</span>
                     <span className="rounded-full border px-2 py-1 text-[9px] font-bold" style={{ borderColor: hexToRgba(cardAccent, .24), background: hexToRgba(cardAccent, .09), color: mixHex(cardAccent, "#ffffff", .22) }}>{stats.topGenre}</span>
                     {!!overlap?.count && <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.025] px-2 py-1 text-[9px] font-semibold text-zinc-500" title={`${overlap.count} shared titles`}><Layers className="h-2.5 w-2.5" />{overlap.count} also in {overlap.withName}</span>}
                     {!!overlap?.multiListCount && overlap.multiListCount >= 3 && <span className="rounded-full border border-amber-400/10 bg-amber-400/[0.05] px-2 py-1 text-[9px] font-semibold text-amber-300/75">{overlap.multiListCount} heavily duplicated</span>}
@@ -2580,8 +2603,8 @@ const MyList: React.FC = () => {
                 <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">Library search</p><h2 className="mt-0.5 text-[17px] font-semibold tracking-[-0.01em] text-white">{landingSearchGroups.length ? `${landingSearchGroups.length} matching ${landingSearchGroups.length === 1 ? "collection" : "collections"}` : "No matches"}</h2></div><span className="text-[10px] text-zinc-600">“{landingSearchQuery.trim()}”</span></div>
                 {landingSearchGroups.length ? landingSearchGroups.map(group => <div key={group.folder.id} className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02]">
                     <button type="button" onClick={() => openFolder(group.folder.id)} className="flex w-full items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 text-left transition hover:bg-white/[0.035]"><div className="min-w-0"><div className="flex items-center gap-2"><h3 className="truncate text-sm font-black text-white">{group.folder.name}</h3>{group.folder.archived && <span className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[8px] font-black uppercase text-zinc-500">Archived</span>}</div><p className="mt-0.5 text-[10px] text-zinc-600">{group.nameMatch ? "Collection name matches" : `${group.matches.length} matching ${group.matches.length === 1 ? "title" : "titles"}`}</p></div><ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" /></button>
-                    {!!group.matches.length && <div className="flex gap-2 overflow-x-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{group.matches.slice(0, 8).map(item => <button type="button" key={`${group.folder.id}-${itemKey(item)}`} onClick={() => { openFolder(group.folder.id); setSearchQuery(item.title); }} className="flex w-[170px] shrink-0 items-center gap-2 rounded-xl border border-white/[0.06] bg-black/25 p-2 text-left transition hover:bg-white/[0.045]"><div className="relative h-12 w-8 shrink-0 overflow-hidden rounded-lg bg-zinc-900"><SmartImage src={imageSource(item.poster, "w154")} alt={item.title} className="absolute inset-0" /></div><div className="min-w-0"><p className="truncate text-[11px] font-bold text-zinc-200">{item.title}</p><p className="mt-0.5 text-[9px] text-zinc-600">{yearOf(item.releaseYear)} · {item.type === "tv" ? "Series" : "Movie"}</p></div></button>)}</div>}
-                </div>) : <div className="rounded-3xl border border-dashed border-white/[0.08] bg-white/[0.015] px-5 py-14 text-center"><Search className="mx-auto h-6 w-6 text-zinc-700" /><h3 className="mt-3 text-sm font-black text-zinc-300">Nothing in your library matches</h3><p className="mt-1 text-[11px] text-zinc-600">Try a collection name, movie, or series title.</p></div>}
+                    {!!group.matches.length && <div className="flex gap-2 overflow-x-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{group.matches.slice(0, 8).map(item => <button type="button" key={`${group.folder.id}-${itemKey(item)}`} onClick={() => { openFolder(group.folder.id); setSearchQuery(item.title); }} className="flex w-[170px] shrink-0 items-center gap-2 rounded-xl border border-white/[0.06] bg-black/25 p-2 text-left transition hover:bg-white/[0.045]"><div className="relative h-12 w-8 shrink-0 overflow-hidden rounded-lg bg-zinc-900"><SmartImage src={imageSource(item.poster, "w154")} alt={item.title} className="absolute inset-0" /></div><div className="min-w-0"><p className="truncate text-[11px] font-bold text-zinc-200">{item.title}</p><p className="mt-0.5 text-[9px] text-zinc-600">{yearOf(item.releaseYear)} · {item.type === "tv" ? "Series" : "Film"}</p></div></button>)}</div>}
+                </div>) : <div className="rounded-3xl border border-dashed border-white/[0.08] bg-white/[0.015] px-5 py-14 text-center"><Search className="mx-auto h-6 w-6 text-zinc-700" /><h3 className="mt-3 text-sm font-black text-zinc-300">Nothing in your library matches</h3><p className="mt-1 text-[11px] text-zinc-600">Try a collection name, film, or series title.</p></div>}
             </section> : !folders.length ? <div className="relative flex min-h-[320px] items-end overflow-hidden rounded-3xl border border-white/10 p-6 sm:p-9"><EmptyCover /><div className="relative z-10 max-w-sm"><span className="mb-3 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.2em] text-amber-300"><Sparkles className="h-3.5 w-3.5" />Start your collection</span><h2 className="mb-2 text-2xl font-black sm:text-3xl">Build a list worth watching.</h2><p className="text-sm text-zinc-300">Create your first list and fill it with the stories you never want to lose.</p></div></div> : <div className="space-y-8">
                 {!!recentlyUpdatedFolders.length && <section>
                     <div className="mb-3 flex items-end justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">Continue organising</p><h2 className="mt-0.5 text-[17px] font-semibold tracking-[-0.01em] text-white sm:text-xl">Recently updated</h2></div><span className="text-[10px] text-zinc-600">Your latest activity</span></div>
@@ -2676,7 +2699,7 @@ const MyList: React.FC = () => {
                                 </div>
                                 <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-bold sm:mt-4 sm:gap-2">
                                     <span className="rounded-full border border-white/10 bg-black/50 px-2.5 py-1 backdrop-blur-md sm:py-1.5">
-                                        {activeStats.movies} Movies</span>
+                                        {activeStats.movies} Films</span>
                                     <span className="rounded-full border border-white/10 bg-black/50 px-2.5 py-1 backdrop-blur-md sm:py-1.5">
                                         {activeStats.series} Series</span>
                                     <span className="rounded-full border border-white/10 bg-black/50 px-2.5 py-1 backdrop-blur-md sm:py-1.5">
@@ -2782,7 +2805,7 @@ const MyList: React.FC = () => {
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="flex w-full items-center justify-between gap-2.5 sm:w-auto">
                             <div className="flex flex-1 items-center rounded-xl border border-white/15 bg-white/[0.08] p-1 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_10px_28px_rgba(0,0,0,0.24)] backdrop-blur-3xl sm:flex-initial sm:rounded-2xl">
-                                {([["all", "All", Layers], ["movie", "Movies", Clapperboard], ["tv", "Series", Tv]] as const).map(([value, label, Icon]) => {
+                                {([["all", "All", Layers], ["movie", "Films", Clapperboard], ["tv", "Series", Tv]] as const).map(([value, label, Icon]) => {
                                     const active = filterType === value;
                                     return (
                                         <button
@@ -2850,7 +2873,7 @@ const MyList: React.FC = () => {
 
                     {activeFilterCount > 0 && (
                         <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                            {filterType !== "all" && <button onClick={() => setFilterType("all")} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold text-zinc-300">{filterType === "movie" ? "Movies" : "Series"} ×</button>}
+                            {filterType !== "all" && <button onClick={() => setFilterType("all")} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold text-zinc-300">{filterType === "movie" ? "Films" : "Series"} ×</button>}
                             {selectedGenres.map(genre => <button key={genre} onClick={() => setSelectedGenres(current => current.filter(value => value !== genre))} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold text-zinc-300">{genre} ×</button>)}
                             {statusFilter !== "all" && <button onClick={() => setStatusFilter("all")} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold text-zinc-300">{statusFilter === "watchlist" ? "In Watchlist" : statusFilter[0].toUpperCase() + statusFilter.slice(1)} ×</button>}
                             {releaseFilter !== "all" && <button onClick={() => setReleaseFilter("all")} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold text-zinc-300">{releaseFilter === "older" ? "Before 2000" : releaseFilter} ×</button>}
@@ -3053,10 +3076,10 @@ const MyList: React.FC = () => {
                                 {suggestionsLoading ? (
                                     <div className="flex h-44 flex-col items-center justify-center gap-2.5 sm:h-56 sm:gap-3">
                                         <Loader2 className="h-5 w-5 animate-spin text-amber-400 sm:h-6 sm:w-6" />
-                                        <span className="text-xs text-zinc-500">Finding movies and series…</span>
+                                        <span className="text-xs text-zinc-500">Finding films and series…</span>
                                     </div>
                                 ) : suggestions.length ? (
-                                    <SuggestionRail eyebrow="Discover something" title="Popular movies & series" subtitle="A few bigger starting points for your new collection." items={suggestions} existing={existingKeys} onAdd={addItem} large />
+                                    <SuggestionRail eyebrow="Discover something" title="Popular films & series" subtitle="A few bigger starting points for your new collection." items={suggestions} existing={existingKeys} onAdd={addItem} large />
                                 ) : (
                                     <div className="flex h-44 flex-col items-center justify-center text-center sm:h-52">
                                         <Film className="mb-2 h-7 w-7 text-zinc-700 sm:mb-3 sm:h-8 sm:w-8" />
@@ -3312,7 +3335,7 @@ const MyList: React.FC = () => {
                         </div>
                         <div className="min-w-0 flex-1">
                             <h3 className="truncate text-base font-black text-white">{actionItem.title}</h3>
-                            <p className="mt-1 text-[10px] text-zinc-500">{actionItem.type === "tv" ? "Series" : "Movie"} · {yearOf(actionItem.releaseYear)} · {formatAddedAt(actionItem.addedAt)}</p>
+                            <p className="mt-1 text-[10px] text-zinc-500">{actionItem.type === "tv" ? "Series" : "Film"} · {yearOf(actionItem.releaseYear)} · {formatAddedAt(actionItem.addedAt)}</p>
                         </div>
                         <button type="button" onClick={() => setActionItem(null)} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
                     </div>
@@ -3346,7 +3369,7 @@ const MyList: React.FC = () => {
                                 <Heart className={`h-4 w-4 ${favoriteKeys.has(itemKey(actionItem)) ? "fill-current" : ""}`} />
                                 {favoriteKeys.has(itemKey(actionItem)) ? "Unfavorite" : "Favorite"}
                             </button>
-                            <button type="button" onClick={() => { navigate(`/${actionItem.type}/${actionItem.id}`); setActionItem(null); }} className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] py-3 text-xs font-bold text-white">
+                            <button type="button" onClick={() => { navigate(mediaRoutePath(actionItem.type, actionItem.id)); setActionItem(null); }} className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] py-3 text-xs font-bold text-white">
                                 <Info className="h-4 w-4" />Open Details
                             </button>
                         </div>
@@ -3421,7 +3444,7 @@ const MyList: React.FC = () => {
                         <button type="button" onClick={() => setQuickPeekItem(null)} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-zinc-300 backdrop-blur-xl hover:text-white"><X className="h-4 w-4" /></button>
                         <div className="absolute bottom-4 left-4 right-4 flex items-end gap-3">
                             <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-zinc-900 shadow-xl"><SmartImage src={imageSource(quickPeekItem.poster, "w500")} alt={quickPeekItem.title} className="absolute inset-0" /></div>
-                            <div className="min-w-0 flex-1"><button type="button" onClick={() => { navigate(`/${quickPeekItem.type}/${quickPeekItem.id}`); setQuickPeekItem(null); }} className="text-left"><h2 className="line-clamp-2 text-lg font-black leading-tight text-white hover:underline sm:text-2xl">{quickPeekItem.title}</h2></button><p className="mt-1 text-[10px] font-medium text-zinc-400">{yearOf(quickPeekItem.releaseYear)} · {formatRuntime(quickPeekItem.runtimeMinutes || 0)} · {quickPeekItem.voteAverage?.toFixed(1) || "—"} TMDB</p></div>
+                            <div className="min-w-0 flex-1"><button type="button" onClick={() => { navigate(mediaRoutePath(quickPeekItem.type, quickPeekItem.id)); setQuickPeekItem(null); }} className="text-left"><h2 className="line-clamp-2 text-lg font-black leading-tight text-white hover:underline sm:text-2xl">{quickPeekItem.title}</h2></button><p className="mt-1 text-[10px] font-medium text-zinc-400">{yearOf(quickPeekItem.releaseYear)} · {formatRuntime(quickPeekItem.runtimeMinutes || 0)} · {quickPeekItem.voteAverage?.toFixed(1) || "—"} TMDB</p></div>
                         </div>
                     </div>
                     <div className="space-y-5 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5">
@@ -3466,7 +3489,7 @@ const MyList: React.FC = () => {
                             <p className="truncate text-sm font-black tracking-tight text-white">{watchDateItem.title}</p>
                             <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                                 <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                {watchDateItem.type === "tv" ? "Series" : "Movie"}{watchDateItem.releaseYear ? ` · ${yearOf(watchDateItem.releaseYear)}` : ""}
+                                {watchDateItem.type === "tv" ? "Series" : "Film"}{watchDateItem.releaseYear ? ` · ${yearOf(watchDateItem.releaseYear)}` : ""}
                             </p>
                         </div>
                         <button type="button" onClick={() => { closeWatchDatePicker(); setShowPicker(false); }} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition-all hover:bg-white/10 hover:text-white active:scale-95"><X className="h-4 w-4" /></button>
@@ -3762,7 +3785,7 @@ const MyList: React.FC = () => {
                                 value={inputQuery}
                                 onKeyDown={handleSearchKeys}
                                 onChange={(e) => setInputQuery(e.target.value)}
-                                placeholder="Search movies or series..."
+                                placeholder="Search films or series..."
                                 className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600 sm:text-sm"
                             />
                             {isSearching ? (
@@ -3793,7 +3816,7 @@ const MyList: React.FC = () => {
                                         onMouseEnter={() => setSelectedResult(index)}
                                         onClick={() => {
                                             setIsAddOpen(false);
-                                            navigate(`/${itemType}/${r.id}`);
+                                            navigate(mediaRoutePath(itemType, r.id));
                                         }}
                                         className={`group flex w-full cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition active:bg-white/10 ${selectedResult === index ? "bg-white/10" : "hover:bg-white/5"
                                             }`}
@@ -3968,7 +3991,7 @@ const MyList: React.FC = () => {
                                         </div>
                                     </div>
                                     <div className="grid grid-cols-2 gap-2">
-                                        <label><span className="text-[9px] font-bold text-zinc-600">Media</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Media" value={editSmartRules.mediaType || "all"} onChange={value => setEditSmartRules(rules => ({ ...rules, mediaType: value as any }))} options={[{ value: "all", label: "Movies + Series" }, { value: "movie", label: "Movies" }, { value: "tv", label: "Series" }]} /></div></label>
+                                        <label><span className="text-[9px] font-bold text-zinc-600">Media</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Media" value={editSmartRules.mediaType || "all"} onChange={value => setEditSmartRules(rules => ({ ...rules, mediaType: value as any }))} options={[{ value: "all", label: "Films + Series" }, { value: "movie", label: "Films" }, { value: "tv", label: "Series" }]} /></div></label>
                                         <label><span className="text-[9px] font-bold text-zinc-600">Genre</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Genre" value={editSmartRules.genre || ""} onChange={value => setEditSmartRules(rules => ({ ...rules, genre: value || undefined }))} options={[{ value: "", label: "Any genre" }, ...allLibraryGenres.map(genre => ({ value: genre, label: genre }))]} /></div></label>
                                         <label><span className="text-[9px] font-bold text-zinc-600">Minimum TMDB</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Minimum TMDB rating" value={String(editSmartRules.minRating || 0)} onChange={value => setEditSmartRules(rules => ({ ...rules, minRating: Number(value) || undefined }))} options={[{ value: "0", label: "Any rating" }, { value: "6", label: "6+" }, { value: "7", label: "7+" }, { value: "8", label: "8+" }]} /></div></label>
                                         <label><span className="text-[9px] font-bold text-zinc-600">Max runtime</span><div className="mt-1"><GlassSelect compact accent={derivedAccent} label="Max runtime" value={String(editSmartRules.maxRuntimeMinutes || 0)} onChange={value => setEditSmartRules(rules => ({ ...rules, maxRuntimeMinutes: Number(value) || undefined }))} options={[{ value: "0", label: "Any runtime" }, { value: "30", label: "30 min" }, { value: "60", label: "1 hour" }, { value: "90", label: "90 min" }, { value: "120", label: "2 hours" }, { value: "180", label: "3 hours" }]} /></div></label>

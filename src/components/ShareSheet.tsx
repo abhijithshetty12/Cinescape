@@ -106,7 +106,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   releaseDate,
   overview,
   shareUrl = '',
-  medium = 'Movie',
+  medium = 'Film',
   director,
   onToast,
 }) => {
@@ -356,7 +356,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   const canNativeShare =
     typeof navigator !== 'undefined' && !!navigator.share && !!navigator.canShare?.({ url: shareUrl });
 
-  const safeMedium = medium ?? 'Movie';
+  const safeMedium = medium ?? 'Film';
   const isTvShow = safeMedium.toLowerCase().includes('tv') || safeMedium.toLowerCase().includes('series');
   const MediumIcon = isTvShow ? Tv : Clapperboard;
 

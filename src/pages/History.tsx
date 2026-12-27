@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
@@ -920,7 +921,7 @@ const HistoryPage = () => {
       toggleSelection(item);
       return;
     }
-    navigate(`/${item.mediaType}/${item.movieId}`);
+    navigate(mediaRoutePath(item.mediaType, item.movieId));
   };
 
   const startLongPress = (item: WatchedItem) => {
@@ -1051,7 +1052,7 @@ const HistoryPage = () => {
                   className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-2 text-xs font-semibold transition-all duration-300 active:scale-95 sm:flex-initial sm:px-6 ${mediaType === 'movie' ? 'border border-red-400/30 bg-gradient-to-b from-red-500 via-red-600 to-red-700 text-white shadow-[0_4px_15px_rgba(220,38,38,0.4),inset_0_1px_1px_rgba(255,255,255,0.4)]' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
                 >
                   <Clapperboard className="h-3.5 w-3.5" />
-                  <span>Movies</span>
+                  <span>Films</span>
                 </button>
                 <button
                   type="button"
@@ -1067,7 +1068,7 @@ const HistoryPage = () => {
             <div className="flex w-full items-center gap-2 lg:max-w-3xl lg:flex-1 lg:justify-end">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
-                <input aria-label={`Search ${mediaType === 'movie' ? 'movies' : 'series'} in history`} value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={`Search ${mediaType === 'movie' ? 'movies' : 'series'}...`} className="focus-ring w-full rounded-xl border border-white/[0.05] bg-zinc-900/60 py-2.5 pl-10 pr-9 text-xs text-white outline-none backdrop-blur-md placeholder:text-zinc-500 focus:border-emerald-500/30" />
+                <input aria-label={`Search ${mediaType === 'movie' ? 'films' : 'series'} in history`} value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={`Search ${mediaType === 'movie' ? 'films' : 'series'}...`} className="focus-ring w-full rounded-xl border border-white/[0.05] bg-zinc-900/60 py-2.5 pl-10 pr-9 text-xs text-white outline-none backdrop-blur-md placeholder:text-zinc-500 focus:border-emerald-500/30" />
                 {searchTerm && <button type="button" onClick={() => setSearchTerm('')} aria-label="Clear history search" className="focus-ring absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-white"><X className="h-3 w-3" /></button>}
               </div>
 
@@ -1172,7 +1173,7 @@ const HistoryPage = () => {
             {episodeSeriesGroups.length > 0 ? (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {episodeSeriesGroups.flatMap((group) => group.episodes.map((episode) => ({ ...episode, showId: group.showId, showTitle: group.title }))).sort((a, b) => new Date(b.watchedDates[b.watchedDates.length - 1]).getTime() - new Date(a.watchedDates[a.watchedDates.length - 1]).getTime()).map((episode) => (
-                  <button key={episode.id} type="button" onClick={() => navigate(`/tv/${episode.showId}`)} className="flex min-w-0 items-center gap-3 rounded-xl border border-white/[0.08] bg-zinc-950 p-2.5 text-left transition hover:border-white/20 hover:bg-zinc-900">
+                  <button key={episode.id} type="button" onClick={() => navigate(`/series/${episode.showId}`)} className="flex min-w-0 items-center gap-3 rounded-xl border border-white/[0.08] bg-zinc-950 p-2.5 text-left transition hover:border-white/20 hover:bg-zinc-900">
                     {episode.stillPath ? <img src={`https://image.tmdb.org/t/p/w300${episode.stillPath}`} alt="" loading="lazy" className="h-[72px] w-28 shrink-0 rounded-lg object-cover sm:w-24" /> : <span className="flex h-[72px] w-28 shrink-0 items-center justify-center rounded-lg bg-zinc-900 sm:w-24"><Tv className="h-5 w-5 text-zinc-600" /></span>}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[11px] text-zinc-400">{episode.showTitle}</span>
@@ -1194,7 +1195,7 @@ const HistoryPage = () => {
           <EmptyState
             icon={<History className="h-6 w-6" />}
             title={noResultsBecauseFilters ? 'No matches found' : 'No watch history yet'}
-            description={noResultsBecauseFilters ? 'Your active filters or search are hiding everything in this history.' : `Your ${mediaType === 'movie' ? 'movie' : 'series'} history is empty.`}
+            description={noResultsBecauseFilters ? 'Your active filters or search are hiding everything in this history.' : `Your ${mediaType === 'movie' ? 'film' : 'series'} history is empty.`}
             action={noResultsBecauseFilters
               ? <button type="button" onClick={clearFilters} className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-100 px-5 text-xs font-bold text-zinc-950"><X className="h-3.5 w-3.5" />Clear filters</button>
               : <button type="button" onClick={() => navigate('/trending')} className="focus-ring inline-flex min-h-11 items-center rounded-xl bg-zinc-100 px-5 text-xs font-bold text-zinc-950">Discover Media</button>}
@@ -1442,7 +1443,7 @@ const HistoryPage = () => {
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">Quick actions</p>
                   <h3 className="mt-1 truncate text-base font-black tracking-tight text-white">{actionItem.title || actionItem.name}</h3>
-                  <p className="mt-1 text-[10px] font-medium text-zinc-500">{actionItem.mediaType === 'tv' ? 'Series' : 'Movie'} · {releaseYear(actionItem) || 'N/A'} · Watched {watchCount(actionItem)}×</p>
+                  <p className="mt-1 text-[10px] font-medium text-zinc-500">{actionItem.mediaType === 'tv' ? 'Series' : 'Film'} · {releaseYear(actionItem) || 'N/A'} · Watched {watchCount(actionItem)}×</p>
                 </div>
                 <button type="button" onClick={() => setActionItem(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
               </div>

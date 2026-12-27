@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Star,
   Play,
-  ChevronUp,
   Film,
   Tv,
   Sparkles,
@@ -87,7 +86,6 @@ const UpcomingMovies = () => {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [mediaType, setMediaType] = useState<'movie' | 'tv'>('movie');
-  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const containerRef = useRef(null);
   const { scrollYProgress } = useScroll();
@@ -116,14 +114,6 @@ const UpcomingMovies = () => {
     fetchUpcomingMovies();
   }, [page, mediaType]);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 500);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   const handleMediaTypeChange = (type: 'movie' | 'tv') => {
     if (type !== mediaType) {
       setLoading(true);
@@ -135,10 +125,6 @@ const UpcomingMovies = () => {
 
   const loadMoreMovies = () => {
     setPage((prevPage) => prevPage + 1);
-  };
-
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const getGenreNames = (genreIds: number[]) => {
@@ -204,7 +190,7 @@ const UpcomingMovies = () => {
                     </motion.div>
                     <h1 className="text-4xl sm:text-5xl font-black tracking-tight">
                       <span className="bg-gradient-to-r from-blue-400 via-cyan-400 to-violet-400 bg-clip-text text-transparent">
-                        {mediaType === 'movie' ? 'Upcoming Movies' : 'Upcoming Series'}
+                        {mediaType === 'movie' ? 'Upcoming Films' : 'Upcoming Series'}
                       </span>
                     </h1>
                     <p className="text-gray-500 text-sm mt-1 font-medium">
@@ -229,7 +215,7 @@ const UpcomingMovies = () => {
                         }`}
                     >
                       <Film className="w-4 h-4" />
-                      Movies
+                      Films
                     </button>
                     <button
                       onClick={() => handleMediaTypeChange('tv')}
@@ -289,8 +275,8 @@ const UpcomingMovies = () => {
                           : 'N/A';
                         const to =
                           mediaType === 'movie'
-                            ? `/movie/${item.id}`
-                            : `/tv/${item.id}`;
+                            ? `/film/${item.id}`
+                            : `/series/${item.id}`;
                         const genres = getGenreNames(item.genre_ids);
                         const countdown = getReleaseCountdown(dateStr);
                         const formattedDate = dateStr
@@ -386,8 +372,8 @@ const UpcomingMovies = () => {
                           : 'N/A';
                         const to =
                           mediaType === 'movie'
-                            ? `/movie/${item.id}`
-                            : `/tv/${item.id}`;
+                            ? `/film/${item.id}`
+                            : `/series/${item.id}`;
                         const genres = getGenreNames(item.genre_ids);
                         const countdown = getReleaseCountdown(dateStr);
 
@@ -494,19 +480,6 @@ const UpcomingMovies = () => {
         </div>
       </div>
 
-      <AnimatePresence>
-        {showScrollTop && (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            onClick={scrollToTop}
-            className="fixed bottom-8 right-8 z-50 p-3 bg-zinc-900/80 backdrop-blur-xl border border-zinc-700/50 rounded-2xl shadow-2xl hover:bg-zinc-800/80 transition-all duration-300 hover:scale-110 group"
-          >
-            <ChevronUp className="w-6 h-6 text-zinc-400 group-hover:text-cyan-400 transition-colors" />
-          </motion.button>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

@@ -7,6 +7,8 @@ coverage/
 # Local environment variables and secrets
 .env*
 !.env.example
+.secret.local
+*.secret.local
 
 # Firebase local state and emulator output
 .firebase/
@@ -31,6 +33,7 @@ Desktop.ini
 .eslintcache
 
 # Agent / tooling state (not part of the project)
+.claude
 .kombai
 .freebuff
 .kilo

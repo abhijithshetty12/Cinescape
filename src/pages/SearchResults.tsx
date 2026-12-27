@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaLabel } from '../constants/terminology.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -107,9 +108,9 @@ const EXPLORE_GENRES = [
 
 const TAB_CONFIG: { key: TabType; label: string; shortLabel: string; icon: React.ElementType }[] = [
   { key: 'all', label: 'All', shortLabel: 'All', icon: Film },
-  { key: 'movies', label: 'Films', shortLabel: 'Films', icon: Clapperboard },
-  { key: 'tv', label: 'Shows', shortLabel: 'Shows', icon: Tv },
-  { key: 'talents', label: 'Talents', shortLabel: 'People', icon: User },
+  { key: 'movies', label: mediaLabel('movie', true), shortLabel: mediaLabel('movie', true), icon: Clapperboard },
+  { key: 'tv', label: mediaLabel('tv', true), shortLabel: mediaLabel('tv', true), icon: Tv },
+  { key: 'talents', label: mediaLabel('person', true), shortLabel: mediaLabel('person', true), icon: User },
   { key: 'companies', label: 'Studios', shortLabel: 'Studios', icon: Building2 },
   { key: 'members', label: 'Members', shortLabel: 'Members', icon: Users },
 ];
@@ -251,8 +252,8 @@ const getDepartment = (item: SearchResult) => {
 const getRoute = (item: SearchResult) => {
   if (item.media_type === 'company') return `/company/${item.id}`;
   if (item.media_type === 'person') return `/talent/${item.id}`;
-  if (item.media_type === 'tv') return `/tv/${item.id}`;
-  return `/movie/${item.id}`;
+  if (item.media_type === 'tv') return `/series/${item.id}`;
+  return `/film/${item.id}`;
 };
 
 const imageUrl = (item: SearchResult, size = 'w500') => {
@@ -379,7 +380,7 @@ const ResultImage = ({ item, className = '' }: { item: SearchResult; className?:
 );
 
 const MediaTypeBadge = ({ type }: { type: string }) => (
-  <span className="inline-flex h-5 w-5 items-center justify-center rounded-md sm:h-6 sm:w-6 sm:rounded-lg border border-white/[0.10] bg-zinc-950/45 text-white shadow-[0_5px_16px_rgba(0,0,0,.36),inset_0_1px_0_rgba(255,255,255,.08)] backdrop-blur-2xl backdrop-saturate-150 sm:border-white/[0.12] sm:bg-black/65 sm:shadow-lg sm:backdrop-blur-xl" aria-label={type === 'tv' ? 'Series' : 'Movie'}>
+  <span className="inline-flex h-5 w-5 items-center justify-center rounded-md sm:h-6 sm:w-6 sm:rounded-lg border border-white/[0.10] bg-zinc-950/45 text-white shadow-[0_5px_16px_rgba(0,0,0,.36),inset_0_1px_0_rgba(255,255,255,.08)] backdrop-blur-2xl backdrop-saturate-150 sm:border-white/[0.12] sm:bg-black/65 sm:shadow-lg sm:backdrop-blur-xl" aria-label={type === 'tv' ? 'Series' : 'Film'}>
     {type === 'tv' ? <Tv className="h-3 w-3 text-cyan-300 sm:h-3.5 sm:w-3.5" /> : <Clapperboard className="h-3 w-3 text-red-400 sm:h-3.5 sm:w-3.5" />}
   </span>
 );
@@ -1921,7 +1922,7 @@ const SearchResults = () => {
             role="search"
             className="mt-5 sm:mt-6"
           >
-            <label htmlFor="cinescape-page-search" className="sr-only">Search films, shows and talents</label>
+            <label htmlFor="cinescape-page-search" className="sr-only">Search films, series and talents</label>
             <div className="group flex min-h-12 items-center gap-3 rounded-2xl border border-white/[0.10] bg-black/35 px-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.035)] transition focus-within:border-red-400/35 focus-within:bg-black/45 focus-within:shadow-[0_0_0_3px_rgba(239,68,68,.08)] sm:min-h-[54px] sm:px-4">
               <Search className="h-4 w-4 shrink-0 text-zinc-500 transition group-focus-within:text-red-300" />
               <input
@@ -1930,7 +1931,7 @@ const SearchResults = () => {
                 type="search"
                 value={searchDraft}
                 onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="Search films, shows, talents..."
+                placeholder="Search films, series, talents..."
                 autoComplete="off"
                 className="h-full min-w-0 flex-1 bg-transparent py-3 text-sm font-medium text-white outline-none placeholder:text-zinc-600 sm:text-[15px]"
               />
@@ -1996,7 +1997,7 @@ const SearchResults = () => {
           <div className="mb-3 mt-6 flex items-end justify-between gap-3 px-1 sm:mb-4 sm:mt-8">
             <div>
               <p className="text-[9px] font-black uppercase tracking-[.22em] text-zinc-700">Results</p>
-              <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'all' ? 'All matches' : activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'TV Shows' : activeTab === 'talents' ? 'People' : activeTab === 'companies' ? 'Studios & Companies' : 'Members'} <span className="ml-1 text-zinc-700">{tabCounts[activeTab]}</span></h2>
+              <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'all' ? 'All matches' : activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'Seriess' : activeTab === 'talents' ? 'Talents' : activeTab === 'companies' ? 'Studios & Companies' : 'Members'} <span className="ml-1 text-zinc-700">{tabCounts[activeTab]}</span></h2>
             </div>
             <div className="text-right">
               <p className="max-w-[48vw] break-words text-[10px] font-semibold text-zinc-600 sm:max-w-none">{query ? `for “${query}”` : genreLabel ? `for “${genreLabel}”` : hasDiscoverFilters ? 'browse filters' : ''}</p>
@@ -2032,8 +2033,8 @@ const SearchResults = () => {
           {!loading && !error && activeTab === 'all' && hasBrowseContext && tabCounts.all > 0 && (
             <div className="mt-1">
               {renderAllSection('Films', 'movies', movies)}
-              {renderAllSection('TV Shows', 'tv', tvShows)}
-              {renderAllSection('People', 'talents', talents)}
+              {renderAllSection('Seriess', 'tv', tvShows)}
+              {renderAllSection('Talents', 'talents', talents)}
               {renderAllSection('Studios', 'companies', query.trim().length >= 2 ? companyResults : [])}
             </div>
           )}
@@ -2176,7 +2177,7 @@ const SearchResults = () => {
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="flex items-center gap-3">
               <div className={`relative h-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 ${actionItem.media_type === 'person' ? 'w-16' : 'w-14'}`}><ResultImage item={actionItem} /></div>
-              <div className="min-w-0 flex-1"><p className="text-[9px] font-black uppercase tracking-[.17em] text-zinc-600">Quick actions</p><h3 className="mt-1 break-words text-base font-black text-white">{getTitle(actionItem)}</h3><p className="mt-1 text-[10px] font-semibold text-zinc-600">{actionItem.media_type === 'person' ? getDepartment(actionItem).label : actionItem.media_type === 'tv' ? 'TV Series' : 'Movie'}{actionItem.media_type !== 'person' ? ` · ${getYear(actionItem) || 'TBA'}` : ''}</p></div>
+              <div className="min-w-0 flex-1"><p className="text-[9px] font-black uppercase tracking-[.17em] text-zinc-600">Quick actions</p><h3 className="mt-1 break-words text-base font-black text-white">{getTitle(actionItem)}</h3><p className="mt-1 text-[10px] font-semibold text-zinc-600">{actionItem.media_type === 'person' ? getDepartment(actionItem).label : actionItem.media_type === 'tv' ? 'Series' : 'Film'}{actionItem.media_type !== 'person' ? ` · ${getYear(actionItem) || 'TBA'}` : ''}</p></div>
               <button type="button" onClick={() => setActionItem(null)} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 transition hover:text-white ${FOCUS_RING}`} aria-label="Close quick actions"><X className="h-4 w-4" /></button>
             </div>
 
@@ -2253,7 +2254,7 @@ const SearchResults = () => {
                 <p className="truncate text-sm font-black tracking-tight text-white">{getTitle(watchEditor.item)}</p>
                 <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                   <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {watchEditor.item.media_type === 'tv' ? 'Series' : 'Movie'}
+                  {watchEditor.item.media_type === 'tv' ? 'Series' : 'Film'}
                   {getYear(watchEditor.item) ? ` · ${getYear(watchEditor.item)}` : ''}
                 </p>
               </div>

@@ -73,7 +73,7 @@ const Review: React.FC = () => {
                 </span>
                 <div>
                   <p className="text-sm font-semibold text-[#F7F8F8]">Your personal timeline</p>
-                  <p className="mt-0.5 text-[11px] text-[#A1A1AA]">Movies and series you’ve reviewed</p>
+                  <p className="mt-0.5 text-[11px] text-[#A1A1AA]">Films and series you’ve reviewed</p>
                 </div>
               </div>
             </div>

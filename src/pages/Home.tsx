@@ -5,8 +5,8 @@ import { motion, LayoutGroup, AnimatePresence } from "framer-motion";
 import Hero from "../components/Hero.tsx";
 import { AlertCircle, Youtube, Clock, Star, TrendingUp, Bookmark, History, Play } from "lucide-react";
 import { Link } from "react-router-dom";
-import MovieCarousel from "../components/MovieCarousel.tsx";
-import { MovieCarouselSkeleton } from "../components/MediaSkeleton.tsx";
+import FilmCarousel from "../components/FilmCarousel.tsx";
+import { FilmCarouselSkeleton } from "../components/MediaSkeleton.tsx";
 import EmptyState from "../components/EmptyState.tsx";
 import DailyPicks from "../components/DailyPicks.tsx";
 
@@ -75,7 +75,7 @@ const Home = () => {
         setTrending(trendingResponse.data.results || []);
         setUpcomingMovies(upcomingResponse.data.results || []);
       } catch {
-        if (active) setError('Failed to fetch movies');
+        if (active) setError('Failed to fetch films');
       } finally {
         if (active) setLoading(false);
       }
@@ -188,7 +188,7 @@ const Home = () => {
   };
 
   const renderMediaRail = (items: any[], railType: 'movie' | 'tv', label: string) => {
-    if (loading) return <MovieCarouselSkeleton />;
+    if (loading) return <FilmCarouselSkeleton />;
     if (error) {
       return (
         <EmptyState
@@ -210,7 +210,7 @@ const Home = () => {
         />
       );
     }
-    return <MovieCarousel movies={items} mediaType={railType} />;
+    return <FilmCarousel movies={items} mediaType={railType} />;
   };
 
   return (
@@ -263,7 +263,7 @@ const Home = () => {
                   className={`focus-ring relative px-2.5 py-0.5 sm:px-3.5 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium transition-all duration-300 z-10 ${mediaType === 'movie' ? 'text-white font-semibold' : 'text-white/60 hover:text-white'
                     }`}
                 >
-                  <span className="relative z-20">Movies</span>
+                  <span className="relative z-20">Films</span>
                   {mediaType === 'movie' && (
                     <motion.div
                       layoutId="trendingActive"
@@ -308,7 +308,7 @@ const Home = () => {
                   className={`focus-ring relative px-2.5 py-0.5 sm:px-3.5 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium transition-all duration-300 z-10 ${upcomingType === 'movie' ? 'text-white font-semibold' : 'text-white/60 hover:text-white'
                     }`}
                 >
-                  <span className="relative z-20">Movies</span>
+                  <span className="relative z-20">Films</span>
                   {upcomingType === 'movie' && (
                     <motion.div
                       layoutId="upcomingActive"
@@ -411,7 +411,7 @@ const Home = () => {
                 ) : (
                   trailers.slice(0, 20).map((movie) => {
                     const isTrailerActive = activeTrailerId === movie.id;
-                    const targetUrl = trailersCategory === 'tv' ? `/tv/${movie.id}` : `/movie/${movie.id}`;
+                    const targetUrl = trailersCategory === 'tv' ? `/series/${movie.id}` : `/film/${movie.id}`;
                     const year = movie.release_date ? String(new Date(movie.release_date).getFullYear()) : '—';
 
                     return (

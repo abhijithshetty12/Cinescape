@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { readMediaId, tvPath } from '../utils/routes.ts';
 import axios from 'axios';
 import { Star, Calendar, Bookmark, ThumbsDown, ThumbsUp, BookmarkCheck, TvMinimalPlay, ImageOff, Check, Plus, Loader2, Play, Users, Award, MessageCircle, MoreHorizontal, Edit2, Trash2, Tv2, Quote, Lock, Send, SquarePen, Share2, Heart, ListChecks, RotateCcw, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, X, CheckCheck, Info, ExternalLink, Pencil, Settings2, Bell, EyeOff, ArrowUpRight, Search, List, Grid3X3, ArrowUpDown, Clock, Sparkles, Film, Image as ImageIcon, Download, Clapperboard } from 'lucide-react';
-import { HiCalendarDays, HiFilm, HiGlobeAlt, HiPlayCircle, HiRectangleStack, HiShieldCheck, HiSignal, HiStar, HiTv, HiUser } from 'react-icons/hi2';
+import { HiCalendarDays, HiFilm, HiGlobeAlt, HiOutlineRectangleStack, HiPlayCircle, HiShieldCheck, HiSignal, HiStar, HiTv, HiUser } from 'react-icons/hi2';
 import { useAuth } from '../context/AuthContext.tsx';
 import { usePictureInPicture } from '../hooks/usePictureInPicture.ts';
 import { db } from '../config/firebase.ts';
@@ -25,6 +25,7 @@ import SimilarTitles from '../components/SimilarTitles.tsx';
 import ProductionMediaTrailers from '../components/ProductionMediaTrailers.tsx';
 import MediaRating from '../components/MediaRating.tsx';
 import MediaInfoSheet, { MediaInfoSection, MediaInfoRow, MediaInfoBlock, MediaInfoChip } from '../components/MediaInfoSheet.tsx';
+import GenreBadges from '../components/GenreBadges.tsx';
 import WatchAlertButton from '../components/WatchAlertButton.tsx';
 import ReviewReplies from '../components/ReviewReplies.tsx';
 import { countryLabel, getWatchRegion } from '../services/region.ts';
@@ -409,7 +410,7 @@ const UserRatingShareSheet = ({
           <motion.div initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} className="relative z-10 flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[28px] border border-white/10 bg-zinc-950 shadow-2xl sm:rounded-[28px]">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-5">
               <div>
-                <h2 className="text-sm font-black text-white">Share show card</h2>
+                <h2 className="text-sm font-black text-white">Share series card</h2>
                 <p className="mt-0.5 text-[10px] text-white/40">Create a cinematic card for {title}</p>
               </div>
               <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60"><X className="h-4 w-4" /></button>
@@ -437,7 +438,7 @@ const UserRatingShareSheet = ({
                           <img src={artwork.poster} alt="" className="w-24 aspect-[2/3] object-cover rounded-xl shadow-2xl border border-white/10" />
                           <h3 className="mt-4 text-2xl font-bold leading-tight text-white line-clamp-2 drop-shadow-sm">{title}</h3>
                           <p className="mt-1 text-[11px] font-medium text-white/70">
-                            {releaseDate?.slice(0, 4)} · {genres[0] || 'TV Show'}
+                            {releaseDate?.slice(0, 4)} · {genres[0] || 'Series'}
                           </p>
                           {hasUserRating && (
                             <div className="mt-2 flex items-center gap-1.5">
@@ -476,7 +477,7 @@ const UserRatingShareSheet = ({
                         <div className="w-full flex justify-between items-center mb-4">
                           <div className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 backdrop-blur-md border border-white/20">
                             <Tv2 className="h-3 w-3 text-white" />
-                            <span className="text-[9px] font-bold text-white tracking-widest uppercase">TV Show</span>
+                            <span className="text-[9px] font-bold text-white tracking-widest uppercase">Series</span>
                           </div>
                           <div className="flex items-center gap-1.5 opacity-90">
                             <img src="/Cinescape_Logo.svg" alt="Logo" className="h-5 w-5 object-contain" />
@@ -531,7 +532,7 @@ const UserRatingShareSheet = ({
 
                         <div className="bg-white/[0.06] backdrop-blur-[30px] border border-white/20 p-4 rounded-[20px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
                           <h3 className="text-2xl font-black leading-tight text-white line-clamp-2">{title}</h3>
-                          <p className="mt-1 text-[11px] font-medium text-white/60">{releaseDate?.slice(0, 4)} · {genres[0] || 'TV Show'}</p>
+                          <p className="mt-1 text-[11px] font-medium text-white/60">{releaseDate?.slice(0, 4)} · {genres[0] || 'Series'}</p>
                           {hasUserRating && (
                             <div className="mt-2 flex items-center gap-1.5">
                               <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
@@ -689,7 +690,7 @@ const UserRatingShareSheet = ({
                       <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[380px] aspect-[2/3] object-cover rounded-[40px] shadow-[0_40px_80px_rgba(0,0,0,0.6)] border border-white/20" />
                       <h1 className="mt-[50px] text-[96px] font-bold leading-[1.05] text-white line-clamp-3 tracking-tight drop-shadow-md">{title}</h1>
                       <p className="mt-[20px] text-[36px] font-medium text-white/70">
-                        {releaseDate?.slice(0, 4)} · {genres[0] || 'TV Show'}
+                        {releaseDate?.slice(0, 4)} · {genres[0] || 'Series'}
                       </p>
                       {hasUserRating && (
                         <div className="mt-[30px] flex items-center gap-4">
@@ -728,7 +729,7 @@ const UserRatingShareSheet = ({
                     <div className="w-full flex justify-between items-center mb-[80px]">
                       <div className="flex items-center gap-[16px] rounded-full bg-white/10 px-[40px] py-[20px] backdrop-blur-md border border-white/20">
                         <Tv2 className="h-[36px] w-[36px] text-white" />
-                        <span className="text-[28px] font-bold text-white tracking-widest uppercase">TV Show</span>
+                        <span className="text-[28px] font-bold text-white tracking-widest uppercase">Series</span>
                       </div>
                       <div className="flex items-center gap-[20px] opacity-90">
                         <img src="/Cinescape_Logo.svg" alt="Logo" className="h-[60px] w-[60px] object-contain" />
@@ -785,7 +786,7 @@ const UserRatingShareSheet = ({
                     <div className="bg-white/[0.06] backdrop-blur-[60px] border border-white/20 p-[60px] rounded-[40px] shadow-[inset_0_2px_2px_rgba(255,255,255,0.3),0_20px_60px_rgba(0,0,0,0.5)]">
                       <h1 className="text-[90px] font-black leading-[1.05] text-white line-clamp-3 tracking-tight drop-shadow-md">{title}</h1>
                       <p className="mt-[20px] text-[36px] font-medium text-white/60">
-                        {releaseDate?.slice(0, 4)} · {genres[0] || 'TV Show'}
+                        {releaseDate?.slice(0, 4)} · {genres[0] || 'Series'}
                       </p>
 
                       {hasUserRating && (
@@ -1749,7 +1750,7 @@ const WatchedButton = ({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-black text-white">{show.name}</p>
-                <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">TV Show{show.first_air_date ? ` · ${show.first_air_date.slice(0, 4)}` : ''}</p>
+                <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Series{show.first_air_date ? ` · ${show.first_air_date.slice(0, 4)}` : ''}</p>
                 {isWatched && latestWatchDate && <p className="mt-1 text-[10px] text-zinc-400">Latest watch · {formatWatchDate(latestWatchDate)}{watchCount > 1 ? ` · ${watchCount} watches` : ''}</p>}
               </div>
               <button type="button" onClick={closeWatchMenu} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-400 transition hover:text-white"><X className="h-4 w-4" /></button>
@@ -1768,7 +1769,7 @@ const WatchedButton = ({
                   </button>
                   <button type="button" onClick={() => setWatchMenuStep('confirm-remove')} className="flex w-full items-center gap-3 rounded-2xl border border-red-500/10 bg-red-500/[0.045] p-3.5 text-left transition hover:bg-red-500/[0.08]">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/15 bg-red-500/10 text-red-400"><Trash2 className="h-4 w-4" /></span>
-                    <span><span className="block text-xs font-black text-red-300">Remove from History</span><span className="mt-0.5 block text-[10px] text-zinc-500">Delete all watch dates for this TV show</span></span>
+                    <span><span className="block text-xs font-black text-red-300">Remove from History</span><span className="mt-0.5 block text-[10px] text-zinc-500">Delete all watch dates for this series</span></span>
                   </button>
                 </div>
               )}
@@ -2354,7 +2355,7 @@ const WatchHistoryPill = ({
                       <h3 className="text-sm font-black text-white">Delete Watch Event?</h3>
                       <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
                         {dates.length === 1
-                          ? "This is the only watch event. Deleting it will remove the show and all its episode watch history from your account."
+                          ? "This is the only watch event. Deleting it will remove the series and all its episode watch history from your account."
                           : "Are you sure you want to remove this specific watch date from your history? This action cannot be undone."}
                       </p>
                     </div>
@@ -2502,7 +2503,7 @@ const EpisodeHistoryControl = ({ show, seasonNumber, episode, compact = false, o
               watchedDates: [latest],
               timestamp: serverTimestamp(),
             });
-            onToast('All episodes watched! Show automatically added to history.', 'success');
+            onToast('All episodes watched! Series automatically added to history.', 'success');
           }
         }
       }
@@ -3250,7 +3251,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
           setSelectedEpisode(null);
         }
       } catch {
-        setError('Failed to fetch TV show details.');
+        setError('Failed to fetch series details.');
       } finally {
         setLoading(false);
       }
@@ -3525,12 +3526,12 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   };
 
   const handleRatingSubmit = async () => {
-    if (!user) { showToast('Please log in to rate this TV show', 'error'); return; }
+    if (!user) { showToast('Please log in to rate this series', 'error'); return; }
     if (userRating === null || userRating < 0 || userRating > 10) {
       showToast('Rating must be between 0 and 10', 'error'); return;
     }
     try {
-      if (!id) throw new Error('Missing TV show ID');
+      if (!id) throw new Error('Missing series ID');
       const nextRatingHistory = [...ratingHistory];
       const previous = nextRatingHistory[nextRatingHistory.length - 1]?.rating;
       if (previous !== userRating) nextRatingHistory.push({ rating: userRating, at: new Date() });
@@ -3745,7 +3746,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
             height="100%"
             allowFullScreen
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen; orientation-lock"
-            title="TV Show Player"
+            title="Series Player"
             className="w-full h-full border-0"
             loading="lazy"
           />
@@ -3841,7 +3842,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
           <div className="relative flex h-[min(85dvh,820px)] w-full max-w-4xl flex-col overflow-hidden rounded-t-[30px] border border-white/15 bg-black shadow-[0_30px_100px_rgba(0,0,0,.85),inset_0_1px_0_rgba(255,255,255,.10)] sm:h-[min(82dvh,760px)] sm:rounded-[30px] sm:bg-black">
             <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/25 sm:hidden" />
             <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-3 pt-3 sm:px-6 sm:pt-5">
-              <div className="min-w-0"><h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-white sm:text-lg"><Settings2 className="h-4 w-4 text-white/70" /> Artwork settings</h2><p className="mt-1 text-xs text-zinc-400">Customize this show's appearance</p></div>
+              <div className="min-w-0"><h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-white sm:text-lg"><Settings2 className="h-4 w-4 text-white/70" /> Artwork settings</h2><p className="mt-1 text-xs text-zinc-400">Customize this series' appearance</p></div>
               <button type="button" aria-label="Close" onClick={() => setArtworkEditor(false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/10 transition-colors hover:bg-white/20 active:scale-95"><X className="h-4 w-4" /></button>
             </div>
             <div className="shrink-0 border-b border-white/10 px-4 pb-3 sm:px-6">
@@ -3950,7 +3951,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 <div className="flex flex-col items-center px-5 py-10 text-center">
                   <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-500"><ListChecks className="h-5 w-5" /></span>
                   <p className="mt-3 text-sm font-black text-white">No My List folders yet</p>
-                  <p className="mt-1 max-w-xs text-[10px] leading-relaxed text-zinc-500">Create a custom list first, then add this TV show to it.</p>
+                  <p className="mt-1 max-w-xs text-[10px] leading-relaxed text-zinc-500">Create a custom list first, then add this series to it.</p>
                   <Link to="/mylist" onClick={() => setShowMyListPicker(false)} className="mt-4 rounded-xl border border-violet-400/20 bg-violet-500/10 px-4 py-2.5 text-[10px] font-black text-violet-300">Open My List</Link>
                 </div>
               )}
@@ -3963,7 +3964,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
         document.body,
       )}
 
-      <MediaInfoSheet open={showTvInfo} onClose={() => setShowTvInfo(false)} eyebrow="TV Information" title={showDetails.name}>
+      <MediaInfoSheet open={showTvInfo} onClose={() => setShowTvInfo(false)} eyebrow="Series Information" title={showDetails.name}>
         <MediaInfoSection title="General" delay={0.06}>
           <MediaInfoRow icon={<HiCalendarDays className="h-4 w-4" />} label="First Air Date">
             {showDetails.first_air_date ? formatReleaseDate(showDetails.first_air_date) : 'Unknown'}
@@ -4009,7 +4010,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
         </MediaInfoSection>
 
         <MediaInfoSection title="Series" delay={0.18}>
-          <MediaInfoRow icon={<HiRectangleStack className="h-4 w-4" />} label="Seasons">{showDetails.number_of_seasons || '—'}</MediaInfoRow>
+          <MediaInfoRow icon={<HiOutlineRectangleStack className="h-4 w-4" />} label="Seasons">{showDetails.number_of_seasons || '—'}</MediaInfoRow>
           <MediaInfoRow icon={<HiPlayCircle className="h-4 w-4" />} label="Episodes">{showDetails.number_of_episodes || '—'}</MediaInfoRow>
           <MediaInfoRow icon={<HiCalendarDays className="h-4 w-4" />} label="Last Air Date">
             {showDetails.last_air_date ? formatReleaseDate(showDetails.last_air_date) : 'Unknown'}
@@ -4131,12 +4132,6 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 className="mb-3 hidden items-center gap-2 text-[13px] font-medium text-zinc-400 md:flex"
               >
                 <span className="inline-flex items-center gap-1.5"><HiCalendarDays className="h-4 w-4 text-zinc-500" />{releaseDateLabel}</span>
-                {showDetails.trailers?.[0] && (
-                  <>
-                    <span className="text-zinc-700">·</span>
-                    <button type="button" onClick={() => setShowTrailerPreview(true)} className="inline-flex items-center gap-1.5 font-semibold text-zinc-200 underline-offset-4 transition hover:text-red-300 hover:underline"><HiPlayCircle className="h-4 w-4 text-zinc-500" />Trailer</button>
-                  </>
-                )}
               </motion.div>
 
               <motion.h1
@@ -4157,37 +4152,10 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] font-medium text-zinc-300 sm:text-sm md:justify-start"
               >
                 {showDetails.number_of_seasons > 0 && (
-                  <span className="inline-flex items-center gap-1.5"><HiRectangleStack className="h-4 w-4 text-zinc-500" />{showDetails.number_of_seasons} {showDetails.number_of_seasons === 1 ? 'Season' : 'Seasons'}</span>
+                  <span className="inline-flex items-center gap-1.5"><HiOutlineRectangleStack className="h-4 w-4 text-zinc-500" />{showDetails.number_of_seasons} {showDetails.number_of_seasons === 1 ? 'Season' : 'Seasons'}</span>
                 )}
                 {showDetails.number_of_episodes > 0 && (
                   <span className="inline-flex items-center gap-1.5"><HiPlayCircle className="h-4 w-4 text-zinc-500" />{showDetails.number_of_episodes.toLocaleString()} Episodes</span>
-                )}
-                {showDetails.genres.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5"><HiFilm className="h-4 w-4 text-zinc-500" />{showDetails.genres.map((genre) => genre.name).join(', ')}</span>
-                )}
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55, delay: 0.48 }}
-                className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[13px] text-zinc-400 sm:text-sm md:justify-start"
-              >
-                {showDetails.creators.length > 0 && (
-                  <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 md:justify-start">
-                    <HiUser className="h-4 w-4 text-zinc-500" />
-                    <span>Created by</span>
-                    {showDetails.creators.map((creator, index) => (
-                      <span key={creator.id} className="inline-flex items-center gap-x-1.5">
-                        {creator.id ? (
-                          <Link to={`/talent/${creator.id}`} className="font-semibold text-zinc-200 transition-colors hover:text-amber-300">{creator.name}</Link>
-                        ) : (
-                          <span className="font-semibold text-zinc-200">{creator.name}</span>
-                        )}
-                        {index < showDetails.creators.length - 1 && <span className="text-zinc-600">,</span>}
-                      </span>
-                    ))}
-                  </span>
                 )}
                 <span className="inline-flex items-center gap-1.5 md:hidden"><HiCalendarDays className="h-4 w-4 text-zinc-500" />{releaseDateLabel}</span>
               </motion.div>
@@ -4199,7 +4167,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 className="mb-5 mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[11px] font-medium text-zinc-500 md:justify-start"
               >
                 <span
-                  className="inline-flex min-w-0 items-center gap-1.5"
+                  className="inline-flex w-full min-w-0 items-center justify-center gap-1.5 md:w-auto md:justify-start"
                   title={statusContext ? `${statusPresentation.label} · ${statusContext}` : statusPresentation.label}
                 >
                   <HiSignal className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
@@ -4212,8 +4180,8 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                   type="button"
                   onClick={() => setShowTvInfo(true)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
-                  title="TV information"
-                  aria-label="TV information"
+                  title="Series information"
+                  aria-label="Series information"
                 >
                   <Info className="h-4 w-4" />
                 </button>
@@ -4360,7 +4328,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 height="100%"
                 viewBox={`0 0 ${chartSize} ${chartSize}`}
                 role="img"
-                aria-label="TV genre distribution"
+                aria-label="Series genre distribution"
                 className="relative z-10 drop-shadow-[0_8px_24px_rgba(0,0,0,0.38)]"
               >
                 <circle cx={cx} cy={cy} r={r} fill="transparent" stroke="rgba(255,255,255,0.035)" strokeWidth={strokeW} />
@@ -4465,16 +4433,24 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
               </p>
             ) : (
               <p className="text-sm text-zinc-600 italic font-medium">
-                An official synopsis has not yet been recorded for this TV show.
+                An official synopsis has not yet been recorded for this series.
               </p>
             )}
+            <GenreBadges genres={showDetails.genres} className="mt-4" />
           </div>
 
           <div className="relative z-10 pt-6 border-t border-white/[0.08]">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-3.5 bg-white/[0.02] border border-white/[0.05] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.03)] transition-colors duration-300 hover:bg-white/[0.04] hover:border-white/10">
                 <dt className="text-zinc-500 text-[11px] font-bold tracking-wider uppercase mb-1">Language</dt>
                 <dd className="text-zinc-200 font-semibold text-sm">{language}</dd>
+              </div>
+              <div className="p-3.5 bg-white/[0.02] border border-white/[0.05] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.03)] transition-colors duration-300 hover:bg-white/[0.04] hover:border-white/10">
+                <dt className="text-zinc-500 text-[11px] font-bold tracking-wider uppercase mb-1">Seasons</dt>
+                <dd className="flex items-center gap-1.5 text-sky-400 font-bold text-sm drop-shadow-[0_0_8px_rgba(56,189,248,0.3)]">
+                  <HiOutlineRectangleStack className="w-4 h-4 stroke-[2.5]" />
+                  <span>{showDetails.number_of_seasons > 0 ? `${showDetails.number_of_seasons} ${showDetails.number_of_seasons === 1 ? 'Season' : 'Seasons'}` : '—'}</span>
+                </dd>
               </div>
               <div className="p-3.5 bg-white/[0.02] border border-white/[0.05] rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.03)] transition-colors duration-300 hover:bg-white/[0.04] hover:border-white/10">
                 <dt className="text-zinc-500 text-[11px] font-bold tracking-wider uppercase mb-1">Episodes</dt>
@@ -4511,7 +4487,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
       )}
 
       {keyCreators.length > 0 && (
-        <section className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6 md:px-8"><div className="mb-4"><h2 className="text-xl font-black text-white sm:text-2xl">Key Creators</h2><p className="mt-1 text-xs text-zinc-500">The core creative team behind the TV show</p></div><div className="flex gap-3 overflow-x-auto pb-2">{keyCreators.map((creator: any) => <Link key={creator.id} to={`/talent/${creator.id}`} className="flex min-w-[210px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3 transition hover:bg-white/[0.06]"><div className="h-12 w-12 overflow-hidden rounded-xl bg-zinc-900">{creator.profile_path ? <img src={`https://image.tmdb.org/t/p/w185${creator.profile_path}`} alt="" className="h-full w-full object-cover" /> : <Users className="m-3 h-6 w-6 text-zinc-700" />}</div><div className="min-w-0"><p className="truncate text-xs font-black text-white">{creator.name}</p><p className="mt-1 line-clamp-1 text-[9px] font-bold uppercase tracking-wide text-amber-400/75">{creator.jobs.filter((job: string) => ['Creator', 'Director', 'Writer', 'Screenplay', 'Story', 'Original Music Composer', 'Director of Photography', 'Executive Producer'].includes(job)).join(' · ')}</p></div></Link>)}</div></section>
+        <section className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6 md:px-8"><div className="mb-4"><h2 className="text-xl font-black text-white sm:text-2xl">Key Creators</h2><p className="mt-1 text-xs text-zinc-500">The core creative team behind the series</p></div><div className="flex gap-3 overflow-x-auto pb-2">{keyCreators.map((creator: any) => <Link key={creator.id} to={`/talent/${creator.id}`} className="flex min-w-[210px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3 transition hover:bg-white/[0.06]"><div className="h-12 w-12 overflow-hidden rounded-xl bg-zinc-900">{creator.profile_path ? <img src={`https://image.tmdb.org/t/p/w185${creator.profile_path}`} alt="" className="h-full w-full object-cover" /> : <Users className="m-3 h-6 w-6 text-zinc-700" />}</div><div className="min-w-0"><p className="truncate text-xs font-black text-white">{creator.name}</p><p className="mt-1 line-clamp-1 text-[9px] font-bold uppercase tracking-wide text-amber-400/75">{creator.jobs.filter((job: string) => ['Creator', 'Director', 'Writer', 'Screenplay', 'Story', 'Original Music Composer', 'Director of Photography', 'Executive Producer'].includes(job)).join(' · ')}</p></div></Link>)}</div></section>
       )}
 
       <ProductionMediaTrailers
@@ -4643,7 +4619,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] sm:text-[15px] font-bold text-white">Add to one of your lists</p>
                 <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-[13px] leading-snug font-medium text-zinc-400 line-clamp-2 sm:line-clamp-none">
-                  Create a curated collection around this TV show or add it to an existing list.
+                  Create a curated collection around this series or add it to an existing list.
                 </p>
               </div>
 
@@ -5682,7 +5658,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
 
                 <div className="flex items-center justify-between pt-3 border-t border-zinc-800/40">
                   <span className="text-[10px] font-medium tracking-wider text-zinc-400 uppercase bg-zinc-800/40 px-2.5 py-1 rounded-full border border-zinc-700/30">
-                    TV Series
+                    Series
                   </span>
 
                   {userExistingReview.rating && (
@@ -5884,7 +5860,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                 </div>
                 <h4 className="text-zinc-300 text-sm font-bold tracking-tight mb-0.5">No reviews yet</h4>
                 <p className="text-zinc-500 text-xs font-medium max-w-xs mx-auto">
-                  Be the first to share your thoughts on this TV show.
+                  Be the first to share your thoughts on this series.
                 </p>
               </motion.div>
             )}

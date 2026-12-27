@@ -116,6 +116,9 @@ export const countryOption = (code: string) => {
     return COUNTRY_OPTIONS.find((country) => country.code === normalized) || { code: normalized || 'IN', name: normalized || 'India', flag: '🌍' };
 };
 
+export const countryFlagUrl = (code: string) =>
+    `https://flagcdn.com/${(code || 'in').trim().toLowerCase()}.svg`;
+
 export const countryLabel = (code: string) => {
     const country = countryOption(code);
     return `${country.flag} ${country.name}`;

@@ -166,7 +166,7 @@ const Card = ({
       onMouseLeave={() => setIsHovered(false)}
     >
       <div className="relative">
-        <Link to={mediaType === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`} aria-label={`Open ${title}`} className="block">
+        <Link to={mediaType === "movie" ? `/film/${item.id}` : `/series/${item.id}`} aria-label={`Open ${title}`} className="block">
           <div className="relative aspect-[2/3] overflow-hidden rounded-[20px] border border-white/10 bg-neutral-900 shadow-md transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.025] group-hover:border-white/25 group-hover:shadow-2xl group-hover:shadow-black/60">
             {posterUrl && !imageErrors.poster ? (
               <img
@@ -704,7 +704,7 @@ const SimilarTitles: React.FC<SimilarTitlesProps> = ({ mediaType, currentId, gen
                 <p className="truncate text-sm font-black tracking-tight text-white">{getTitle(watchDateItem)}</p>
                 <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                   <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {mediaType === "tv" ? "Series" : "Movie"}{getYear(watchDateItem) ? ` · ${getYear(watchDateItem)}` : ""}
+                  {mediaType === "tv" ? "Series" : "Film"}{getYear(watchDateItem) ? ` · ${getYear(watchDateItem)}` : ""}
                 </p>
               </div>
               <button type="button" onClick={() => { closeWatchDatePicker(); setShowPicker(false); }} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition-all hover:bg-white/10 hover:text-white active:scale-95"><X className="h-4 w-4" /></button>

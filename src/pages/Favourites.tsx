@@ -95,7 +95,7 @@ const TAB_CONFIG: {
   icon: React.ElementType;
   activeIconClass: string;
 }[] = [
-    { key: 'movies', label: 'Movies', icon: Clapperboard, activeIconClass: 'text-red-400' },
+    { key: 'movies', label: 'Films', icon: Clapperboard, activeIconClass: 'text-red-400' },
     { key: 'tv', label: 'Series', icon: Tv, activeIconClass: 'text-cyan-400' },
     { key: 'talents', label: 'Talent', icon: User, activeIconClass: 'text-violet-400' },
   ];
@@ -141,8 +141,8 @@ const getTalentDepartment = (data: any) => String(
 
 const getRoute = (item: FavouriteItem) => {
   if (item.kind === 'talent') return `/talent/${item.id}`;
-  if (item.kind === 'tv') return `/tv/${item.id}`;
-  return `/movie/${item.id}`;
+  if (item.kind === 'tv') return `/series/${item.id}`;
+  return `/film/${item.id}`;
 };
 
 const FavouriteImage = ({ item, talent = false }: { item: FavouriteItem; talent?: boolean }) => {
@@ -188,7 +188,7 @@ const MediaTypeBadge = ({ kind }: { kind: FavouriteKind }) => {
     );
   }
   return (
-    <span className="inline-flex h-7 w-7 items-center justify-center rounded-[9px] border border-white/[0.11] bg-black/55 shadow-lg backdrop-blur-xl" aria-label={kind === 'tv' ? 'Series' : 'Movie'}>
+    <span className="inline-flex h-7 w-7 items-center justify-center rounded-[9px] border border-white/[0.11] bg-black/55 shadow-lg backdrop-blur-xl" aria-label={kind === 'tv' ? 'Series' : 'Film'}>
       {kind === 'tv' ? <Tv className="h-3.5 w-3.5 text-cyan-300" /> : <Clapperboard className="h-3.5 w-3.5 text-red-400" />}
     </span>
   );
@@ -216,7 +216,7 @@ const Favourites: React.FC = () => {
 
   const [mediaItems, setMediaItems] = useState<FavouriteMedia[]>([]);
   const [talentItems, setTalentItems] = useState<FavouriteTalent[]>([]);
-  const [activeTab, setActiveTab] = useState<FavouriteTab>('movies');
+  const [activeTab, setActiveTab] = useState<FavouriteTab>('films');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -721,7 +721,7 @@ const Favourites: React.FC = () => {
         <div className="w-full max-w-sm rounded-[30px] border border-white/[0.08] bg-white/[0.025] p-7 text-center backdrop-blur-3xl">
           <Heart className="mx-auto h-8 w-8 text-rose-400" />
           <h1 className="mt-4 text-xl font-black text-white">Your Favourites</h1>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-500">Sign in to see your favourite movies, series and talent in one place.</p>
+          <p className="mt-2 text-sm leading-relaxed text-zinc-500">Sign in to see your favourite films, series and talent in one place.</p>
         </div>
       </div>
     );
@@ -748,7 +748,7 @@ const Favourites: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-[9px] font-black uppercase tracking-[.22em] text-rose-300/60">Your library</p>
                 <h1 className="mt-0.5 text-xl font-black tracking-[-.025em] text-white sm:text-3xl">Favourites</h1>
-                <p className="mt-1 text-[10px] font-semibold text-zinc-600 sm:text-xs">Movies, series and talent you love — together.</p>
+                <p className="mt-1 text-[10px] font-semibold text-zinc-600 sm:text-xs">Films, series and talent you love — together.</p>
               </div>
             </div>
             <div className="hidden items-center gap-1.5 rounded-full border border-white/[0.07] bg-black/25 px-3 py-2 text-[10px] font-bold text-zinc-400 sm:flex">
@@ -783,7 +783,7 @@ const Favourites: React.FC = () => {
               <Heart className="h-7 w-7" />
             </div>
             <h2 className="mt-5 text-lg font-black text-white">No Favourites Yet</h2>
-            <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-600">Favourite movies, TV series or talent and they'll automatically appear here.</p>
+            <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-600">Favourite films, series or talent and they'll automatically appear here.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               <Link to="/explore" className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-gradient-to-b from-rose-500 to-red-600 px-4 text-xs font-black text-white shadow-[0_8px_24px_rgba(244,63,94,.2)]"><Film className="h-4 w-4" />Explore titles</Link>
               <Link to="/talents" className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-4 text-xs font-black text-zinc-300 backdrop-blur-2xl"><User className="h-4 w-4 text-violet-400" />Explore talent</Link>
@@ -820,7 +820,7 @@ const Favourites: React.FC = () => {
             <div className="mb-3 mt-6 flex items-end justify-between gap-3 px-1 sm:mb-4 sm:mt-8">
               <div>
                 <p className="text-[9px] font-black uppercase tracking-[.22em] text-zinc-700">Saved favourites</p>
-                <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'movies' ? 'Movies' : activeTab === 'tv' ? 'TV Series' : 'Talent'} <span className="ml-1 text-zinc-700">{filteredItems.length}</span></h2>
+                <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'Series' : 'Talent'} <span className="ml-1 text-zinc-700">{filteredItems.length}</span></h2>
               </div>
               <p className="text-right text-[10px] font-semibold text-zinc-600">{totalCount} total</p>
             </div>
@@ -860,7 +860,7 @@ const Favourites: React.FC = () => {
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="truncate text-base font-black text-white">{actionItem.name}</h3>
-                <p className="mt-1 text-[10px] text-zinc-500">{actionItem.kind === 'talent' ? (actionItem.department || 'Talent') : (actionItem.kind === 'tv' ? 'Series' : 'Movie')}</p>
+                <p className="mt-1 text-[10px] text-zinc-500">{actionItem.kind === 'talent' ? (actionItem.department || 'Talent') : (actionItem.kind === 'tv' ? 'Series' : 'Film')}</p>
               </div>
               <button onClick={() => setActionItem(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-zinc-400"><X className="h-4 w-4" /></button>
             </div>
@@ -924,7 +924,7 @@ const Favourites: React.FC = () => {
                 <p className="truncate text-sm font-black tracking-tight text-white">{watchEditor.item.name}</p>
                 <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                   <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {watchEditor.item.kind === 'tv' ? 'Series' : 'Movie'}
+                  {watchEditor.item.kind === 'tv' ? 'Series' : 'Film'}
                   {watchEditor.item.year ? ` · ${watchEditor.item.year}` : ''}
                 </p>
               </div>

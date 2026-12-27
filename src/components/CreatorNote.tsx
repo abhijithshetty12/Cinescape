@@ -146,7 +146,7 @@ const CreatorNote: React.FC<CreatorNoteProps> = ({ className = '', editable = fa
               {content.note.map((line) => <p key={line}>{line}</p>)}
             </div>
             <p className="mt-5 text-[11px] text-zinc-300/80">
-              Built and maintained in the open, for people who love cinema.
+              Built and maintained in the open, for cinema fans.
             </p>
           </>
         )}

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { mediaRoutePath } from '../utils/routes.ts';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
+  ArrowUp,
   ArrowUpRight,
   Bookmark,
   BookmarkCheck,
@@ -80,7 +82,7 @@ const SUGGESTIONS = [
   'What should I watch tonight? I want something funny.',
   'Find a short sci-fi film with a high rating.',
   'Where can I watch Dune in India?',
-  'Movies like Interstellar, but not by Christopher Nolan.',
+  'Films like Interstellar, but not by Christopher Nolan.',
   'What is the best order to watch Star Wars?',
   'Pick something from my watchlist for tonight.',
 ];
@@ -133,7 +135,7 @@ const normalizeCard = (value: any): AiCard | null => {
     year: typeof value?.year === 'string' ? value.year.slice(0, 4) : '',
     rating: Number.isFinite(ratingValue) ? Math.min(10, Math.max(0, Math.round(ratingValue * 10) / 10)) : 0,
     posterPath: typeof value?.posterPath === 'string' ? value.posterPath.slice(0, 300) : '',
-    href: `/${mediaType}/${id}`,
+    href: mediaRoutePath(mediaType, id),
     section: typeof value?.section === 'string' ? value.section : undefined,
   };
 };
@@ -219,6 +221,7 @@ const AiCinemaAssistant: React.FC = () => {
   const [chats, setChats] = useState<SavedChat[]>([]);
   const [currentChatId, setCurrentChatId] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const [showPageTop, setShowPageTop] = useState(false);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamText, setStreamText] = useState('');
@@ -260,6 +263,17 @@ const AiCinemaAssistant: React.FC = () => {
     setShowHistory(false);
     setReportTarget(null);
   }, []);
+
+  useEffect(() => {
+    const onScroll = () => setShowPageTop(window.scrollY > 360);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const scrollPageToTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [reduceMotion]);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
@@ -922,22 +936,49 @@ const AiCinemaAssistant: React.FC = () => {
       }}
     >
       {!open && (
-        <motion.button
-          type="button"
-          onClick={() => setOpen(true)}
+        <motion.div
           initial={reduceMotion ? undefined : { opacity: 0, y: 12, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          whileHover={reduceMotion ? undefined : { y: -2, scale: 1.02 }}
-          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+          whileHover={reduceMotion ? undefined : { y: -2 }}
           transition={SPRING_TACTILE}
-          aria-label="Open Cinema Assistant"
-          className="fixed bottom-[calc(1.35rem+env(safe-area-inset-bottom))] right-4 z-[70] inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-full bg-zinc-950/75 pl-1.5 pr-4 text-xs font-bold tracking-[-0.01em] text-white shadow-[0_18px_46px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.26),0_0_0_1px_rgba(255,255,255,0.16)] backdrop-blur-3xl backdrop-saturate-[1.9] transition-colors duration-200 hover:bg-zinc-900/85 sm:bottom-20 sm:right-5 sm:h-[52px] sm:pl-2 sm:pr-5 sm:text-[13px]"
+          className="group fixed bottom-[calc(1.35rem+env(safe-area-inset-bottom))] right-4 z-[70] flex items-center rounded-full bg-zinc-950/75 text-xs font-bold tracking-[-0.01em] text-white shadow-[0_18px_46px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.26),0_0_0_1px_rgba(255,255,255,0.16)] backdrop-blur-3xl backdrop-saturate-[1.9] transition-colors duration-200 hover:bg-zinc-900/85 sm:bottom-[4.5rem] sm:right-5 sm:text-[11px]"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 via-red-600 to-amber-500 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_18px_rgba(225,29,72,0.38)] sm:h-10 sm:w-10">
-            <CinemaBrandGlyph className="h-[18px] w-[18px]" />
-          </span>
-          <span className="whitespace-nowrap">Ask Cinescape</span>
-        </motion.button>
+          <AnimatePresence initial={false}>
+            {showPageTop && (
+              <motion.button
+                key="scroll-top"
+                type="button"
+                onClick={scrollPageToTop}
+                aria-label="Scroll to top"
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.6 }}
+                animate={reduceMotion ? { opacity: 1 } : { opacity: 1, width: 44, scale: 1 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, width: 0, scale: 0.6 }}
+                whileHover={reduceMotion ? undefined : { scale: 1.06 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.9 }}
+                transition={SPRING_TACTILE}
+                className="group/up relative flex h-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden text-zinc-300 transition-colors duration-200 hover:text-white sm:h-11"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_0_1px_rgba(255,255,255,0.1)] transition-all duration-300 group-hover/up:bg-white/[0.14] group-hover/up:shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_0_0_1px_rgba(255,255,255,0.18),0_0_18px_rgba(244,63,94,0.35)] sm:h-8 sm:w-8">
+                  <ArrowUp className="h-4 w-4 transition-transform duration-300 ease-out group-hover/up:-translate-y-0.5" strokeWidth={2.2} />
+                </span>
+                <span aria-hidden="true" className="absolute right-0 h-5 w-px bg-white/15" />
+              </motion.button>
+            )}
+          </AnimatePresence>
+          <motion.button
+            type="button"
+            onClick={() => setOpen(true)}
+            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+            transition={SPRING_TACTILE}
+            aria-label="Open Cinema Assistant"
+            className="inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-full pl-1.5 pr-4 sm:h-11 sm:gap-2 sm:pl-1.5 sm:pr-3.5"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 via-red-600 to-amber-500 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_18px_rgba(225,29,72,0.38)] transition-transform duration-300 ease-out group-hover:scale-105 sm:h-8 sm:w-8">
+              <CinemaBrandGlyph className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
+            </span>
+            <span className="whitespace-nowrap">Ask Cinescape</span>
+          </motion.button>
+        </motion.div>
       )}
 
       <AnimatePresence>

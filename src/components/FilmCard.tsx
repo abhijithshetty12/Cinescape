@@ -5,7 +5,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "../config/firebase.ts";
 import PosterImage from './PosterImage.tsx';
 
-interface MovieCardProps {
+interface FilmCardProps {
   id: number;
   title?: string;
   name?: string;
@@ -68,7 +68,7 @@ const canPreview = () =>
 const GENRE_CHIP_CLASS =
   "relative inline-flex max-w-full items-center overflow-hidden truncate rounded-[8px] border border-white/[0.06] bg-[radial-gradient(120%_120%_at_0%_0%,rgba(255,255,255,0.055)_0%,rgba(255,255,255,0.015)_65%,transparent_100%)] px-2 py-1 text-[11px] font-medium leading-none tracking-[-0.005em] text-zinc-400 shadow-[inset_0.5px_0.5px_0_rgba(255,255,255,0.09)] transition-colors duration-200 group-hover:border-white/[0.1] group-hover:text-zinc-300 sm:px-2.5 sm:py-[5px] sm:text-[11.5px]";
 
-const MovieCard: React.FC<MovieCardProps> = ({
+const FilmCard: React.FC<FilmCardProps> = ({
   id,
   title,
   name,
@@ -241,7 +241,7 @@ const MovieCard: React.FC<MovieCardProps> = ({
             ))
           ) : (
             <span className={GENRE_CHIP_CLASS}>
-              {media_type === "tv" ? "Series" : "Movie"}
+              {media_type === "tv" ? "Series" : "Film"}
             </span>
           )}
         </div>
@@ -250,4 +250,4 @@ const MovieCard: React.FC<MovieCardProps> = ({
   );
 };
 
-export default MovieCard;
+export default FilmCard;

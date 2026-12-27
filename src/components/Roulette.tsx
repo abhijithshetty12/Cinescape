@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import React,{useState,useEffect,useMemo,useCallback,useRef}from'react';
 import{motion,AnimatePresence,animate,useMotionValue,useSpring}from'framer-motion';
 import{
@@ -837,7 +838,7 @@ const Roulette:React.FC<RouletteProps>=({isOpen,onClose,items,watchedIds=[],sour
     if(tonightMode)return pickMode==='trio'?`Tonight's 3 · ${count} Picks`:`Tonight's Pick · ${count}`;
     if(pickMode==='trio')return`Deal Me 3 · ${count} Picks`;
     if(filterCriteriaCount===0&&strength==='balanced')return'✨ Pure Chaos';
-    if(mediaFilter==='movie'&&timePreset===120&&filterCriteriaCount<=2)return'🎲 Pick My Movie';
+    if(mediaFilter==='movie'&&timePreset===120&&filterCriteriaCount<=2)return'🎲 Pick My Film';
     return`✨ Surprise Me · ${count} Picks`;
   },[previewEligibleItems.length,tonightMode,pickMode,filterCriteriaCount,strength,mediaFilter,timePreset]);
 
@@ -934,8 +935,8 @@ const Roulette:React.FC<RouletteProps>=({isOpen,onClose,items,watchedIds=[],sour
               <div className="grid grid-cols-3 gap-2">
                 {([
                   {value:'all' as MediaFilter,label:'Anything',icon:Shuffle},
-                  {value:'movie' as MediaFilter,label:'Movies',icon:Clapperboard},
-                  {value:'tv' as MediaFilter,label:'TV',icon:Tv},
+                  {value:'movie' as MediaFilter,label:'Films',icon:Clapperboard},
+                  {value:'tv' as MediaFilter,label:'Series',icon:Tv},
                 ]).map(option=>{
                   const Icon=option.icon;
                   const selected=mediaFilter===option.value;
@@ -952,7 +953,7 @@ const Roulette:React.FC<RouletteProps>=({isOpen,onClose,items,watchedIds=[],sour
                   return <button key={option.value} type="button" onClick={()=>{setTimePreset(option.value);setTonightMode(false);setSmartError(null);}} className={`min-h-[42px] rounded-xl px-1 text-[9px] font-black transition active:scale-[0.97] sm:text-[11px] ${selected?'border border-cyan-400/40 bg-gradient-to-r from-cyan-500 to-sky-600 text-white shadow-lg shadow-cyan-500/25':'border border-transparent bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 text-zinc-400 shadow-sm shadow-black/25 hover:from-zinc-800 hover:via-zinc-700 hover:to-zinc-800 hover:text-white'}`}>{option.label}</button>;
                 })}
               </div>
-              <p className="mt-1.5 text-[8px] text-zinc-700">For TV, runtime uses typical/recent episode duration.</p>
+              <p className="mt-1.5 text-[8px] text-zinc-700">For Series, runtime uses typical/recent episode duration.</p>
             </section>
 
             <section className="mt-5">
@@ -1090,7 +1091,7 @@ const Roulette:React.FC<RouletteProps>=({isOpen,onClose,items,watchedIds=[],sour
             </div>
 
             <div className="mt-3 flex flex-col gap-2">
-              <button onClick={()=>{navigate(`/${normalizeMediaType(winner)}/${winner.movieId}`);onClose();}} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 px-5 py-3 text-xs font-black text-black shadow-[0_8px_22px_rgba(245,158,11,0.28)] active:scale-[0.98]"><Play className="h-4 w-4 fill-black"/>Watch Selection</button>
+              <button onClick={()=>{navigate(mediaRoutePath(normalizeMediaType(winner), winner.movieId));onClose();}} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 px-5 py-3 text-xs font-black text-black shadow-[0_8px_22px_rgba(245,158,11,0.28)] active:scale-[0.98]"><Play className="h-4 w-4 fill-black"/>Watch Selection</button>
               <div className="grid grid-cols-2 gap-2"><button onClick={openTrailer} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-red-400/40 bg-gradient-to-r from-red-500 to-rose-600 px-3 text-[10px] font-bold text-white shadow-lg shadow-red-500/25 transition hover:from-red-600 hover:to-rose-700 active:scale-[0.98]"><Film className="h-3.5 w-3.5"/>Trailer</button><button onClick={handleSkip} disabled={skipCount>=MAX_SKIPS||activeItems.length<=1} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 px-3 text-[10px] font-bold text-zinc-200 shadow-lg shadow-black/30 transition hover:from-zinc-800 hover:via-zinc-700 hover:to-zinc-800 active:scale-[0.98] disabled:opacity-30"><SkipForward className="h-3.5 w-3.5"/>Skip ({MAX_SKIPS-skipCount})</button></div>
               <button onClick={handleSpinAgain} className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 text-[10px] font-bold text-zinc-200 shadow-lg shadow-black/30 transition hover:from-zinc-800 hover:via-zinc-700 hover:to-zinc-800 hover:text-white"><RotateCcw className="h-3.5 w-3.5"/>Spin Again</button>
               <button onClick={()=>{setShowResult(false);setWinner(null);setShowSetup(true);}} className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 text-[10px] font-bold text-zinc-300 shadow-md shadow-black/25 transition hover:from-zinc-800 hover:via-zinc-700 hover:to-zinc-800 hover:text-white"><SlidersHorizontal className="h-3.5 w-3.5"/>Change Setup</button>
@@ -1104,7 +1105,7 @@ const Roulette:React.FC<RouletteProps>=({isOpen,onClose,items,watchedIds=[],sour
           <button type="button" onClick={()=>setShowHistory(false)} className="absolute inset-0" aria-label="Close recent spins"/>
           <motion.div initial={{y:40,opacity:0}} animate={{y:0,opacity:1}} exit={{y:40,opacity:0}} className="relative z-10 flex max-h-[82dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[30px] border border-white/10 bg-zinc-950 shadow-2xl sm:rounded-[30px]">
             <div className="flex items-center justify-between border-b border-white/[0.07] p-4"><div><div className="flex items-center gap-2"><History className="h-4 w-4 text-amber-300"/><h3 className="text-sm font-black">Recent Spins</h3></div><p className="mt-1 text-[8px] text-zinc-600">Used by Avoid Recent Spins and kept on this device.</p></div><div className="flex items-center gap-2">{rouletteHistory.length>0&&<button type="button" onClick={clearHistory} className="flex h-9 w-9 items-center justify-center rounded-full border border-red-400/40 bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-lg shadow-red-500/25 transition hover:from-red-600 hover:to-rose-700"><Trash2 className="h-3.5 w-3.5"/></button>}<button type="button" onClick={()=>setShowHistory(false)} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-zinc-900 to-zinc-700 text-zinc-300 shadow-md shadow-black/30 transition hover:text-white"><X className="h-4 w-4"/></button></div></div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-[max(14px,env(safe-area-inset-bottom))]">{rouletteHistory.length===0?<div className="flex min-h-[220px] flex-col items-center justify-center text-center"><Dices className="h-7 w-7 text-zinc-700"/><p className="mt-3 text-xs font-black text-zinc-400">No spins yet</p><p className="mt-1 text-[9px] text-zinc-700">Your roulette trail will appear here.</p></div>:<div className="space-y-2">{rouletteHistory.map(entry=>{const currentItem=items.find(item=>uniqueMediaKey(item)===entry.mediaKey);const displayOutcome:HistoryOutcome=currentItem&&isItemWatched(currentItem)?'watched':entry.outcome;return <div key={entry.id} className="flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-2.5"><div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">{entry.posterPath?<img src={entry.posterPath.startsWith('http')?entry.posterPath:`https://image.tmdb.org/t/p/w185${entry.posterPath}`} alt="" className="h-full w-full object-cover"/>:<div className="h-full w-full"/>}</div><div className="min-w-0 flex-1"><p className="truncate text-[10px] font-black">{entry.title}</p><p className="mt-0.5 text-[8px] text-zinc-600">{entry.mediaType==='tv'?'TV':'Movie'} · {new Date(entry.timestamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})}{entry.rating?` · ${entry.rating.toFixed(1)} ★`:''}</p></div><span className={`shrink-0 rounded-full border px-2 py-1 text-[7px] font-black uppercase tracking-wide ${historyOutcomeStyle(displayOutcome)}`}>{displayOutcome}</span></div>;})}</div>}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-[max(14px,env(safe-area-inset-bottom))]">{rouletteHistory.length===0?<div className="flex min-h-[220px] flex-col items-center justify-center text-center"><Dices className="h-7 w-7 text-zinc-700"/><p className="mt-3 text-xs font-black text-zinc-400">No spins yet</p><p className="mt-1 text-[9px] text-zinc-700">Your roulette trail will appear here.</p></div>:<div className="space-y-2">{rouletteHistory.map(entry=>{const currentItem=items.find(item=>uniqueMediaKey(item)===entry.mediaKey);const displayOutcome:HistoryOutcome=currentItem&&isItemWatched(currentItem)?'watched':entry.outcome;return <div key={entry.id} className="flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-2.5"><div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">{entry.posterPath?<img src={entry.posterPath.startsWith('http')?entry.posterPath:`https://image.tmdb.org/t/p/w185${entry.posterPath}`} alt="" className="h-full w-full object-cover"/>:<div className="h-full w-full"/>}</div><div className="min-w-0 flex-1"><p className="truncate text-[10px] font-black">{entry.title}</p><p className="mt-0.5 text-[8px] text-zinc-600">{entry.mediaType==='tv'?'Series':'Film'} · {new Date(entry.timestamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})}{entry.rating?` · ${entry.rating.toFixed(1)} ★`:''}</p></div><span className={`shrink-0 rounded-full border px-2 py-1 text-[7px] font-black uppercase tracking-wide ${historyOutcomeStyle(displayOutcome)}`}>{displayOutcome}</span></div>;})}</div>}</div>
           </motion.div>
         </motion.div>}
       </AnimatePresence>

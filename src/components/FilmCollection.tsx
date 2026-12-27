@@ -26,7 +26,7 @@ export interface MoviePart {
   media_type?: 'movie' | 'tv';
 }
 
-export interface MovieCollectionProps {
+export interface FilmCollectionProps {
   movieParts: MoviePart[];
   collectionName?: string | null;
   collectionId?: number | null;
@@ -101,7 +101,7 @@ const StatusCluster = ({
   );
 };
 
-export const MovieCollection: React.FC<MovieCollectionProps> = ({
+export const FilmCollection: React.FC<FilmCollectionProps> = ({
   movieParts = [],
   collectionName,
   collectionId = null,
@@ -361,7 +361,7 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
 
   const getItemTitle = (item: MoviePart) => item.title || item.name || 'Untitled';
   const getItemDate = (item: MoviePart) => item.release_date || item.first_air_date || '';
-  const getItemRoute = (item: MoviePart) => item.media_type === 'tv' ? `/tv/${item.id}` : `/movie/${item.id}`;
+  const getItemRoute = (item: MoviePart) => item.media_type === 'tv' ? `/series/${item.id}` : `/film/${item.id}`;
 
   const sortedParts = orderFranchiseParts(movieParts, collectionName || '', orderMode);
 
@@ -837,7 +837,7 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
                       <p className="truncate text-sm font-black tracking-tight text-white">{getItemTitle(watchDateItem)}</p>
                       <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                         <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        {watchDateItem.media_type === "tv" ? "Series" : "Movie"}{getItemDate(watchDateItem).slice(0, 4) ? ` · ${getItemDate(watchDateItem).slice(0, 4)}` : ""}
+                        {watchDateItem.media_type === "tv" ? "Series" : "Film"}{getItemDate(watchDateItem).slice(0, 4) ? ` · ${getItemDate(watchDateItem).slice(0, 4)}` : ""}
                       </p>
                     </div>
                     <button type="button" onClick={() => setWatchDateItem(null)} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition-all hover:bg-white/10 hover:text-white active:scale-95"><X className="h-4 w-4" /></button>
@@ -1018,7 +1018,7 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate text-base font-black text-white">{getItemTitle(actionItem)}</h3>
-                      <p className="mt-1 text-[10px] text-zinc-500">{actionItem.media_type === "tv" ? "Series" : "Movie"} · {getItemDate(actionItem).slice(0, 4) || "Year unavailable"}</p>
+                      <p className="mt-1 text-[10px] text-zinc-500">{actionItem.media_type === "tv" ? "Series" : "Film"} · {getItemDate(actionItem).slice(0, 4) || "Year unavailable"}</p>
                     </div>
                     <button type="button" onClick={() => setActionItem(null)} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
                   </div>
@@ -1158,4 +1158,4 @@ export const MovieCollection: React.FC<MovieCollectionProps> = ({
   );
 };
 
-export default MovieCollection;
+export default FilmCollection;

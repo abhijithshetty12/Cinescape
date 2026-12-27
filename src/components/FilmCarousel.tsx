@@ -1,8 +1,8 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import MovieCard from "./MovieCard.tsx";
+import FilmCard from "./FilmCard.tsx";
 
-const MovieCarousel = ({ movies, mediaType }: { movies: any[]; mediaType?: 'movie' | 'tv' }) => {
+const FilmCarousel = ({ movies, mediaType }: { movies: any[]; mediaType?: 'movie' | 'tv' }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -45,7 +45,7 @@ const MovieCarousel = ({ movies, mediaType }: { movies: any[]; mediaType?: 'movi
             movie.media_type ||
             (movie.name && !movie.title ? 'tv' : 'movie');
 
-          const to = resolvedType === 'tv' ? `/tv/${movie.id}` : `/movie/${movie.id}`;
+          const to = resolvedType === 'tv' ? `/series/${movie.id}` : `/film/${movie.id}`;
 
           return (
             <div
@@ -57,7 +57,7 @@ const MovieCarousel = ({ movies, mediaType }: { movies: any[]; mediaType?: 'movi
                 aria-label={`Open ${movie.title || movie.name || 'title'}`}
                 className="block rounded-2xl transition-transform duration-300 ease-out active:scale-95 md:hover:scale-[1.02]"
               >
-                <MovieCard {...movie} media_type={resolvedType} />
+                <FilmCard {...movie} media_type={resolvedType} />
               </Link>
             </div>
           );
@@ -76,4 +76,4 @@ const MovieCarousel = ({ movies, mediaType }: { movies: any[]; mediaType?: 'movi
   );
 };
 
-export default MovieCarousel;
+export default FilmCarousel;

@@ -52,7 +52,7 @@ const Unavailable = ({ label }: { label: string }) => (
 
 type MediaKind = 'movie' | 'tv' | 'talent';
 
-const mediaLabel: Record<MediaKind, string> = { movie: 'film', tv: 'show', talent: 'person' };
+const mediaLabel: Record<MediaKind, string> = { movie: 'film', tv: 'series', talent: 'talent' };
 
 export const MediaEntityRoute = ({
   kind,

@@ -11,6 +11,7 @@ export type FranchisePart = {
     vote_average?: number;
     runtime?: number;
     overview?: string;
+    popularity?: number;
     media_type?: 'movie' | 'tv';
 };
 
@@ -87,26 +88,139 @@ export const getCollectionForMovie = async (movieId: number): Promise<FranchiseC
     }
 };
 
+const COLLECTION_QUERIES = [
+    'Marvel', 'Avengers', 'Spider-Man', 'X-Men', 'Batman', 'Superman', 'DC',
+    'Harry Potter', 'Wizarding World', 'Fantastic Beasts', 'Lord of the Rings',
+    'Hobbit', 'Fast and Furious', 'Mission Impossible', 'James Bond', 'Star Wars',
+    'Jurassic Park', 'Alien', 'Predator', 'Terminator', 'Rocky', 'Rambo',
+    'Transformers', 'Pirates of the Caribbean', 'Indiana Jones', 'Back to the Future',
+    'Matrix', 'John Wick', 'Toy Story', 'Shrek', 'Ice Age', 'Kung Fu Panda',
+    'Madagascar', 'Despicable Me', 'Hotel Transylvania', 'Monsters Inc', 'Cars',
+    'Hunger Games', 'Twilight', 'Divergent', 'Maze Runner', 'Planet of the Apes',
+    'Godzilla', 'MonsterVerse', 'Conjuring', 'Insidious', 'The Purge', 'Saw',
+    'Scream', 'Halloween', 'Evil Dead', 'Sonic the Hedgehog', 'Paddington',
+    'Ghostbusters', 'Karate Kid', 'Creed', 'Expendables', 'Ocean', 'Bourne',
+];
+
+const FRANCHISE_CACHE_KEY = 'cinescape:franchises:v2';
+const FRANCHISE_CACHE_TTL = 12 * 60 * 60 * 1000;
+
+const fetchJson = async (url: string) => {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        return response.json();
+    } catch {
+        return null;
+    }
+};
+
+const runPool = async <T,>(items: T[], size: number, work: (item: T) => Promise<void>) => {
+    const queue = [...items];
+    const worker = async () => {
+        while (queue.length) {
+            const next = queue.shift();
+            if (next === undefined) break;
+            await work(next);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, size) }, () => worker()));
+};
+
+const slimCollection = (collection: FranchiseCollection): FranchiseCollection => ({
+    id: collection.id,
+    name: collection.name,
+    overview: collection.overview || '',
+    poster_path: collection.poster_path || null,
+    backdrop_path: collection.backdrop_path || null,
+    parts: collection.parts.map((part) => ({
+        id: part.id,
+        title: part.title,
+        name: part.name,
+        poster_path: part.poster_path || null,
+        backdrop_path: part.backdrop_path || null,
+        release_date: part.release_date,
+        first_air_date: part.first_air_date,
+        vote_average: part.vote_average,
+        runtime: part.runtime,
+        popularity: part.popularity,
+        media_type: part.media_type,
+    })),
+});
+
+const readCachedFranchises = (): FranchiseCollection[] | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+        const raw = window.sessionStorage.getItem(FRANCHISE_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.items)) return null;
+        if (Date.now() - Number(parsed.savedAt) > FRANCHISE_CACHE_TTL) return null;
+        return parsed.items as FranchiseCollection[];
+    } catch {
+        return null;
+    }
+};
+
+const writeCachedFranchises = (items: FranchiseCollection[]) => {
+    if (typeof window === 'undefined') return;
+    try {
+        window.sessionStorage.setItem(FRANCHISE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items }));
+    } catch {
+        return;
+    }
+};
+
+const franchiseScore = (collection: FranchiseCollection) => {
+    const fromParts = collection.parts.reduce((best, part) => Math.max(best, Number(part.popularity) || 0), 0);
+    return fromParts + collection.parts.length * 0.05;
+};
+
 const seedCache = new Map<string, Promise<FranchiseCollection[]>>();
 
 export const getPopularFranchises = (): Promise<FranchiseCollection[]> => {
-    const key = 'popular-v1';
+    const key = 'popular-v2';
     if (!seedCache.has(key)) {
         seedCache.set(key, (async () => {
-            const queue = [...FRANCHISE_SEEDS];
+            const cached = readCachedFranchises();
+            if (cached && cached.length) return cached;
+
             const found = new Map<number, FranchiseCollection>();
-            const worker = async () => {
-                while (queue.length) {
-                    const seed = queue.shift();
-                    if (!seed) break;
-                    const collection = await getCollectionForMovie(seed.id);
-                    if (collection && collection.parts.length > 1 && !found.has(collection.id)) {
-                        found.set(collection.id, collection);
-                    }
+
+            const loadSeed = async (seed: { id: number }) => {
+                const collection = await getCollectionForMovie(seed.id);
+                if (collection && collection.parts.length > 1 && !found.has(collection.id)) {
+                    found.set(collection.id, collection);
                 }
             };
-            await Promise.all([worker(), worker(), worker(), worker()]);
-            return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+
+            const searchIds = new Set<number>();
+            const searchQueries = async (query: string) => {
+                const data = await fetchJson(`${API_BASE}/search/collection?api_key=${TMDB_API_KEY}&language=en-US&query=${encodeURIComponent(query)}&page=1`);
+                const results = Array.isArray(data?.results) ? data.results : [];
+                results.slice(0, 3).forEach((entry: any) => {
+                    const collectionId = Number(entry?.id);
+                    if (Number.isFinite(collectionId) && collectionId > 0) searchIds.add(collectionId);
+                });
+            };
+
+            await Promise.all([
+                runPool(FRANCHISE_SEEDS, 4, loadSeed),
+                runPool(COLLECTION_QUERIES, 6, searchQueries),
+            ]);
+
+            await runPool([...searchIds], 8, async (collectionId) => {
+                if (found.has(collectionId)) return;
+                const collection = await getCollectionById(collectionId);
+                if (collection && collection.parts.length > 1) found.set(collection.id, collection);
+            });
+
+            const items = [...found.values()]
+                .map(slimCollection)
+                .sort((a, b) => franchiseScore(b) - franchiseScore(a) || a.name.localeCompare(b.name))
+                .slice(0, 60);
+            writeCachedFranchises(items);
+            return items;
         })());
     }
     return seedCache.get(key)!;

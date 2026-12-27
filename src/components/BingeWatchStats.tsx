@@ -1093,7 +1093,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-blue-400">Format momentum</p>
-              <h2 className="mt-1 text-lg sm:text-xl font-black text-white">Movie vs series trend</h2>
+              <h2 className="mt-1 text-lg sm:text-xl font-black text-white">Film vs series trend</h2>
             </div>
             <span className="rounded-lg border border-zinc-800 bg-black/30 px-2.5 py-1.5 text-[9px] font-mono text-zinc-600">vs previous range</span>
           </div>

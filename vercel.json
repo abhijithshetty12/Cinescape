@@ -1,0 +1,14 @@
+{
+  "redirects": [
+    {
+      "source": "/movie/:path*",
+      "destination": "/film/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/tv/:path*",
+      "destination": "/series/:path*",
+      "permanent": true
+    }
+  ]
+}

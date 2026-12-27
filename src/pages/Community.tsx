@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { mediaRoutePath } from '../utils/routes.ts';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -628,7 +629,7 @@ const Community: React.FC = () => {
                                         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0b10] via-[#0a0b10]/70 to-[#0a0b10]/40" />
                                     </div>
                                     <div className="relative z-10 flex gap-4">
-                                        <Link to={`/${clubPick.mediaType}/${clubPick.movieId}`} className="relative h-[150px] w-[100px] shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-zinc-900 shadow-[0_16px_36px_rgba(0,0,0,0.5)] sm:h-[172px] sm:w-[116px]">
+                                        <Link to={mediaRoutePath(clubPick.mediaType, clubPick.movieId)} className="relative h-[150px] w-[100px] shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-zinc-900 shadow-[0_16px_36px_rgba(0,0,0,0.5)] sm:h-[172px] sm:w-[116px]">
                                             {clubPick.posterPath ? (
                                                 <img src={clubPick.posterPath.startsWith('http') ? clubPick.posterPath : `https://image.tmdb.org/t/p/w342${clubPick.posterPath}`} alt={clubPick.title} className="h-full w-full object-cover" />
                                             ) : (
@@ -646,7 +647,7 @@ const Community: React.FC = () => {
                                             </p>
                                             {clubPick.note && <p className="mt-2.5 line-clamp-3 text-xs leading-relaxed text-zinc-300">{clubPick.note}</p>}
                                             <p className="mt-2 text-[10px] font-semibold text-zinc-500">Picked by {clubPick.authorName}</p>
-                                            <Link to={`/${clubPick.mediaType}/${clubPick.movieId}`} className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.09] px-3.5 text-[11px] font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.16] active:scale-[0.97]">
+                                            <Link to={mediaRoutePath(clubPick.mediaType, clubPick.movieId)} className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.09] px-3.5 text-[11px] font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.16] active:scale-[0.97]">
                                                 Open title <ChevronRight className="h-3.5 w-3.5" />
                                             </Link>
                                         </div>

@@ -432,7 +432,7 @@ const LoginPage: React.FC = () => {
                 transition={{ duration: 0.6, delay: 0.4 }}
                 className="text-lg text-gray-400 mb-10 max-w-md"
               >
-                Discover, track, and curate your personal movie journey with Cinescape.
+                Discover, track, and curate your personal film journey with Cinescape.
               </motion.p>
 
               <motion.div
@@ -728,7 +728,7 @@ const LoginPage: React.FC = () => {
                         <input
                           value={bgSearchQuery}
                           onChange={(event) => setBgSearchQuery(event.target.value)}
-                          placeholder={`Search ${bgMediaType === 'movie' ? 'movies' : 'series'}...`}
+                          placeholder={`Search ${bgMediaType === 'movie' ? 'films' : 'series'}...`}
                           className="w-full rounded-xl border border-white/10 bg-black/40 py-3 pl-10 pr-3 text-sm text-white outline-none focus:border-red-500/50 transition-colors"
                         />
                       </div>
@@ -738,7 +738,7 @@ const LoginPage: React.FC = () => {
                           className={`flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition ${bgMediaType === 'movie' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'}`}
                         >
                           <Film className="h-3.5 w-3.5" />
-                          Movies
+                          Films
                         </button>
                         <button
                           onClick={() => { setBgMediaType('tv'); setBgSearchQuery(''); setBgCategory('trending'); }}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { mediaRoutePath } from '../utils/routes.ts';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -577,7 +578,7 @@ const Diary: React.FC = () => {
                             </span>
                             <h3 className="mt-4 text-sm font-bold text-white">No diary entries for {selectedYear}</h3>
                             <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-zinc-400">
-                                Mark a title as watched from any film or show page. Add a rewatch later to see it here again.
+                                Mark a title as watched from any film or series page. Add a rewatch later to see it here again.
                             </p>
                             <Link
                                 to="/search"
@@ -610,7 +611,7 @@ const Diary: React.FC = () => {
                                             </div>
 
                                             <Link
-                                                to={`/${event.doc.mediaType}/${event.doc.movieId}`}
+                                                to={mediaRoutePath(event.doc.mediaType, event.doc.movieId)}
                                                 className="relative h-[78px] w-[54px] shrink-0 overflow-hidden rounded-xl bg-zinc-900 shadow-[0_6px_18px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.12)] sm:h-[94px] sm:w-[64px]"
                                             >
                                                 {event.doc.posterPath ? (
@@ -632,7 +633,7 @@ const Diary: React.FC = () => {
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                                     <Link
-                                                        to={`/${event.doc.mediaType}/${event.doc.movieId}`}
+                                                        to={mediaRoutePath(event.doc.mediaType, event.doc.movieId)}
                                                         className="min-w-0 text-sm font-bold leading-snug tracking-[-0.01em] text-white transition-colors duration-200 group-hover:text-amber-100 sm:text-[15.5px]"
                                                     >
                                                         {event.doc.title}
@@ -646,7 +647,7 @@ const Diary: React.FC = () => {
                                                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] font-medium text-zinc-400 tabular-nums">
                                                     <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-0.5 font-semibold text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_0_1px_rgba(255,255,255,0.09)]">
                                                         <HiStar size={10} className="text-[#FFD60A]" aria-hidden="true" />
-                                                        {event.doc.mediaType === 'tv' ? 'Series' : 'Movie'}
+                                                        {event.doc.mediaType === 'tv' ? 'Series' : 'Film'}
                                                     </span>
                                                     {(details?.releaseYear || event.doc.releaseYear) ? <span>{details?.releaseYear || event.doc.releaseYear}</span> : null}
                                                     {details?.runtime ? <span>· {formatHours(details.runtime)}</span> : null}

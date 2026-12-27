@@ -33,7 +33,7 @@ const CircularRating = ({ rating }: { rating: number }) => {
 
 const SkeletonCard = () => <PosterSkeleton className="rounded-xl border border-white/[0.05] bg-zinc-950/40 p-1.5" withCaption />;
 
-const MovieCard = ({
+const FilmCard = ({
   movie,
   mediaType,
   index,
@@ -54,7 +54,7 @@ const MovieCard = ({
       transition={{ duration: 0.4, delay: Math.min(index * 0.05, 0.3), ease: "easeOut" }}
       className="group relative"
     >
-      <Link aria-label={`Open ${movie.title}`} className="focus-ring block rounded-2xl" to={mediaType === "movie" ? `/movie/${movie.id}` : `/tv/${movie.id}`}>
+      <Link aria-label={`Open ${movie.title}`} className="focus-ring block rounded-2xl" to={mediaType === "movie" ? `/film/${movie.id}` : `/series/${movie.id}`}>
         <div
           className="relative aspect-[2/3] overflow-hidden rounded-xl bg-zinc-900 border border-white/[0.08] shadow-[0_8px_20px_rgba(0,0,0,0.3)] transition-all duration-500 sm:rounded-2xl hover:shadow-2xl hover:shadow-red-900/10 hover:border-white/20 sm:hover:-translate-y-1"
           onMouseEnter={() => setIsHovered(true)}
@@ -256,7 +256,7 @@ const HeroBanner = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              to={mediaType === "movie" ? `/movie/${current.id}` : `/tv/${current.id}`}
+              to={mediaType === "movie" ? `/film/${current.id}` : `/series/${current.id}`}
               className="hero-btn-glow group relative flex items-center justify-center gap-1.5 px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-bold text-white text-[10px] sm:text-xs uppercase tracking-wider overflow-hidden shadow-md"
             >
               <Play className="w-3 h-3 fill-white relative z-10 group-hover:scale-110 transition-transform" />
@@ -478,7 +478,7 @@ const Explore = () => {
                   className={`relative z-10 px-3 py-1.5 text-[11px] font-bold tracking-wide uppercase transition-colors duration-300 rounded-md flex items-center gap-1.5 ${mediaType === "movie" ? "text-neutral-950" : "text-zinc-400 hover:text-zinc-200"}`}
                 >
                   <Clapperboard className="w-3 h-3" />
-                  <span>Movies</span>
+                  <span>Films</span>
                 </button>
                 <button
                   type="button"
@@ -593,7 +593,7 @@ const Explore = () => {
           <div className="flex items-center gap-2 mb-3 px-1">
             {mediaType === "movie" ? <Clapperboard className="w-4 h-4 text-red-500" /> : <Tv className="w-4 h-4 text-red-500" />}
             <h2 className="text-base sm:text-lg font-bold text-white">
-              {selectedGenre ? genres.find((g) => g.id === selectedGenre)?.name : mediaType === "movie" ? "Popular Movies" : "Popular Series"}
+              {selectedGenre ? genres.find((g) => g.id === selectedGenre)?.name : mediaType === "movie" ? "Popular Films" : "Popular Series"}
             </h2>
             {selectedGenre && (
               <button onClick={() => setSelectedGenre(null)} className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-900 border border-white/10 rounded-full text-[10px] text-zinc-400">
@@ -606,7 +606,7 @@ const Explore = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-2 gap-y-4 sm:gap-3 md:gap-4">
           <AnimatePresence mode="popLayout">
             {movies.map((movie, index) => (
-              <MovieCard
+              <FilmCard
                 key={`${movie.id}-${index}`}
                 movie={movie}
                 mediaType={mediaType}

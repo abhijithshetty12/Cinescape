@@ -1,4 +1,5 @@
 import { AI_ASSISTANT_URL } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 
 export type AiCard = {
   id: number;
@@ -43,20 +44,19 @@ const cleanCard = (value: any): AiCard | null => {
     year,
     rating: Number.isFinite(ratingValue) ? Math.min(10, Math.max(0, Math.round(ratingValue * 10) / 10)) : 0,
     posterPath: posterPath.slice(0, 300),
-    href: `/${mediaType}/${id}`,
+    href: mediaRoutePath(mediaType, id),
     section: typeof value?.section === 'string' ? value.section : undefined,
   };
 };
 
-export const assistantConfigured = Boolean(AI_ASSISTANT_URL);
+const ASSISTANT_ENDPOINT = AI_ASSISTANT_URL || '/api/aiAssistant';
+
+export const assistantConfigured = Boolean(ASSISTANT_ENDPOINT);
 
 export const streamAssistantReply = async (options: AssistantStreamOptions): Promise<{ text: string; cards: AiCard[] }> => {
-  if (!AI_ASSISTANT_URL) {
-    throw new Error('Cinema Assistant is not connected yet. Deploy the Cloud Function and set REACT_APP_AI_ASSISTANT_URL.');
-  }
   let response: Response;
   try {
-    response = await fetch(AI_ASSISTANT_URL, {
+    response = await fetch(ASSISTANT_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

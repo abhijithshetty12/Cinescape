@@ -56,7 +56,7 @@ function displayTitle(c: any): string {
   return year ? `${base} (${year})` : base;
 }
 
-export default function TalentsConnections({ routeId }: { routeId?: string }) {
+export default function TalentConnections({ routeId }: { routeId?: string }) {
   const { id: idParam } = useParams<{ id: string }>();
   const talentId = Number(routeId || readMediaId(idParam));
   const navigate = useNavigate();
@@ -396,7 +396,7 @@ export default function TalentsConnections({ routeId }: { routeId?: string }) {
 
         <footer className="mt-12 p-4 rounded-2xl bg-zinc-950 border border-zinc-900 text-xs text-zinc-500 flex items-center justify-center gap-2">
           <Video className="w-4 h-4 text-zinc-500" />
-          <span>Interactive network map for exploring film and TV collaborations.</span>
+          <span>Interactive network map for exploring film and series collaborations.</span>
         </footer>
       </div>
     </div>

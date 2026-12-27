@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import Loading from "../components/Loading.tsx";
+import { mediaLabel } from "../constants/terminology.ts";
 
 const TopRated = () => {
   const [media, setMedia] = useState([]);
@@ -28,7 +29,6 @@ const TopRated = () => {
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [mediaType, setMediaType] = useState("movie");
-  const [showScrollTop, setShowScrollTop] = useState(false);
   const containerRef = useRef(null);
 
   const { scrollYProgress } = useScroll();
@@ -56,14 +56,6 @@ const TopRated = () => {
 
     fetchTopRated();
   }, [page, mediaType]);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 500);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   const handleMediaTypeChange = (type) => {
     if (type !== mediaType) {
@@ -96,10 +88,6 @@ const TopRated = () => {
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
   }, [loadMore, loading, mediaType]);
-
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
 
   const getRankStyle = (index) => {
     if (index === 0)
@@ -161,7 +149,7 @@ const TopRated = () => {
                 <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight">
                   Top Rated{" "}
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500">
-                    {mediaType === "movie" ? "Movies" : "Series"}
+                    {mediaLabel(mediaType, true)}
                   </span>
                 </h1>
               </div>
@@ -176,7 +164,7 @@ const TopRated = () => {
                   }`}
                 >
                   <Clapperboard className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Movies</span>
+                  <span>Films</span>
                 </button>
                 <button
                   onClick={() => handleMediaTypeChange("tv")}
@@ -276,8 +264,8 @@ const TopRated = () => {
                           <Link
                             to={
                               mediaType === "movie"
-                                ? `/movie/${champion.id}`
-                                : `/tv/${champion.id}`
+                                ? `/film/${champion.id}`
+                                : `/series/${champion.id}`
                             }
                             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-black font-semibold text-xs sm:text-sm hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-amber-500/20"
                           >
@@ -359,8 +347,8 @@ const TopRated = () => {
                               <Link
                                 to={
                                   mediaType === "movie"
-                                    ? `/movie/${item.id}`
-                                    : `/tv/${item.id}`
+                                    ? `/film/${item.id}`
+                                    : `/series/${item.id}`
                                 }
                                 className="inline-flex items-center gap-1 text-xs text-amber-300 font-semibold group-hover:translate-x-1 transition-transform"
                               >
@@ -403,8 +391,8 @@ const TopRated = () => {
                       : "N/A";
                     const to =
                       mediaType === "movie"
-                        ? `/movie/${item.id}`
-                        : `/tv/${item.id}`;
+                        ? `/film/${item.id}`
+                        : `/series/${item.id}`;
 
                     return (
                       <motion.div
@@ -519,19 +507,6 @@ const TopRated = () => {
         </div>
       </div>
 
-      <AnimatePresence>
-        {showScrollTop && (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            onClick={scrollToTop}
-            className="fixed bottom-5 right-5 sm:bottom-8 sm:right-8 z-50 p-3 bg-black/80 backdrop-blur-2xl border border-white/20 rounded-2xl shadow-2xl hover:border-amber-400/50 active:scale-95 transition-all duration-300 group"
-          >
-            <ChevronUp className="w-5 h-5 sm:w-6 sm:h-6 text-zinc-300 group-hover:text-amber-300 transition-colors" />
-          </motion.button>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

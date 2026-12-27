@@ -26,7 +26,13 @@ import { db } from '../config/firebase.ts';
 import { TMDB_API_KEY } from '../config/env.ts';
 import { setMemberProfileVisibility } from '../services/socialService.ts';
 import UserAvatar, { getGoogleName, getGooglePhoto, type AvatarMode } from '../components/UserAvatar.tsx';
-import { COUNTRY_OPTIONS, countryOption, getWatchRegion, setWatchRegion } from '../services/region.ts';
+import {
+  COUNTRY_OPTIONS,
+  countryFlagUrl,
+  countryOption,
+  getWatchRegion,
+  setWatchRegion,
+} from '../services/region.ts';
 
 type ProfileVisibility = 'public' | 'private';
 
@@ -47,27 +53,37 @@ const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 const SEEN_BACKDROPS_KEY = 'cinescape:settings:seen-backdrops';
 const MAX_SEEN_HISTORY = 90;
 const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/original';
+const ICON_TILE =
+  'border border-white/10 bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 shadow-[0_8px_20px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.08)]';
+const ICON_TILE_PUBLIC =
+  'border border-emerald-400/40 bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-[0_8px_20px_rgba(16,185,129,0.3),inset_0_1px_0_rgba(255,255,255,0.25)]';
+const ICON_TILE_PRIVATE =
+  'border border-amber-400/40 bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-[0_8px_20px_rgba(245,158,11,0.3),inset_0_1px_0_rgba(255,255,255,0.25)]';
 
 const PROFILE_ITEMS = [
   {
     icon: UserCheck,
     title: 'Member search & discovery',
     detail: 'Findable by display name or @username',
+    hover: 'group-hover:text-sky-400',
   },
   {
     icon: Star,
     title: 'Top Five & ratings',
     detail: 'Signature picks, scores, and reviews',
+    hover: 'group-hover:text-amber-400',
   },
   {
     icon: ListChecks,
     title: 'Watchlists & collections',
     detail: 'Public lists and curated lineups',
+    hover: 'group-hover:text-violet-400',
   },
   {
     icon: Heart,
     title: 'Watch history & taste match',
     detail: 'Recent logs and compatibility scores',
+    hover: 'group-hover:text-rose-400',
   },
 ];
 
@@ -75,21 +91,21 @@ const QUICK_ROUTES = [
   {
     to: '/profile',
     icon: Film,
-    accent: 'from-rose-500/25 to-rose-500/5 text-rose-300',
+    hover: 'group-hover:text-rose-400',
     title: 'Profile & Top Five',
     subtitle: 'Update your scene, bio, and favorite films',
   },
   {
     to: '/mylist',
     icon: ListChecks,
-    accent: 'from-sky-500/25 to-sky-500/5 text-sky-300',
+    hover: 'group-hover:text-sky-400',
     title: 'Collections & Lists',
     subtitle: 'Organize watchlists and custom film folders',
   },
   {
     to: '/directors-cut',
     icon: Clapperboard,
-    accent: 'from-amber-500/25 to-amber-500/5 text-amber-300',
+    hover: 'group-hover:text-amber-400',
     title: "Director's Cut",
     subtitle: 'Explore filmmaker lineage and connections',
   },
@@ -448,8 +464,8 @@ const Settings: React.FC = () => {
 
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-white/[0.14] to-white/[0.04] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_0_0_1px_rgba(255,255,255,0.1)]">
-                <SlidersHorizontal className="h-5 w-5 text-rose-300" />
+              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-rose-300 ${ICON_TILE}`}>
+                <SlidersHorizontal className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
@@ -542,7 +558,7 @@ const Settings: React.FC = () => {
                   aria-checked={isPublic}
                   disabled={saving || !user?.uid}
                   onClick={() => void changeVisibility('public')}
-                  className="relative flex min-h-[72px] cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="group relative flex min-h-[72px] cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isPublic && (
                     <motion.span
@@ -554,8 +570,8 @@ const Settings: React.FC = () => {
                   <span
                     className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
                       isPublic
-                        ? 'bg-emerald-500/20 text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                        : 'bg-white/[0.04] text-zinc-400'
+                        ? ICON_TILE_PUBLIC
+                        : `${ICON_TILE} text-zinc-400 group-hover:text-emerald-300`
                     }`}
                   >
                     <Globe2 className="h-4 w-4" />
@@ -583,7 +599,7 @@ const Settings: React.FC = () => {
                   aria-checked={!isPublic}
                   disabled={saving || !user?.uid}
                   onClick={() => void changeVisibility('private')}
-                  className="relative flex min-h-[72px] cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="group relative flex min-h-[72px] cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {!isPublic && (
                     <motion.span
@@ -595,8 +611,8 @@ const Settings: React.FC = () => {
                   <span
                     className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
                       !isPublic
-                        ? 'bg-amber-400/20 text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                        : 'bg-white/[0.04] text-zinc-400'
+                        ? ICON_TILE_PRIVATE
+                        : `${ICON_TILE} text-zinc-400 group-hover:text-amber-300`
                     }`}
                   >
                     <LockKeyhole className="h-4 w-4" />
@@ -622,11 +638,15 @@ const Settings: React.FC = () => {
               <div className="mt-5 overflow-hidden rounded-2xl bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_0_1px_rgba(255,255,255,0.06)]">
                 <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
                   <div className="flex items-center gap-2">
-                    {isPublic ? (
-                      <Eye className="h-3.5 w-3.5 text-emerald-300" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5 text-zinc-400" />
-                    )}
+                    <span
+                      className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors duration-200 ${
+                        isPublic
+                          ? `${ICON_TILE} text-emerald-300`
+                          : `${ICON_TILE} text-zinc-400`
+                      }`}
+                    >
+                      {isPublic ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                    </span>
                     <span className="text-xs font-medium text-zinc-300">
                       {isPublic
                         ? 'Included on your public profile'
@@ -644,14 +664,14 @@ const Settings: React.FC = () => {
                     return (
                       <div
                         key={item.title}
-                        className="flex items-center justify-between gap-3 px-4 py-3"
+                        className="group flex items-center justify-between gap-3 px-4 py-3"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
-                              isPublic
-                                ? 'bg-white/[0.06] text-zinc-200'
-                                : 'bg-white/[0.03] text-zinc-500'
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${
+                              ICON_TILE
+                            } ${
+                              isPublic ? `text-zinc-400 ${item.hover}` : 'text-zinc-600'
                             }`}
                           >
                             <Icon className="h-4 w-4" />
@@ -728,7 +748,7 @@ const Settings: React.FC = () => {
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-sky-400/20 to-sky-400/5 text-sky-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.08)]">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sky-300 ${ICON_TILE}`}>
                 <MapPin className="h-4 w-4" />
               </span>
               <div>
@@ -744,13 +764,20 @@ const Settings: React.FC = () => {
             className="mt-4 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-white/[0.09] bg-black/35 px-4 text-left transition hover:border-white/20 hover:bg-white/[0.05] active:scale-[0.995]"
           >
             <span className="flex min-w-0 items-center gap-3">
-              <span className="text-xl leading-none">{selectedCountry.flag}</span>
+              <img
+                src={countryFlagUrl(selectedCountry.code)}
+                alt={`${selectedCountry.name} flag`}
+                loading="lazy"
+                className="h-7 w-10 shrink-0 rounded-[5px] object-cover shadow-[0_2px_10px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.18)]"
+              />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-white">{selectedCountry.name}</span>
                 <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[.14em] text-zinc-500">{selectedCountry.code}</span>
               </span>
             </span>
-            <ChevronRight className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${countryOpen ? 'rotate-90' : ''}`} />
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${countryOpen ? 'bg-sky-400/20 text-sky-200 rotate-90' : 'bg-white/[0.05] text-zinc-400'}`}>
+              <ChevronRight className="h-4 w-4" />
+            </span>
           </button>
           <AnimatePresence initial={false}>
             {countryOpen && (
@@ -763,7 +790,7 @@ const Settings: React.FC = () => {
               >
                 <div className="mt-3 rounded-2xl border border-white/[0.07] bg-black/30 p-2">
                   <div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3">
-                    <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                    <Search className="h-3.5 w-3.5 shrink-0 text-sky-300" />
                     <input
                       value={countrySearch}
                       onChange={(event) => setCountrySearch(event.target.value)}
@@ -783,7 +810,12 @@ const Settings: React.FC = () => {
                           onClick={() => void changeCountry(entry.code)}
                           className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left transition ${active ? 'bg-white/[0.09] text-white' : 'text-zinc-300 hover:bg-white/[0.055] hover:text-white'}`}
                         >
-                          <span className="text-lg leading-none">{entry.flag}</span>
+                          <img
+                            src={countryFlagUrl(entry.code)}
+                            alt={`${entry.name} flag`}
+                            loading="lazy"
+                            className="h-5 w-7 shrink-0 rounded-[4px] object-cover shadow-[0_1px_6px_rgba(0,0,0,0.4),0_0_0_1px_rgba(255,255,255,0.14)]"
+                          />
                           <span className="min-w-0 flex-1 truncate text-xs font-semibold">{entry.name}</span>
                           <span className="shrink-0 text-[9px] font-bold uppercase tracking-[.12em] text-zinc-600">{entry.code}</span>
                           {active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />}
@@ -822,9 +854,9 @@ const Settings: React.FC = () => {
                 >
                   <div className="flex min-w-0 items-center gap-3.5">
                     <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b ${route.accent} shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_0_1px_rgba(255,255,255,0.08)]`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${ICON_TILE}`}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className={`h-4 w-4 text-zinc-400 transition-colors duration-300 ${route.hover}`} />
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-white">{route.title}</p>

@@ -167,7 +167,7 @@ const TrendingMovies = () => {
               />
               <div>
                 <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-white">
-                  {mediaType === 'movie' ? 'Trending Movies' : 'Trending Series'}
+                  {mediaType === 'movie' ? 'Trending Films' : 'Trending Series'}
                 </h1>
                 <p className="text-white/60 text-xs sm:text-sm mt-0.5 font-normal">
                   Most popular releases this week
@@ -184,7 +184,7 @@ const TrendingMovies = () => {
                   }`}
               >
                 <Film className="w-3.5 h-3.5" />
-                Movies
+                Films
               </button>
               <button
                 onClick={() => handleMediaTypeChange('tv')}
@@ -249,7 +249,7 @@ const TrendingMovies = () => {
                           : '';
                       const dateStr = item.release_date || item.first_air_date || '';
                       const year = dateStr ? new Date(dateStr).getFullYear() : 'N/A';
-                      const to = mediaType === 'movie' ? `/movie/${item.id}` : `/tv/${item.id}`;
+                      const to = mediaType === 'movie' ? `/film/${item.id}` : `/series/${item.id}`;
                       const genres = getGenreNames(item.genre_ids);
 
                       return (
@@ -336,7 +336,7 @@ const TrendingMovies = () => {
                           : '';
                       const dateStr = item.release_date || item.first_air_date || '';
                       const year = dateStr ? new Date(dateStr).getFullYear() : 'N/A';
-                      const to = mediaType === 'movie' ? `/movie/${item.id}` : `/tv/${item.id}`;
+                      const to = mediaType === 'movie' ? `/film/${item.id}` : `/series/${item.id}`;
                       const genres = getGenreNames(item.genre_ids);
                       const isLastItem = index === rest.length - 1;
 

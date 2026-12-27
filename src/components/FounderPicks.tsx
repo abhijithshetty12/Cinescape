@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { mediaRoutePath } from '../utils/routes.ts';
 import { Link } from 'react-router-dom';
 import { HiMagnifyingGlass, HiPlus, HiStar, HiXMark } from 'react-icons/hi2';
 import { CircleNotchIcon } from '@phosphor-icons/react';
@@ -455,7 +456,7 @@ const FounderPicks: React.FC<FounderPicksProps> = ({ className = '', compact = f
               const info = details[key];
               return (
                 <div key={key} className="relative w-[116px] shrink-0 snap-start sm:w-auto">
-                  <Link to={`/${item.mediaType}/${item.id}`} className="group block focus-ring rounded-xl">
+                  <Link to={mediaRoutePath(item.mediaType, item.id)} className="group block focus-ring rounded-xl">
                     <div className="founder-tile aspect-[2/3]">
                       <PosterImage
                         src={info?.posterPath ?? item.posterPath}

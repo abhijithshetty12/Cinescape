@@ -35,10 +35,16 @@ export const readMemberUid = readDocumentId;
 const pathWithSlug = (prefix: string, slug: string): string => (slug ? `${prefix}/${slug}` : '');
 
 export const moviePath = (title: unknown, year?: unknown): string =>
-  pathWithSlug('/movie', mediaSlug(title, year));
+  pathWithSlug('/film', mediaSlug(title, year));
 
 export const tvPath = (name: unknown, year?: unknown): string =>
-  pathWithSlug('/tv', mediaSlug(name, year));
+  pathWithSlug('/series', mediaSlug(name, year));
+
+export const mediaRoutePath = (mediaType: unknown, id: unknown): string => {
+  if (mediaType === 'person' || mediaType === 'talent') return `/talent/${id}`;
+  if (mediaType === 'tv' || mediaType === 'series') return `/series/${id}`;
+  return `/film/${id}`;
+};
 
 export const talentPath = (name: unknown): string => pathWithSlug('/talent', slugify(name));
 

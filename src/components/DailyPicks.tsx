@@ -1,8 +1,9 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Compass, X } from "lucide-react";
+import { Compass, Shuffle, X } from "lucide-react";
 import { HiCheck, HiOutlineHandThumbDown, HiOutlineHandThumbUp, HiPlus, HiStar } from "react-icons/hi2";
 import { CompassIcon, PopcornIcon, SparkleIcon } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
@@ -870,11 +871,11 @@ const DailyPicks: React.FC = () => {
                     <button
                         type="button"
                         onClick={surpriseMe}
-                        aria-label="Surprise me with a new order"
+                        aria-label="Shuffle picks with a new order"
                         className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-gradient-to-b from-white/[0.16] to-white/[0.06] px-3 text-[11px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition hover:from-white/[0.22] hover:to-white/[0.1] active:scale-95"
                     >
-                        <SparkleIcon size={13} weight="fill" className="text-amber-300" aria-hidden="true" />
-                        Surprise me
+                        <Shuffle className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+                        Shuffle
                     </button>
                 </div>
             </div>
@@ -972,7 +973,7 @@ const DailyPicks: React.FC = () => {
                                         className={`group/card relative flex ${cardWidth} shrink-0 snap-start flex-col`}
                                     >
                                         <Link
-                                            to={`/${item.mediaType}/${item.id}`}
+                                            to={mediaRoutePath(item.mediaType, item.id)}
                                             className="focus-ring block rounded-[16px]"
                                         >
                                             <motion.div
@@ -1021,7 +1022,7 @@ const DailyPicks: React.FC = () => {
                                                 )}
                                                 <span>{year || "—"}</span>
                                                 <span className="text-zinc-500" aria-hidden="true">·</span>
-                                                <span>{item.mediaType === "tv" ? "Series" : "Movie"}</span>
+                                                <span>{item.mediaType === "tv" ? "Series" : "Film"}</span>
                                             </div>
                                             {(groupMode === "family" ? (isFamilySafePick(item) ? "Family night friendly" : item.reason) : groupMode === "friends" ? "Crowd favourite" : item.reason) && (
                                                 <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-zinc-400">

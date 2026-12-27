@@ -6,7 +6,7 @@
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=flat&logo=tailwind-css&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-Authentication_&_Firestore-FFFFFF?style=flat&logo=firebase&logoColor=orange)
 
-**Cinescape** is a cinema discovery and tracking app for film and TV fans. Explore titles and screen talent, build personal collections, keep a viewing history, and share your taste with the Cinescape community. The interface is responsive and built around a cinematic dark theme.
+**Cinescape** is a cinema discovery and tracking app for film and series fans. Explore titles and screen talent, build personal collections, keep a viewing history, and share your taste with the Cinescape community. The interface is responsive and built around a cinematic dark theme.
 
 ---
 
@@ -14,8 +14,8 @@
 
 ### Discover films, series, and talent
 
-- Browse films, TV series, anime, animation, trending titles, upcoming releases, and top-rated picks with TMDB data.
-- Search Films, Shows, Talents, and Cinescape Members from the Navbar or Search Results. The Navbar panel keeps the same tab icons as the search page.
+- Browse films, series, anime, animation, trending titles, upcoming releases, and top-rated picks with TMDB data.
+- Search Films, Series, Talents, and Cinescape Members from the Navbar or Search Results. The Navbar panel keeps the same tab icons as the search page.
 - Save a title straight from a Navbar search row: toggle **Watchlist**, **History** (mark watched or remove), and **Favorites**, or open **Manage list** to add the title to a custom My List.
 - Find members by display-name or username words, including partial matches. Search still works when the Firestore search index is missing or still building.
 - Explore title details, cast and crew, reviews, and related recommendations.
@@ -27,7 +27,7 @@
 - Create custom **My Lists** collections, organize titles, and customize collection covers and details.
 - Set each collection to **Public**, **Private**, or **Unlisted**. Public collections can be discovered and liked by other members; unlisted collections are shared by link.
 - View your viewing statistics, including genre trends, screen time, runtime breakdowns, and favorite directors.
-- Personalize your profile with a scene, profile links, favorites, ratings, and Top Five selections for films, shows, and talent.
+- Personalize your profile with a scene, profile links, favorites, ratings, and Top Five selections for films, series, and talents.
 
 ### Connect with the CineCircle
 
@@ -75,22 +75,50 @@ Cinescape/
 ├── public/                 Static assets, app metadata, and service worker
 ├── screenshots/            README interface previews
 ├── src/
-│   ├── components/         Shared interface components
+│   ├── components/         Shared interface components (FilmCard, FilmCarousel, FilmCollection, Navbar, ...)
 │   ├── config/             Firebase and environment configuration
+│   ├── constants/          Shared constants, including terminology and media labels
 │   ├── context/            Authentication and app context
 │   ├── hooks/              Reusable React hooks
-│   ├── pages/              Route-level screens
+│   ├── pages/              Route-level screens (FilmDetails, SeriesDetails, TalentDetails, TalentProfilePage, ...)
 │   ├── services/           TMDB, Firebase, and social data services
 │   ├── utils/              Shared utilities
 │   ├── App.js              Application routes and layout
 │   ├── index.css           Design tokens, glass materials, motion, mobile rules
 │   └── index.js            React entry point
+├── api/                    Vercel serverless function for Cinema Assistant
+├── functions/              Shared assistant handler and Firebase function wrapper
 ├── DESIGN.md                Design system and interface audit
 ├── .env.example            Environment variable template
 ├── firebase.json           Firebase deployment configuration
 ├── firestore.rules         Firestore security rules
 └── firestore.indexes.json  Firestore composite indexes
 ```
+
+---
+
+## 🎬 Terminology and Media Types
+
+Cinescape uses three user-facing media terms across every screen, label, toast, and metadata tag:
+
+| User-facing term | Meaning | Internal media type (TMDB and Firestore) |
+| :--- | :--- | :--- |
+| **Films** | Movies and feature films | `movie` |
+| **Series** | Television and streaming series | `tv` |
+| **Talents** | Actors, directors, writers, and other industry personalities | `person` |
+
+- The presentation text lives in `src/constants/terminology.ts` (`MEDIA_LABELS`, `TERMS`, and helpers such as `mediaLabel` and `mediaCountLabel`).
+- Internal identifiers stay unchanged: TMDB endpoints and payloads, Firestore collection and field names, stored media type values (`movie`, `tv`, `person`), and service contracts.
+- Page URLs use the same terms: `/film/:id`, `/series/:id`, and `/talent/:id`. Old `/movie/:id` and `/tv/:id` links redirect to the new paths in the app and on Vercel.
+- Terminology helpers only convert an internal type to display text. They never change stored values or API requests.
+- The TMDB genre name `TV Movie` is kept as a data value from the API, not as interface copy.
+
+### File naming conventions
+
+- React components and pages use PascalCase and the standard terms: `FilmCard`, `FilmCarousel`, `FilmCollection`, `FilmDetails`, `SeriesDetails`, `TalentDetails`, `TalentProfilePage`, `TalentConnections`, `TopRated`.
+- Hooks use camelCase with a `use` prefix; utilities and services use camelCase.
+- Constants use descriptive UPPER_SNAKE_CASE where appropriate.
+- Renamed files use `/film`, `/series`, and `/talent` URLs. The old `/movie` and `/tv` paths are kept as redirects in `src/App.js` and `vercel.json`, so shared links stay valid.
 
 ---
 
@@ -175,4 +203,4 @@ The social features use these Firestore collections:
 
 ## 🌟 Show Your Support
 
-If you find Cinescape helpful or enjoy the design, give the project a ⭐ on GitHub. It helps the project reach more film and TV fans.
+If you find Cinescape helpful or enjoy the design, give the project a ⭐ on GitHub. It helps the project reach more film and series fans.

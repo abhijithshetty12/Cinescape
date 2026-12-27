@@ -889,7 +889,7 @@ export const RecommendationSection = ({
             className={`relative z-10 flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-bold tracking-wide transition-colors duration-300 ${mediaType === "movie" ? "text-white" : "text-zinc-400 hover:text-zinc-200"}`}
           >
             <Film className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Movies</span>
+            <span>Films</span>
           </button>
           <button
             onClick={() => switchType("tv")}
@@ -983,7 +983,7 @@ export const RecommendationSection = ({
                         <span
                           className={`text-[8px] font-black uppercase tracking-wider leading-none ${item.mediaType === "tv" ? "text-cyan-400" : "text-amber-400"}`}
                         >
-                          {item.mediaType === "tv" ? "TV" : "FILM"}
+                          {item.mediaType === "tv" ? "Series" : "FILM"}
                         </span>
                       </div>
                     </div>

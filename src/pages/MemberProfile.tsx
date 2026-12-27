@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { memberPath, readMemberUid } from '../utils/routes.ts';
+import { memberPath, readMemberUid , mediaRoutePath } from '../utils/routes.ts';
 import {
   Activity as ActivityIcon,
   ArrowLeft,
@@ -284,7 +284,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
     return (
       <Link
         key={key}
-        to={`/${routeType}/${routeId}`}
+        to={mediaRoutePath(routeType, routeId)}
         className="group block w-[132px] min-w-0 shrink-0 snap-start overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.035] transition-colors duration-200 hover:border-white/[0.18] sm:w-auto"
       >
         <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900">
@@ -497,7 +497,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div><h2 className="text-sm font-bold text-white">The Top Five</h2><p className="mt-0.5 text-xs text-zinc-500">Member-selected favourites</p></div>
                   <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 backdrop-blur-xl">
-                    {(['movie', 'tv'] as const).map((kind) => <button key={kind} type="button" onClick={() => setWatchedType(kind)} aria-pressed={watchedType === kind} className={watchedType === kind ? 'min-h-8 rounded-full bg-white/15 px-4 text-xs font-semibold text-white transition-colors focus-ring' : 'min-h-8 rounded-full px-4 text-xs font-semibold text-zinc-500 transition-colors hover:text-white focus-ring'}>{kind === 'movie' ? 'Films' : 'Shows'}</button>)}
+                    {(['movie', 'tv'] as const).map((kind) => <button key={kind} type="button" onClick={() => setWatchedType(kind)} aria-pressed={watchedType === kind} className={watchedType === kind ? 'min-h-8 rounded-full bg-white/15 px-4 text-xs font-semibold text-white transition-colors focus-ring' : 'min-h-8 rounded-full px-4 text-xs font-semibold text-zinc-500 transition-colors hover:text-white focus-ring'}>{kind === 'movie' ? 'Films' : 'Series'}</button>)}
                   </div>
                 </div>
                 {topFive.length
@@ -564,7 +564,7 @@ const MemberProfile: React.FC<{ routeUid?: string }> = ({ routeUid }) => {
           {tab === 'watched' && <div>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2"><Film className="h-4 w-4 text-rose-400" aria-hidden="true" /><h2 className="text-sm font-bold text-white">Recently Watched</h2></div>
-              <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 backdrop-blur-xl">{([['movie', 'Movies'], ['tv', 'Series']] as const).map(([kind, label]) => <button key={kind} type="button" onClick={() => setWatchedType(kind)} aria-pressed={watchedType === kind} className={watchedType === kind ? 'min-h-8 rounded-full bg-white/15 px-3 text-xs font-semibold text-white transition-colors focus-ring' : 'min-h-8 rounded-full px-3 text-xs font-semibold text-zinc-400 transition-colors hover:text-white focus-ring'}>{kind === 'tv' && <Tv className="mr-1 inline h-3 w-3" aria-hidden="true" />}{label}</button>)}</div>
+              <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 backdrop-blur-xl">{([['movie', 'Films'], ['tv', 'Series']] as const).map(([kind, label]) => <button key={kind} type="button" onClick={() => setWatchedType(kind)} aria-pressed={watchedType === kind} className={watchedType === kind ? 'min-h-8 rounded-full bg-white/15 px-3 text-xs font-semibold text-white transition-colors focus-ring' : 'min-h-8 rounded-full px-3 text-xs font-semibold text-zinc-400 transition-colors hover:text-white focus-ring'}>{kind === 'tv' && <Tv className="mr-1 inline h-3 w-3" aria-hidden="true" />}{label}</button>)}</div>
             </div>
             {showcase
               ? watched.length

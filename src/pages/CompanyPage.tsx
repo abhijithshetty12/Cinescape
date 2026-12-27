@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { mediaRoutePath } from '../utils/routes.ts';
 import { Link, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Building2, Clapperboard, Loader2, Star, Tv } from 'lucide-react';
@@ -153,7 +154,7 @@ const CompanyPage: React.FC = () => {
                                 </p>
                                 <h1 className="mt-1 text-2xl font-bold tracking-[-0.03em] text-white sm:text-4xl">{company.name}</h1>
                                 <p className="mt-2 text-[11px] font-medium text-zinc-500">
-                                    {[company.headquarters, company.origin_country].filter(Boolean).join(' · ') || 'Film and TV company'}
+                                    {[company.headquarters, company.origin_country].filter(Boolean).join(' · ') || 'Film and series company'}
                                 </p>
                                 {company.description && <p className="mt-3 max-w-3xl text-xs leading-relaxed text-zinc-400">{company.description}</p>}
                             </div>
@@ -181,7 +182,7 @@ const CompanyPage: React.FC = () => {
                                             transition={{ duration: 0.35, delay: Math.min(index * 0.02, 0.25), ease: EASE_OUT }}
                                             className="group min-w-0"
                                         >
-                                            <Link to={`/${item.media_type}/${item.id}`} className="block overflow-hidden rounded-[20px] border border-white/[0.08] bg-white/[0.03] p-2 shadow-[0_14px_40px_rgba(0,0,0,0.28)] transition duration-300 hover:-translate-y-1 hover:border-white/20">
+                                            <Link to={mediaRoutePath(item.media_type, item.id)} className="block overflow-hidden rounded-[20px] border border-white/[0.08] bg-white/[0.03] p-2 shadow-[0_14px_40px_rgba(0,0,0,0.28)] transition duration-300 hover:-translate-y-1 hover:border-white/20">
                                                 <div className="relative aspect-[2/3] overflow-hidden rounded-[14px] bg-zinc-900">
                                                     {item.poster_path ? (
                                                         <img

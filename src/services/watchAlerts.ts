@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { mediaRoutePath } from '../utils/routes.ts';
 import { db } from '../config/firebase.ts';
 import {
     addDoc,
@@ -139,7 +140,7 @@ export const checkWatchlistProviderAlerts = async (uid: string, regionCode: stri
                 const notifiedIds = new Set<number>((data.notifiedStreamingIds || []).map(Number));
                 const title = String(data.title || data.name || 'Untitled');
                 const posterPath = String(data.posterPath || '');
-                const link = `/${mediaType}/${mediaId}`;
+                const link = mediaRoutePath(mediaType, mediaId);
                 let created = false;
 
                 if (data.alertWhenStreaming && !hasKnownField && currentIds.length) {

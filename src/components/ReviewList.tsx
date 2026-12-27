@@ -948,7 +948,7 @@ const ReviewList = ({
           {[
             { label: 'Average rating', value: averageRating ? averageRating.toFixed(1) : '—', icon: <Star className="h-4 w-4 fill-amber-300 text-amber-300" /> },
             { label: 'Reviews', value: reviews.length, icon: <MessageSquare className="h-4 w-4 text-emerald-300" /> },
-            { label: 'Movies', value: movieCount, icon: <Clapperboard className="h-4 w-4 text-red-300" /> },
+            { label: 'Films', value: movieCount, icon: <Clapperboard className="h-4 w-4 text-red-300" /> },
             { label: 'Series', value: tvCount, icon: <Tv className="h-4 w-4 text-cyan-300" /> },
             { label: 'Favorites', value: favoritesReviewed, icon: <Heart className="h-4 w-4 text-rose-300" /> },
             { label: 'Rewatches', value: rewatchesReviewed, icon: <RotateCcw className="h-4 w-4 text-violet-300" /> },
@@ -986,7 +986,7 @@ const ReviewList = ({
                 }`}
             >
               <Clapperboard className={`w-3.5 h-3.5 transition-transform duration-300 shrink-0 ${mediaType === 'movie' ? 'scale-110 text-red-400' : ''}`} />
-              <span>Movies</span>
+              <span>Films</span>
               <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-md font-extrabold transition-colors duration-300 ${mediaType === 'movie' ? 'bg-white/20 text-white' : 'bg-white/[0.04] text-zinc-500'}`}>
                 {movieCount}
               </span>
@@ -1176,7 +1176,7 @@ const ReviewList = ({
                           </div>
                         ) : null}
                         <span className="text-[9px] font-extrabold tracking-widest text-zinc-500 uppercase bg-white/[0.03] border border-white/[0.05] px-2 py-0.5 rounded-md shrink-0">
-                          {review.mediaType === 'tv' ? 'Series' : 'Movie'}
+                          {review.mediaType === 'tv' ? 'Series' : 'Film'}
                         </span>
                         {isRewatch && (
                           <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
@@ -1221,7 +1221,7 @@ const ReviewList = ({
             );
             const baseStyles = `group relative flex flex-col overflow-hidden border border-white/[0.08] bg-[#0a0a0a]/50 rounded-[24px] sm:rounded-[28px] p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_20px_50px_-15px_rgba(0,0,0,0.4)] backdrop-blur-3xl transition-all duration-300 hover:border-white/[0.15] hover:bg-white/[0.04] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_25px_60px_-15px_rgba(0,0,0,0.5)] ${compact ? 'w-[280px] sm:w-[340px] flex-shrink-0 snap-start' : 'w-full'}`;
             return review.movieId ? (
-              <Link key={review.id} to={review.mediaType === 'tv' ? `/tv/${review.movieId}` : `/movie/${review.movieId}`} className={`${baseStyles} hover:bg-[#0a0a0a]/70 active:scale-[0.995]`}>
+              <Link key={review.id} to={review.mediaType === 'tv' ? `/series/${review.movieId}` : `/film/${review.movieId}`} className={`${baseStyles} hover:bg-[#0a0a0a]/70 active:scale-[0.995]`}>
                 {cardContent}
               </Link>
             ) : (
@@ -1323,7 +1323,7 @@ const ReviewList = ({
               <div className="relative flex flex-col sm:flex-row gap-6">
                 {editingReview.posterPath ? (
                   <div className="relative shrink-0 w-28 h-40 sm:w-48 sm:h-auto rounded-[24px] overflow-hidden border border-white/10 bg-black/40 shadow-2xl self-center sm:self-stretch group">
-                    <img src={`https://image.tmdb.org/t/p/w342${editingReview.posterPath}`} alt={editingReview.title || 'Movie Poster'} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                    <img src={`https://image.tmdb.org/t/p/w342${editingReview.posterPath}`} alt={editingReview.title || 'Film Poster'} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
                     <div className="absolute inset-0 ring-1 ring-inset ring-white/10 rounded-[24px] pointer-events-none" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
                   </div>
@@ -1343,7 +1343,7 @@ const ReviewList = ({
                       <div className="flex items-center gap-3 flex-wrap">
                         <h4 className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">{editingReview.title || 'Untitled'}</h4>
                         <span className="inline-flex shrink-0 items-center rounded-lg bg-white/[0.05] border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-zinc-300 tracking-wider uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
-                          {editingReview.mediaType || 'Movie'}
+                          {editingReview.mediaType || 'Film'}
                         </span>
                       </div>
                     </div>

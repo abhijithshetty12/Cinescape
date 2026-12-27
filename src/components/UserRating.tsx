@@ -580,7 +580,7 @@ const UserRatingShareSheet = ({
                           <img src={artwork.poster} alt="" className="w-24 aspect-[2/3] object-cover rounded-xl shadow-2xl border border-white/10" />
                           <h3 className="mt-4 text-2xl font-bold leading-tight text-white line-clamp-2 drop-shadow-sm">{title}</h3>
                           <p className="mt-1 text-[11px] font-medium text-white/70">
-                            {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}
+                            {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'Series' : 'Film')}
                           </p>
                           {hasUserRating && (
                             <div className="mt-2 flex items-center gap-1.5">
@@ -619,7 +619,7 @@ const UserRatingShareSheet = ({
                         <div className="w-full flex justify-between items-center mb-4">
                           <div className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 backdrop-blur-md border border-white/20">
                             <MediumIcon className="h-3 w-3 text-white" />
-                            <span className="text-[9px] font-bold text-white tracking-widest uppercase">{mediaType === 'tv' ? 'TV Show' : 'Movie'}</span>
+                            <span className="text-[9px] font-bold text-white tracking-widest uppercase">{mediaType === 'tv' ? 'Series' : 'Film'}</span>
                           </div>
                           <div className="flex items-center gap-1.5 opacity-90">
                             <img src="/Cinescape_Logo.svg" alt="Logo" className="h-5 w-5 object-contain" />
@@ -630,7 +630,7 @@ const UserRatingShareSheet = ({
                         <div className="flex-1 flex flex-col items-center justify-start w-full mt-2">
                           <img src={artwork.poster} alt="" className="w-[160px] aspect-[2/3] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] border border-white/20" />
                           <h3 className="text-xl font-black text-white mt-3 text-center line-clamp-2 leading-tight px-2">{title}</h3>
-                          <p className="text-[10px] text-white/60 font-medium mt-1 text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                          <p className="text-[10px] text-white/60 font-medium mt-1 text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'Series' : 'Film')}</p>
                           {hasUserRating && (
                             <div className="mt-2 flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 border border-white/20 backdrop-blur-md">
                               <Star className="h-3 w-3 text-amber-400 fill-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
@@ -674,7 +674,7 @@ const UserRatingShareSheet = ({
 
                         <div className="bg-white/[0.06] backdrop-blur-[30px] border border-white/20 p-4 rounded-[20px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
                           <h3 className="text-2xl font-black leading-tight text-white line-clamp-2">{title}</h3>
-                          <p className="mt-1 text-[11px] font-medium text-white/60">{releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                          <p className="mt-1 text-[11px] font-medium text-white/60">{releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'Series' : 'Film')}</p>
                           {hasUserRating && (
                             <div className="mt-2 flex items-center gap-1.5">
                               <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
@@ -721,7 +721,7 @@ const UserRatingShareSheet = ({
                         {artwork.poster ? <img src={artwork.poster} alt="" className="w-24 aspect-[2/3] rounded-xl object-cover shadow-[0_20px_40px_rgba(0,0,0,0.8)] border border-white/20" /> : null}
 
                         <h3 className="text-xl font-black text-white mt-4 text-center line-clamp-2 leading-tight">{title}</h3>
-                        <p className="text-[10px] text-white/60 font-medium mt-1 text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                        <p className="text-[10px] text-white/60 font-medium mt-1 text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'Series' : 'Film')}</p>
 
                         {hasUserRating && (
                           <div className="mt-2 flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 border border-white/20 backdrop-blur-md">
@@ -832,7 +832,7 @@ const UserRatingShareSheet = ({
                       <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[380px] aspect-[2/3] object-cover rounded-[40px] shadow-[0_40px_80px_rgba(0,0,0,0.6)] border border-white/20" />
                       <h1 className="mt-[50px] text-[96px] font-bold leading-[1.05] text-white line-clamp-3 tracking-tight drop-shadow-md">{title}</h1>
                       <p className="mt-[20px] text-[36px] font-medium text-white/70">
-                        {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}
+                        {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'Series' : 'Film')}
                       </p>
                       {hasUserRating && (
                         <div className="mt-[30px] flex items-center gap-4">
@@ -871,7 +871,7 @@ const UserRatingShareSheet = ({
                     <div className="w-full flex justify-between items-center mb-[80px]">
                       <div className="flex items-center gap-[16px] rounded-full bg-white/10 px-[40px] py-[20px] backdrop-blur-md border border-white/20">
                         <MediumIcon className="h-[36px] w-[36px] text-white" />
-                        <span className="text-[28px] font-bold text-white tracking-widest uppercase">{mediaType === 'tv' ? 'TV Show' : 'Movie'}</span>
+                        <span className="text-[28px] font-bold text-white tracking-widest uppercase">{mediaType === 'tv' ? 'Series' : 'Film'}</span>
                       </div>
                       <div className="flex items-center gap-[20px] opacity-90">
                         <img src="/Cinescape_Logo.svg" alt="Logo" className="h-[60px] w-[60px] object-contain" />
@@ -882,7 +882,7 @@ const UserRatingShareSheet = ({
                     <div className="flex-1 flex flex-col items-center justify-start w-full mt-[40px]">
                       <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[500px] aspect-[2/3] rounded-[40px] shadow-[0_60px_120px_rgba(0,0,0,0.9)] border-[3px] border-white/20" />
                       <h1 className="text-[80px] font-black text-white mt-[30px] text-center line-clamp-2 leading-[1.1]">{title}</h1>
-                      <p className="text-[32px] text-white/60 font-medium mt-[20px] text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                      <p className="text-[32px] text-white/60 font-medium mt-[20px] text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'Series' : 'Film')}</p>
 
                       {hasUserRating && (
                         <div className="mt-[30px] flex items-center gap-[12px] rounded-full bg-white/10 px-[30px] py-[12px] border border-white/20 backdrop-blur-md">
@@ -928,7 +928,7 @@ const UserRatingShareSheet = ({
                     <div className="bg-white/[0.06] backdrop-blur-[60px] border border-white/20 p-[60px] rounded-[40px] shadow-[inset_0_2px_2px_rgba(255,255,255,0.3),0_20px_60px_rgba(0,0,0,0.5)]">
                       <h1 className="text-[90px] font-black leading-[1.05] text-white line-clamp-3 tracking-tight drop-shadow-md">{title}</h1>
                       <p className="mt-[20px] text-[36px] font-medium text-white/60">
-                        {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'TV Show' : 'Movie')}
+                        {releaseDate?.slice(0, 4)} · {genres[0] || (mediaType === 'tv' ? 'Series' : 'Film')}
                       </p>
 
                       {hasUserRating && (
@@ -977,7 +977,7 @@ const UserRatingShareSheet = ({
                     {artwork.poster ? <img src={artwork.poster} crossOrigin="anonymous" alt="" className="w-[360px] aspect-[2/3] rounded-[30px] object-cover shadow-[0_40px_80px_rgba(0,0,0,0.9)] border border-white/20" /> : null}
 
                     <h1 className="text-[80px] font-black text-white mt-[50px] text-center line-clamp-3 leading-[1.05]">{title}</h1>
-                    <p className="text-[32px] text-white/60 font-medium mt-[24px] text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'TV Show' : 'Movie')}</p>
+                    <p className="text-[32px] text-white/60 font-medium mt-[24px] text-center">{releaseDate?.slice(0, 4)} · {genres.slice(0, 2).join(', ') || (mediaType === 'tv' ? 'Series' : 'Film')}</p>
 
                     {hasUserRating && (
                       <div className="mt-[30px] flex items-center gap-[12px] rounded-full bg-white/10 px-[30px] py-[12px] border border-white/20 backdrop-blur-md">
@@ -1554,7 +1554,7 @@ export const UserRatingSection = ({
             <div className="relative flex w-full min-w-0 items-center overflow-hidden rounded-xl border border-white/[0.04] bg-white/5 p-1 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)] backdrop-blur-xl sm:w-auto sm:min-w-[220px]">
               <button onClick={() => setActiveFilter("movie")} className={`relative z-10 flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2 font-bold text-xs tracking-wide transition-all duration-300 rounded-lg ${activeFilter === "movie" ? "text-white" : "text-zinc-400 hover:text-zinc-200"}`}>
                 <Clapperboard className={`w-3.5 h-3.5 ${activeFilter === "movie" ? "text-red-400" : ""}`} />
-                <span>Movies</span>
+                <span>Films</span>
                 <span className={`ml-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold ${activeFilter === "movie" ? "bg-white/10 text-white" : "bg-white/[0.05] text-zinc-400"}`}>{movieItems.length}</span>
                 {activeFilter === "movie" && <motion.div layoutId="liquid-pill" className="absolute inset-0 -z-10 bg-gradient-to-b from-white/[0.08] to-white/[0.01] border border-white/[0.12] rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" transition={{ type: "spring", stiffness: 320, damping: 26 }} />}
               </button>
@@ -1573,7 +1573,7 @@ export const UserRatingSection = ({
               <div className={`min-w-0 overflow-hidden transition-all duration-300 ${searchOpen ? "flex-1 opacity-100 sm:w-[240px] sm:flex-none" : "w-0 flex-none opacity-0"}`}>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-                  <input ref={searchRef} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={`Search ${activeFilter === "movie" ? "movies" : "series"}...`} className="w-full rounded-xl border border-white/10 bg-white/5 pl-9 pr-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/20" />
+                  <input ref={searchRef} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={`Search ${activeFilter === "movie" ? "films" : "series"}...`} className="w-full rounded-xl border border-white/10 bg-white/5 pl-9 pr-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/20" />
                 </div>
               </div>
               <button onClick={() => setDensity((prev) => (prev === "comfortable" ? "compact" : "comfortable"))} className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-300 hover:text-white">{density === "comfortable" ? "Comfortable" : "Compact"}</button>
@@ -1618,7 +1618,7 @@ export const UserRatingSection = ({
                 <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-yellow-600 text-black shadow-lg shadow-amber-500/30 mb-4">
                   {activeFilter === "movie" ? <Clapperboard className="w-6 h-6 stroke-[2]" /> : <Tv className="w-6 h-6 stroke-[2]" />}
                 </div>
-                <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">No Rated {activeFilter === "movie" ? "Movies" : "Series"} Found</h3>
+                <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">No Rated {activeFilter === "movie" ? "Films" : "Series"} Found</h3>
                 <p className="text-xs text-amber-200/60 mt-1.5 leading-relaxed font-medium">Start rating {activeFilter === "movie" ? "movies" : "series"} and build your personalized gallery.</p>
                 <Link to="/explore" className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-400/10 px-4 py-2 text-xs font-bold text-amber-300">Start rating {activeFilter === "movie" ? "movies" : "series"}</Link>
               </div>
@@ -1635,13 +1635,13 @@ export const UserRatingSection = ({
                       </div>
                       <div>
                         <h2 className="text-sm font-bold tracking-tight text-white">Curated</h2>
-                        <span className="text-[10px] font-medium tracking-wider text-amber-400 uppercase block">Rated {activeFilter === "movie" ? "Movies" : "Series"}</span>
+                        <span className="text-[10px] font-medium tracking-wider text-amber-400 uppercase block">Rated {activeFilter === "movie" ? "Films" : "Series"}</span>
                       </div>
                     </div>
                     <div className="mt-6 sm:mt-8 space-y-1">
                       <div className="flex items-baseline gap-2">
                         <span className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">{sortedList.length}</span>
-                        <span className="text-xs font-semibold text-amber-200/70">{activeFilter === "movie" ? "Movies Rated" : "Series Rated"}</span>
+                        <span className="text-xs font-semibold text-amber-200/70">{activeFilter === "movie" ? "Films Rated" : "Series Rated"}</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-zinc-300 font-medium pt-1">
                         <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
