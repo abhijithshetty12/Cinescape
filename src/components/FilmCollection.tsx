@@ -12,6 +12,7 @@ import { collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, setDoc
 import { useAuth } from "../context/AuthContext.tsx";
 import { db } from "../config/firebase.ts";
 import { WatchOrderMode, orderFranchiseParts } from "../services/franchises.ts";
+import { franchisePath } from "../utils/routes.ts";
 
 export interface MoviePart {
   id: number;
@@ -97,6 +98,31 @@ const StatusCluster = ({
           {badge.icon}
         </span>
       ))}
+    </div>
+  );
+};
+
+const FranchiseProgress = ({ segments }: { segments: { key: string; title: string; watched: boolean }[] }) => {
+  if (!segments.length) return null;
+  const watched = segments.filter((segment) => segment.watched).length;
+  const remaining = segments.length - watched;
+  const firstUnwatched = segments.findIndex((segment) => !segment.watched);
+  const marker = firstUnwatched > 0 && firstUnwatched < segments.length ? (firstUnwatched / segments.length) * 100 : null;
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full bg-white/[0.06] p-1">
+      <div className="relative flex h-2 min-w-[96px] flex-1 items-stretch gap-[2px] overflow-hidden rounded-full sm:h-2.5">
+        {segments.map((segment) => (
+          <span
+            key={segment.key}
+            title={`${segment.title} · ${segment.watched ? 'Watched' : 'Unwatched'}`}
+            className={`min-w-[2px] flex-1 transition-colors duration-500 ${segment.watched ? 'bg-white' : 'bg-white/[0.14]'}`}
+          />
+        ))}
+        {marker !== null && (
+          <span aria-hidden="true" className="pointer-events-none absolute -inset-y-[2px] w-[2px] -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]" style={{ left: `${marker}%` }} />
+        )}
+      </div>
+      <span className="shrink-0 whitespace-nowrap pr-1.5 text-[10px] font-semibold tabular-nums text-zinc-300">{remaining === 0 ? 'Complete' : `${remaining} left`}</span>
     </div>
   );
 };
@@ -427,7 +453,7 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
           <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
             {collectionId && (
               <Link
-                to={`/franchise/${collectionId}`}
+                to={franchisePath(collectionName) || `/franchise/${collectionId}`}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-[0.97]"
               >
                 Franchise page
@@ -543,29 +569,19 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
         </div>
 
         <div className="relative z-20 shrink-0">
-          <div className="flex justify-between items-center text-[12px] font-medium text-zinc-400 mb-2.5">
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#ff9068]" />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+              <Sparkles className="h-3.5 w-3.5 text-[#ff9068]" />
               Franchise Completion · {orderMode === 'story' ? 'Story order' : 'Release order'}
             </span>
-            <span className="text-zinc-300 font-semibold">
-              {watchedCount}/{sortedParts.length} Watched
-            </span>
-          </div>
-          <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-[#111] p-[2px] border border-white/5">
-            {sortedParts.map((part) => {
-              const isPartWatched = isItemWatched(part);
-              return (
-                <div
-                  key={part.id}
-                  title={`${getItemTitle(part)} - ${isPartWatched ? 'Watched' : 'Unwatched'}`}
-                  className={`h-full flex-1 rounded-full transition-all duration-500 ${isPartWatched
-                    ? 'bg-gradient-to-r from-[#ff4b1f] to-[#ff9068] shadow-[0_0_10px_rgba(255,75,31,0.4)]'
-                    : 'bg-white/5'
-                    }`}
-                />
-              );
-            })}
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-2.5">
+              <div className="min-w-[140px] max-w-[340px] flex-1 sm:max-w-[380px]">
+                <FranchiseProgress segments={sortedParts.map((part) => ({ key: getMediaKey(part), title: getItemTitle(part), watched: isItemWatched(part) }))} />
+              </div>
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-zinc-300">
+                {watchedCount}/{sortedParts.length}
+              </span>
+            </div>
           </div>
         </div>
 

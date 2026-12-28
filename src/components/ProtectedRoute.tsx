@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
 import Loading from './Loading.tsx';
 
 const ProtectedRoute = () => {
   const { user } = useAuth();
+  const location = useLocation();
   const [didInit, setDidInit] = useState(false);
   const [shouldRedirect, setShouldRedirect] = useState(false);
 
@@ -23,7 +24,7 @@ const ProtectedRoute = () => {
 
   if (!user) {
     if (shouldRedirect) {
-      return <Navigate to="/login" replace />;
+      return <Navigate to="/login" replace state={{ from: location.pathname + location.search, sharedList: location.pathname.startsWith('/shared-list') }} />;
     }
 
     return (
@@ -39,8 +40,8 @@ const ProtectedRoute = () => {
             <div className="absolute -bottom-24 -right-24 h-40 w-40 rounded-full bg-cyan-500/15 blur-2xl" />
 
             <div className="relative p-6">
-              <div className="text-white font-bold text-lg mb-1">Login required</div>
-              <div className="text-zinc-400 text-sm">Redirecting to login…</div>
+              <div className="text-white font-bold text-lg mb-1">{location.pathname.startsWith('/shared-list') ? 'Login/Sign up to view the shared list' : 'Please log in'}</div>
+              <div className="text-zinc-400 text-sm">Redirecting to the login page…</div>
 
               <div className="mt-5 h-1 w-full rounded-full bg-white/10 overflow-hidden">
                 <div

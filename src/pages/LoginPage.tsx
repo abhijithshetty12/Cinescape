@@ -2,7 +2,7 @@ import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useState, useEffect, useRef } from 'react';
 import fetchRandomMovieImages from '../services/tmdb.ts';
 import { useAuth } from '../context/AuthContext.tsx';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Mail,
   Lock,
@@ -37,6 +37,10 @@ interface TmdbImage {
 
 const LoginPage: React.FC = () => {
   const { login, register, loginWithGoogle } = useAuth();
+  const location = useLocation();
+  const fromState = (location.state as { from?: unknown } | null)?.from;
+  const redirectTo = typeof fromState === 'string' && fromState.startsWith('/') && !fromState.startsWith('//') ? fromState : '/home';
+  const sharedListNotice = Boolean((location.state as { sharedList?: unknown } | null)?.sharedList);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -243,7 +247,7 @@ const LoginPage: React.FC = () => {
 
     try {
       await login(email, password);
-      navigate('/home');
+      navigate(redirectTo);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please try again.');
     } finally {
@@ -267,7 +271,7 @@ const LoginPage: React.FC = () => {
 
     try {
       await register(email, password);
-      navigate('/home');
+      navigate(redirectTo);
     } catch (err: any) {
       setError(getRegistrationError(err));
     } finally {
@@ -281,7 +285,7 @@ const LoginPage: React.FC = () => {
 
     try {
       await loginWithGoogle();
-      navigate('/home');
+      navigate(redirectTo);
     } catch (err: any) {
       setError(err.message || 'Google login failed. Please try again.');
     } finally {
@@ -489,6 +493,13 @@ const LoginPage: React.FC = () => {
                       </p>
                     </motion.div>
                   </AnimatePresence>
+
+                  {sharedListNotice && (
+                    <div className="mb-4 flex shrink-0 items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3 sm:mb-6 sm:p-4">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300 sm:h-5 sm:w-5" />
+                      <p className="text-[11px] leading-relaxed text-amber-200 sm:text-sm">Login/Sign up to view the shared list</p>
+                    </div>
+                  )}
 
                   <AnimatePresence mode="wait">
                     {error && (

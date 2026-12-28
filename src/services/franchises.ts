@@ -1,4 +1,5 @@
 import { TMDB_API_KEY } from '../config/env.ts';
+import { readNameSlug, slugify } from '../utils/routes.ts';
 
 export type FranchisePart = {
     id: number;
@@ -73,6 +74,34 @@ export const getCollectionById = (collectionId: number): Promise<FranchiseCollec
         })());
     }
     return collectionCache.get(collectionId)!;
+};
+
+export const getCollectionBySlug = async (segment: string): Promise<FranchiseCollection | null> => {
+    const raw = readNameSlug(segment);
+    if (!raw) return null;
+    if (/^\d+$/.test(raw)) return getCollectionById(Number(raw));
+    const wanted = slugify(raw);
+    const matches = (name: string) => {
+        const slug = slugify(name);
+        return Boolean(slug) && (slug === wanted || slug === `${wanted}-collection` || `${slug}-collection` === wanted);
+    };
+    const cached = readCachedFranchises();
+    const cachedMatch = cached?.find((item) => matches(item.name));
+    if (cachedMatch) return getCollectionById(cachedMatch.id);
+    const queries = Array.from(new Set([
+        wanted.replace(/-collection$/, '').replace(/-/g, ' '),
+        wanted.replace(/-/g, ' '),
+    ]));
+    for (const query of queries) {
+        const data = await fetchJson(`${API_BASE}/search/collection?api_key=${TMDB_API_KEY}&language=en-US&query=${encodeURIComponent(query)}&page=1`);
+        const results = Array.isArray(data?.results) ? data.results : [];
+        const hit = results.find((entry: any) => matches(String(entry?.name || '')));
+        if (hit?.id) {
+            const collection = await getCollectionById(Number(hit.id));
+            if (collection) return collection;
+        }
+    }
+    return null;
 };
 
 export const getCollectionForMovie = async (movieId: number): Promise<FranchiseCollection | null> => {

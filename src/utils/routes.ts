@@ -55,6 +55,8 @@ export const talentConnectionsPath = (name: unknown): string => {
 
 export const memberPath = (name: unknown): string => pathWithSlug('/members', slugify(name));
 
+export const franchisePath = (name: unknown): string => pathWithSlug('/franchise', slugify(name));
+
 export const sharedListPath = (ownerName: unknown, listName: unknown): string => {
   const owner = slugify(ownerName);
   const list = slugify(listName);

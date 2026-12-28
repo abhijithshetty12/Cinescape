@@ -7,8 +7,8 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { getWatchRegion } from '../services/region.ts';
 import { checkWatchlistProviderAlerts } from '../services/watchAlerts.ts';
 import { db } from '../config/firebase.ts';
-import { collection, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, } from 'firebase/firestore';
-import { AlertCircle, ArrowDown, ArrowUpDown, Bookmark, BookmarkMinus, Calendar, CalendarDays, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock3, Filter, Flag, Flame, Grid3X3, Heart, List, ListChecks, MoreHorizontal, Play, Search, Sparkles, Star, Trash2, TrendingUp, Tv, X, RotateCcw, Loader2, CalendarClock } from 'lucide-react';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, } from 'firebase/firestore';
+import { AlertCircle, ArrowDown, ArrowUpDown, Bookmark, BookmarkMinus, Calendar, CalendarDays, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock3, Filter, Flag, Flame, Grid3X3, Heart, List, ListChecks, MoreHorizontal, Play, Plus, Search, Sparkles, Star, Trash2, TrendingUp, Tv, X, RotateCcw, Loader2, CalendarClock } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Loading from '../components/Loading.tsx';
 import PosterImage from '../components/PosterImage.tsx';
@@ -25,7 +25,7 @@ type RatingFilter = 'all' | '8+' | '7+' | '6+';
 type PriorityFilter = 'all' | Priority;
 type ViewMode = 'grid' | 'list';
 type WatchActionMode = 'mark' | 'change' | 'rewatch';
-type WatchDateStep = 'root' | 'date-options' | 'calendar';
+type WatchDateStep = 'menu' | 'date-options' | 'calendar';
 interface ProviderInfo {
   id: number;
   name: string;
@@ -309,6 +309,7 @@ const WatchlistPage = () => {
   const [userRatings, setUserRatings] = useState<Map<string, number>>(new Map());
   const [myListKeys, setMyListKeys] = useState<Set<string>>(new Set());
   const [myListFolders, setMyListFolders] = useState<MyListFolder[]>([]);
+  const [myListFolderKeys, setMyListFolderKeys] = useState<Map<string, Set<string>>>(new Map());
   const [favoriteKeys, setFavoriteKeys] = useState<Set<string>>(new Set());
   const [favoriteDocIds, setFavoriteDocIds] = useState<Map<string, string>>(new Map());
   const [actionItem, setActionItem] = useState<MediaItem | null>(null);
@@ -317,7 +318,7 @@ const WatchlistPage = () => {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [folderPickerItem, setFolderPickerItem] = useState<MediaItem | null>(null);
   const [watchDateItem, setWatchDateItem] = useState<MediaItem | null>(null);
-  const [watchDateStep, setWatchDateStep] = useState<WatchDateStep>('root');
+  const [watchDateStep, setWatchDateStep] = useState<WatchDateStep>('date-options');
   const [watchActionMode, setWatchActionMode] = useState<WatchActionMode>('mark');
   const [watchDateMonth, setWatchDateMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [watchDateSelectedKey, setWatchDateSelectedKey] = useState(dateKey(new Date()));
@@ -495,6 +496,7 @@ const WatchlistPage = () => {
     if (!user?.uid) {
       setMyListKeys(new Set());
       setMyListFolders([]);
+      setMyListFolderKeys(new Map());
       return;
     }
     const legacyKeysByFolder = new Map<string, Set<string>>();
@@ -502,9 +504,18 @@ const WatchlistPage = () => {
     const itemUnsubscribes = new Map<string, () => void>();
     const emit = () => {
       const keys = new Set<string>();
-      legacyKeysByFolder.forEach((folderKeys) => folderKeys.forEach((key) => keys.add(key)));
-      itemKeysByFolder.forEach((folderKeys) => folderKeys.forEach((key) => keys.add(key)));
+      const membership = new Map<string, Set<string>>();
+      const folderIds = new Set<string>([...legacyKeysByFolder.keys(), ...itemKeysByFolder.keys()]);
+      folderIds.forEach((folderId) => {
+        const folderKeys = new Set<string>([
+          ...(legacyKeysByFolder.get(folderId) || []),
+          ...(itemKeysByFolder.get(folderId) || []),
+        ]);
+        membership.set(folderId, folderKeys);
+        folderKeys.forEach((key) => keys.add(key));
+      });
       setMyListKeys(keys);
+      setMyListFolderKeys(membership);
     };
     const rootRef = collection(db, `users/${user.uid}/customWatchlists`);
     const rootUnsubscribe = onSnapshot(rootRef, (snapshot) => {
@@ -553,6 +564,7 @@ const WatchlistPage = () => {
     }, () => {
       setMyListKeys(new Set());
       setMyListFolders([]);
+      setMyListFolderKeys(new Map());
     });
     return () => {
       rootUnsubscribe();
@@ -740,7 +752,7 @@ const WatchlistPage = () => {
         await setDoc(doc(db, `users/${user.uid}/history/${key}`), payload, { merge: true });
       }
       setWatchDateItem(null);
-      setWatchDateStep('root');
+      setWatchDateStep('date-options');
     } catch {
       console.error('Failed to update watch history');
     } finally {
@@ -774,14 +786,20 @@ const WatchlistPage = () => {
       timestamp: serverTimestamp(),
     }, { merge: true });
   };
-  const toggleHistory = async (item: MediaItem) => {
+  const removeHistoryItem = async (item: MediaItem) => {
     if (!user?.uid) return;
     const key = mediaKey(item);
-    if (watchHistory.has(key)) {
-      const historyDocId = historyDocIds.get(key) || key;
-      await deleteDoc(doc(db, `users/${user.uid}/history/${historyDocId}`));
-      return;
+    const existingId = historyDocIds.get(key) || key;
+    try {
+      await deleteDoc(doc(db, `users/${user.uid}/history/${existingId}`));
+      setWatchDateItem(null);
+      setWatchDateStep('date-options');
+    } catch {
+      console.error('Failed to remove from history');
     }
+  };
+  const toggleHistory = (item: MediaItem) => {
+    if (!user?.uid) return;
     openWatchDatePicker(item);
   };
   const toggleWatchlist = async (item: MediaItem) => {
@@ -851,6 +869,38 @@ const WatchlistPage = () => {
       await Promise.all(tasks);
     }));
   };
+  const removeItemFromFolder = async (item: MediaItem, folderId: string) => {
+    if (!user?.uid) return;
+    const key = mediaKey(item);
+    const folderRef = doc(db, `users/${user.uid}/customWatchlists/${folderId}`);
+    const folderSnap = await getDoc(folderRef);
+    if (folderSnap.exists()) {
+      const folderData = folderSnap.data();
+      if (Array.isArray(folderData.items)) {
+        const filteredItems = folderData.items.filter((storedItem: any) => storedMediaKey(storedItem) !== key);
+        if (filteredItems.length !== folderData.items.length) {
+          await updateDoc(folderRef, { items: filteredItems });
+        }
+      }
+    }
+    const itemsSnapshot = await getDocs(collection(db, `users/${user.uid}/customWatchlists/${folderId}/items`));
+    await Promise.all(itemsSnapshot.docs.filter((itemDoc) => storedMediaKey(itemDoc.data(), itemDoc.id) === key).map((itemDoc) => deleteDoc(doc(db, `users/${user.uid}/customWatchlists/${folderId}/items/${itemDoc.id}`))));
+  };
+  const toggleFolderMembership = async (item: MediaItem, folderId: string) => {
+    if (!user?.uid || !folderId) return;
+    const inFolder = myListFolderKeys.get(folderId)?.has(mediaKey(item));
+    if (inFolder) {
+      await removeItemFromFolder(item, folderId);
+      return;
+    }
+    await addItemToFolder(item, folderId);
+  };
+  const removeItemFromMyList = async (item: MediaItem) => {
+    if (!user?.uid) return;
+    await removeFromMyList(item);
+    setShowFolderPicker(false);
+    setFolderPickerItem(null);
+  };
   const openMyListPicker = (item: MediaItem) => {
     setFolderPickerItem(item);
     setShowFolderPicker(true);
@@ -862,13 +912,13 @@ const WatchlistPage = () => {
     const initial = new Date();
     setWatchDateMonth(new Date(initial.getFullYear(), initial.getMonth(), 1));
     setWatchDateSelectedKey(dateKey(initial));
-    setWatchDateStep('root');
+    setWatchDateStep(watchHistory.has(mediaKey(item)) ? 'menu' : 'date-options');
     setWatchDateItem(item);
-    setWatchActionMode('mark');
+    setWatchActionMode(watchHistory.has(mediaKey(item)) ? 'change' : 'mark');
   };
   const closeWatchDatePicker = () => {
     setWatchDateItem(null);
-    setWatchDateStep('root');
+    setWatchDateStep('date-options');
     setShowPicker(false);
   };
   const toggleSelection = (item: MediaItem) => {
@@ -1094,7 +1144,7 @@ const WatchlistPage = () => {
                       <div className="absolute inset-x-2 bottom-2 z-40 hidden translate-y-3 items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-black/65 p-1.5 opacity-0 shadow-xl backdrop-blur-xl transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 lg:flex">
                         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleFavorite(item); }} className={`focus-ring flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 ${favorite ? 'text-rose-400' : 'text-white/80'}`} title={favorite ? 'Remove Favorite' : 'Favorite'} aria-label={favorite ? `Remove ${item.title || item.name} from Favorites` : `Favorite ${item.title || item.name}`}><Heart className={`h-3.5 w-3.5 ${favorite ? 'fill-current' : ''}`} /></button>
                         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleHistory(item); }} className={`focus-ring flex h-8 w-8 items-center justify-center rounded-xl ${watched ? 'text-emerald-400' : 'text-white/80 hover:bg-white/10 hover:text-emerald-300'}`} title={watched ? 'Remove from History' : 'Mark Watched'} aria-label={watched ? `Remove ${item.title || item.name} from History` : `Mark ${item.title || item.name} watched`}><Check className="h-3.5 w-3.5" /></button>
-                        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); inMyList ? removeFromMyList(item) : openMyListPicker(item); }} className={`focus-ring flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 ${inMyList ? 'text-violet-400' : 'text-white/80 hover:text-violet-300'}`} title={inMyList ? 'Remove from My List' : 'Add to My List'} aria-label={inMyList ? `Remove ${item.title || item.name} from My List` : `Add ${item.title || item.name} to My List`}><ListChecks className="h-3.5 w-3.5" /></button>
+                        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); openMyListPicker(item); }} className={`focus-ring flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 ${inMyList ? 'text-violet-400' : 'text-white/80 hover:text-violet-300'}`} title="Manage My List" aria-label={`Manage My List for ${item.title || item.name}`}><ListChecks className="h-3.5 w-3.5" /></button>
                         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); removeItem(item); }} className="focus-ring flex h-8 w-8 items-center justify-center rounded-xl text-white/80 hover:bg-rose-500/15 hover:text-rose-300" title="Remove from Watchlist" aria-label={`Remove ${item.title || item.name} from Watchlist`}><BookmarkMinus className="h-3.5 w-3.5" /></button>
                         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); openActions(item); }} className="focus-ring flex h-8 w-8 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white active:scale-95" title="More" aria-label={`More actions for ${item.title || item.name}`}><MoreHorizontal className="h-3.5 w-3.5" /></button>
                       </div>
@@ -1236,8 +1286,8 @@ const WatchlistPage = () => {
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Library status</p>
                 <div className="grid grid-cols-3 gap-1.5">
                   <button type="button" onClick={() => toggleWatchlist(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] ${fullWatchlist.some((entry) => mediaKey(entry) === mediaKey(actionItem)) ? 'border-blue-500/20 bg-blue-500/10 text-blue-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'}`}>{fullWatchlist.some((entry) => mediaKey(entry) === mediaKey(actionItem)) ? <BookmarkMinus className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}<span>{fullWatchlist.some((entry) => mediaKey(entry) === mediaKey(actionItem)) ? 'Remove Watchlist' : 'Add Watchlist'}</span></button>
-                  <button type="button" onClick={() => { if (watchHistory.has(mediaKey(actionItem))) { openWatchDatePicker(actionItem); } else { openWatchDatePicker(actionItem); } }} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] ${watchHistory.has(mediaKey(actionItem)) ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'}`}><CalendarDays className="h-4 w-4" /><span>{watchHistory.has(mediaKey(actionItem)) ? 'Change Date' : 'Mark Watched'}</span></button>
-                  <button type="button" onClick={() => myListKeys.has(mediaKey(actionItem)) ? removeFromMyList(actionItem) : openMyListPicker(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] ${myListKeys.has(mediaKey(actionItem)) ? 'border-violet-500/20 bg-violet-500/10 text-violet-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'}`}><ListChecks className="h-4 w-4" /><span>{myListKeys.has(mediaKey(actionItem)) ? 'Remove My List' : 'Add My List'}</span></button>
+                  <button type="button" onClick={() => openWatchDatePicker(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] ${watchHistory.has(mediaKey(actionItem)) ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'}`}><CalendarDays className="h-4 w-4" /><span>{watchHistory.has(mediaKey(actionItem)) ? 'Change Date' : 'Mark Watched'}</span></button>
+                  <button type="button" onClick={() => openMyListPicker(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] ${myListKeys.has(mediaKey(actionItem)) ? 'border-violet-500/20 bg-violet-500/10 text-violet-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'}`}><ListChecks className="h-4 w-4" /><span>Manage My List</span></button>
                 </div>
               </section>
               {watchHistory.has(mediaKey(actionItem)) && (
@@ -1307,20 +1357,63 @@ const WatchlistPage = () => {
       {showFolderPicker && createPortal(
         <div className="fixed inset-0 z-[10030] flex items-end justify-center sm:items-center sm:p-5">
           <button type="button" className="absolute inset-0 bg-black/72 backdrop-blur-md" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} aria-label="Close My List chooser" />
-          <motion.div initial={{ y: 50, opacity: 0, scale: 0.985 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 380, damping: 34 }} className="relative z-10 w-full max-w-md rounded-t-[30px] border border-white/10 bg-zinc-950 p-4 shadow-2xl sm:rounded-[30px]">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black text-white">Add to My List</h3>
-                <p className="text-[10px] text-zinc-500">{folderPickerItem ? `Choose a custom list for ${folderPickerItem.title || folderPickerItem.name || 'this title'}.` : `Choose a custom list for ${selectedItems.length} selected title${selectedItems.length === 1 ? '' : 's'}.`}</p>
-              </div>
-              <button type="button" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
+          <motion.div initial={{ y: 50, opacity: 0, scale: 0.985 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 380, damping: 34 }} className="relative z-10 flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[30px] border border-white/10 bg-zinc-950 shadow-2xl sm:rounded-[30px]">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.07] p-4">
+              {folderPickerItem ? (
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 shadow-lg">
+                    <PosterImage src={folderPickerItem.posterPath} size="w185" alt={folderPickerItem.title || folderPickerItem.name || ''} fallbackLabel="Missing poster" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-black uppercase tracking-[.16em] text-violet-300">Manage My List</p>
+                    <h3 className="mt-0.5 truncate text-base font-black text-white">{folderPickerItem.title || folderPickerItem.name}</h3>
+                    <p className="mt-0.5 text-[10px] text-zinc-500">{getMediaLabel(folderPickerItem.mediaType)}{folderPickerItem.releaseDate || folderPickerItem.first_air_date ? ` · ${(folderPickerItem.releaseDate || folderPickerItem.first_air_date || '').slice(0, 4)}` : ''} · Tap a list to add or remove this title.</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black uppercase tracking-[.16em] text-violet-300">Add to My List</p>
+                  <h3 className="mt-0.5 text-base font-black text-white">{selectedItems.length === 1 ? selectedItems[0].title || selectedItems[0].name : `${selectedItems.length} selected titles`}</h3>
+                  <p className="mt-0.5 text-[10px] text-zinc-500">Tap a list to add the selection.</p>
+                </div>
+              )}
+              <button type="button" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
-            {myListFolders.length ? (
-              <div className="space-y-1.5">
-                {myListFolders.map((folder) => <button type="button" key={folder.id} onClick={() => moveSelectedToFolder(folder.id)} className="flex w-full items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-3 text-left text-xs font-semibold text-zinc-200 hover:bg-white/[0.06] active:scale-[0.99]"><span className="truncate">{folder.name}</span><ListChecks className="h-4 w-4 text-violet-400" /></button>)}
+            <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3">
+              {myListFolders.length ? myListFolders.map((folder) => {
+                const count = myListFolderKeys.get(folder.id)?.size ?? 0;
+                if (folderPickerItem) {
+                  const inFolder = Boolean(myListFolderKeys.get(folder.id)?.has(mediaKey(folderPickerItem)));
+                  return (
+                    <button type="button" key={folder.id} onClick={() => void toggleFolderMembership(folderPickerItem, folder.id)} aria-pressed={inFolder} className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${inFolder ? 'border-violet-400/20 bg-violet-500/10' : 'border-white/[0.06] bg-white/[0.025] hover:bg-white/[0.05]'}`}>
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${inFolder ? 'border-violet-400/20 bg-violet-500/15 text-violet-200' : 'border-white/[0.07] bg-zinc-900 text-zinc-500'}`}>{inFolder ? <Check className="h-4 w-4 stroke-[3]" /> : <Plus className="h-4 w-4" />}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-black text-zinc-100">{folder.name}</span>
+                        <span className="mt-0.5 block truncate text-[9px] text-zinc-600">{inFolder ? 'In this list' : `${count} title${count === 1 ? '' : 's'}`}</span>
+                      </span>
+                      <span className={`text-[9px] font-black uppercase tracking-wide ${inFolder ? 'text-violet-300' : 'text-zinc-600'}`}>{inFolder ? 'Remove' : 'Add'}</span>
+                    </button>
+                  );
+                }
+                return (
+                  <button type="button" key={folder.id} onClick={() => moveSelectedToFolder(folder.id)} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3 text-left transition hover:bg-white/[0.05] active:scale-[0.99]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-zinc-900 text-zinc-500"><Plus className="h-4 w-4" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-black text-zinc-100">{folder.name}</span>
+                      <span className="mt-0.5 block truncate text-[9px] text-zinc-600">{count} title{count === 1 ? '' : 's'}</span>
+                    </span>
+                    <span className="text-[9px] font-black uppercase tracking-wide text-zinc-600">Add</span>
+                  </button>
+                );
+              }) : (
+                <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-4 text-center text-xs text-zinc-500">Create a My List folder first.</div>
+              )}
+            </div>
+            {folderPickerItem && myListKeys.has(mediaKey(folderPickerItem)) && (
+              <div className="shrink-0 border-t border-white/[0.07] p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:pb-3">
+                <button type="button" onClick={() => void removeItemFromMyList(folderPickerItem)} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 py-3 text-xs font-bold text-red-300 active:scale-[0.99]"><Trash2 className="h-4 w-4" />Remove from My List</button>
               </div>
-            ) : (
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-4 text-center text-xs text-zinc-500">Create a My List folder first.</div>
             )}
           </motion.div>
         </div>,
@@ -1347,8 +1440,28 @@ const WatchlistPage = () => {
               <button type="button" onClick={() => closeWatchDatePicker()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-zinc-400 transition hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-              {watchDateStep === 'root' ? (
+              {watchDateStep === 'menu' ? (
+                <div className="space-y-2">
+                  <button type="button" onClick={() => { setWatchActionMode('change'); setWatchDateStep('date-options'); }} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3.5 text-left transition hover:bg-white/[0.06]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/15 bg-amber-400/10 text-amber-300"><CalendarDays className="h-4 w-4" /></span>
+                    <span><span className="block text-xs font-black text-white">Change watch date</span><span className="mt-0.5 block text-[10px] text-zinc-500">Update your latest watch event</span></span>
+                  </button>
+                  <button type="button" onClick={() => { setWatchActionMode('rewatch'); setWatchDateStep('date-options'); }} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3.5 text-left transition hover:bg-white/[0.06]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/15 bg-cyan-400/10 text-cyan-300"><RotateCcw className="h-4 w-4" /></span>
+                    <span><span className="block text-xs font-black text-white">Add rewatch</span><span className="mt-0.5 block text-[10px] text-zinc-500">Keep the previous watch dates too</span></span>
+                  </button>
+                  <button type="button" onClick={() => void removeHistoryItem(watchDateItem)} className="flex w-full items-center gap-3 rounded-2xl border border-red-500/10 bg-red-500/[0.045] p-3.5 text-left transition hover:bg-red-500/[0.08]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/15 bg-red-500/10 text-red-400"><Trash2 className="h-4 w-4" /></span>
+                    <span><span className="block text-xs font-black text-red-300">Remove from History</span><span className="mt-0.5 block text-[10px] text-zinc-500">Delete all watch dates for this title</span></span>
+                  </button>
+                </div>
+              ) : watchDateStep === 'date-options' ? (
                 <div>
+                  {watchHistory.has(mediaKey(watchDateItem)) && (
+                    <button type="button" onClick={() => setWatchDateStep('menu')} className="mb-3 flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-white transition-colors">
+                      <ChevronLeft className="h-3.5 w-3.5" />Back
+                    </button>
+                  )}
                   <div className="mb-4 px-1">
                     <h3 className="text-base font-black tracking-tight text-white">{watchActionMode === 'rewatch' ? 'When did you rewatch it?' : watchActionMode === 'change' ? 'Change watch date' : 'When did you watch it?'}</h3>
                     <p className="mt-1 text-[11px] font-medium text-zinc-500">Select a quick option or choose a specific date.</p>
@@ -1402,7 +1515,7 @@ const WatchlistPage = () => {
                 </div>
               ) : (
                 <div>
-                  <button type="button" onClick={() => { setWatchDateStep('root'); setShowPicker(false); }} className="mb-3 flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-white transition-colors">
+                  <button type="button" onClick={() => { setWatchDateStep('date-options'); setShowPicker(false); }} className="mb-3 flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-white transition-colors">
                     <ChevronLeft className="h-3.5 w-3.5" />Back
                   </button>
                   <div className="relative w-full overflow-hidden rounded-[32px] border border-white/10 bg-[#0a0a0a] shadow-[0_24px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.1)]">

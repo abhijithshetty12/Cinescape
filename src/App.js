@@ -107,9 +107,9 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<ConditionalRoute />} />
-          <Route path="/shared-list/:ownerUid/:folderId" element={<SharedListEntityRoute>{({ ownerUid, folderId }) => <SharedList routeOwnerUid={ownerUid} routeFolderId={folderId} />}</SharedListEntityRoute>} />
 
           <Route element={<ProtectedRoute />}>
+            <Route path="/shared-list/:ownerUid/:folderId" element={<SharedListEntityRoute>{({ ownerUid, folderId }) => <SharedList routeOwnerUid={ownerUid} routeFolderId={folderId} />}</SharedListEntityRoute>} />
             <Route path="/home" element={<Home />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<Settings />} />

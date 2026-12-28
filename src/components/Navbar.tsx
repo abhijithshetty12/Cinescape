@@ -44,7 +44,7 @@ const storedKey = (data: Record<string, any> | undefined, docId: string) => {
   return `${rawType === 'tv' ? 'tv' : 'movie'}-${numeric}`;
 };
 
-const libraryState = () => ({ watchlist: {} as Record<string, string>, history: {} as Record<string, string>, favourite: {} as Record<string, string>, favouriteTalents: {} as Record<string, string> });
+const libraryState = () => ({ watchlist: {} as Record<string, string>, history: {} as Record<string, string>, favourite: {} as Record<string, string>, favouriteTalents: {} as Record<string, string>, myListFolders: {} as Record<string, Record<string, string>> });
 
 const Navbar: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -226,7 +226,59 @@ const Navbar: React.FC = () => {
         () => setLibrary((current) => ({ ...current, favouriteTalents: {} })),
       ),
     ];
-    return () => stops.forEach((stop) => stop());
+    const legacyFolders = new Map<string, Record<string, string>>();
+    const liveFolders = new Map<string, Record<string, string>>();
+    const folderStops = new Map<string, () => void>();
+    const publishFolders = () => setLibrary((current) => {
+      const next: Record<string, Record<string, string>> = {};
+      legacyFolders.forEach((keys, folderId) => { next[folderId] = { ...keys, ...(liveFolders.get(folderId) || {}) }; });
+      return { ...current, myListFolders: next };
+    });
+    const foldersStop = onSnapshot(
+      collection(db, 'users', uid, 'customWatchlists'),
+      (snapshot) => {
+        const liveIds = new Set<string>();
+        snapshot.docs.forEach((folderDoc) => {
+          const folderData = folderDoc.data();
+          if (folderData?.smartList) return;
+          const folderId = folderDoc.id;
+          liveIds.add(folderId);
+          const legacy: Record<string, string> = {};
+          if (Array.isArray(folderData.items)) folderData.items.forEach((entry: any) => {
+            const key = storedKey(entry, '');
+            if (key) legacy[key] = key;
+          });
+          legacyFolders.set(folderId, legacy);
+          if (!folderStops.has(folderId)) {
+            const stop = onSnapshot(
+              collection(db, `users/${uid}/customWatchlists/${folderId}/items`),
+              (itemsSnapshot) => {
+                const live: Record<string, string> = {};
+                itemsSnapshot.docs.forEach((entry) => {
+                  const key = storedKey(entry.data(), entry.id);
+                  if (key) live[key] = key;
+                });
+                liveFolders.set(folderId, live);
+                publishFolders();
+              },
+              () => { liveFolders.set(folderId, {}); publishFolders(); },
+            );
+            folderStops.set(folderId, stop);
+          }
+        });
+        [...folderStops.keys()].forEach((folderId) => {
+          if (liveIds.has(folderId)) return;
+          folderStops.get(folderId)?.();
+          folderStops.delete(folderId);
+          legacyFolders.delete(folderId);
+          liveFolders.delete(folderId);
+        });
+        publishFolders();
+      },
+      () => { legacyFolders.clear(); liveFolders.clear(); publishFolders(); },
+    );
+    stops.push(foldersStop);
+    return () => { stops.forEach((stop) => stop()); folderStops.forEach((stop) => stop()); };
   }, [searchOpen, user?.uid]);
 
   useEffect(() => { setListPickerKey(''); }, [searchOpen, searchTab]);
@@ -410,6 +462,11 @@ const Navbar: React.FC = () => {
       }, { merge: true });
       await updateDoc(doc(db, `users/${user.uid}/customWatchlists/${folder.id}`), { updatedAt: serverTimestamp() }).catch(() => undefined);
       setFolderMember((current) => ({ ...current, [folder.id]: !present }));
+      setLibrary((current) => {
+        const folderKeys = { ...(current.myListFolders[folder.id] || {}) };
+        if (present) delete folderKeys[key]; else folderKeys[key] = key;
+        return { ...current, myListFolders: { ...current.myListFolders, [folder.id]: folderKeys } };
+      });
     } catch {
       setError('Could not update that list.');
     } finally { setActionBusy(''); }
@@ -454,19 +511,17 @@ const Navbar: React.FC = () => {
               role="tab"
               aria-selected={isActive}
               onClick={() => setSearchTab(group.id)}
-              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] leading-none whitespace-nowrap transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/30 sm:px-3.5 sm:py-1.5 sm:text-[12.5px] ${
-                isActive
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] leading-none whitespace-nowrap transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/30 sm:px-3.5 sm:py-1.5 sm:text-[12.5px] ${isActive
                   ? 'bg-white/[0.11] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
                   : 'font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
-              }`}
+                }`}
             >
               <span>{group.label}</span>
               <span
-                className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-medium tabular-nums leading-none transition-colors sm:h-5 sm:min-w-[20px] sm:text-[11px] ${
-                  isActive
+                className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-medium tabular-nums leading-none transition-colors sm:h-5 sm:min-w-[20px] sm:text-[11px] ${isActive
                     ? 'bg-white/[0.14] text-zinc-200'
                     : 'bg-white/[0.07] text-zinc-400'
-                }`}
+                  }`}
               >
                 {group.items.length}
               </span>
@@ -487,6 +542,7 @@ const Navbar: React.FC = () => {
           const isFavorite = Boolean(library.favourite[key]);
           const isTalentFavorite = Boolean(library.favouriteTalents[String(result.id)]);
           const listOpen = listPickerKey === key;
+          const inMyList = Object.values(library.myListFolders).some((keys) => Boolean(keys[key]));
           const actionButton = 'group/btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500/60 disabled:opacity-40';
           return <div key={`${result.media_type}-${result.id}`} className="rounded-xl transition-colors hover:bg-white/[0.075]">
             <div className="flex items-center gap-1">
@@ -499,13 +555,13 @@ const Navbar: React.FC = () => {
                 <button type="button" disabled={actionBusy === 'watchlist:' + key} onClick={() => void toggleWatchlist(result)} aria-pressed={inWatchlist} aria-label={inWatchlist ? `Remove ${result.title || result.name} from Watchlist` : `Add ${result.title || result.name} to Watchlist`} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} className={actionButton}>{inWatchlist ? <BookmarkCheck className="h-4 w-4 shrink-0 text-blue-400 drop-shadow-[0_0_6px_rgba(96,165,250,0.65)]" /> : <Bookmark className="h-4 w-4 shrink-0 text-zinc-400 transition-colors duration-200 group-hover/btn:text-blue-400" />}</button>
                 <button type="button" disabled={actionBusy === 'history:' + key} onClick={() => void toggleHistory(result)} aria-pressed={inHistory} aria-label={inHistory ? `Remove ${result.title || result.name} from History` : `Mark ${result.title || result.name} as watched`} title={inHistory ? 'Remove from History' : 'Mark as watched'} className={actionButton}><Eye className={`h-4 w-4 shrink-0 transition-colors duration-200 ${inHistory ? 'text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.65)]' : 'text-zinc-400 group-hover/btn:text-emerald-400'}`} /></button>
                 <button type="button" disabled={actionBusy === 'favourite:' + key} onClick={() => void toggleFavorite(result)} aria-pressed={isFavorite} aria-label={isFavorite ? `Remove ${result.title || result.name} from Favorites` : `Add ${result.title || result.name} to Favorites`} title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={actionButton}><Heart className={`h-4 w-4 shrink-0 transition-colors duration-200 ${isFavorite ? 'fill-current text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)]' : 'text-zinc-400 group-hover/btn:text-red-400'}`} /></button>
-                <button type="button" onClick={() => void openListPicker(result)} aria-expanded={listOpen} aria-label={`Manage lists for ${result.title || result.name}`} title="Manage list" className={actionButton}>{listOpen ? <ListChecks className="h-4 w-4 shrink-0 text-fuchsia-400 drop-shadow-[0_0_6px_rgba(232,121,249,0.65)]" /> : <ListPlus className="h-4 w-4 shrink-0 text-zinc-400 transition-colors duration-200 group-hover/btn:text-fuchsia-400" />}</button>
+                <button type="button" onClick={() => void openListPicker(result)} aria-expanded={listOpen} aria-pressed={inMyList} aria-label={inMyList ? `In My List. Manage lists for ${result.title || result.name}` : `Manage lists for ${result.title || result.name}`} title={inMyList ? 'In My List' : 'Manage list'} className={actionButton}>{listOpen || inMyList ? <ListChecks className="h-4 w-4 shrink-0 text-fuchsia-400 drop-shadow-[0_0_6px_rgba(232,121,249,0.65)]" /> : <ListPlus className="h-4 w-4 shrink-0 text-zinc-400 transition-colors duration-200 group-hover/btn:text-fuchsia-400" />}</button>
               </div>}
               {result.media_type === 'person' && <div className="flex shrink-0 items-center pr-1.5">
                 <button type="button" disabled={actionBusy === 'favourite-talent:' + String(result.id)} onClick={() => void toggleTalentFavorite(result)} aria-pressed={isTalentFavorite} aria-label={isTalentFavorite ? `Remove ${result.name || result.title} from Favorites` : `Add ${result.name || result.title} to Favorites`} title={isTalentFavorite ? 'Remove from Favorites' : 'Add to Favorites'} className={actionButton}><Heart className={`h-4 w-4 shrink-0 transition-colors duration-200 ${isTalentFavorite ? 'fill-current text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)]' : 'text-zinc-400 group-hover/btn:text-red-400'}`} /></button>
               </div>}
             </div>
-                        {isTitle && <AnimatePresence initial={false}>
+            {isTitle && <AnimatePresence initial={false}>
               {listPickerKey === key && <motion.div
                 key="list-picker"
                 initial={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -6, scale: 0.98 }}
