@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Clapperboard, RectangleHorizontal, Play, Star, ImageOff, CheckCircle2,
+  RectangleHorizontal, Play, Star, ImageOff, CheckCircle2,
   ChevronRight, Clock, Sparkles, Calendar, Heart, Check, ListChecks,
   Bookmark, BookmarkMinus, MoreHorizontal, X, CalendarDays, ChevronLeft,
   ChevronDown, GitCommitVertical
 } from 'lucide-react';
+import { BooksIcon } from '@phosphor-icons/react';
 import { collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext.tsx";
 import { db } from "../config/firebase.ts";
@@ -18,10 +19,10 @@ export interface MoviePart {
   id: number;
   title?: string;
   name?: string;
-  poster_path: string | null;
+  poster_path?: string | null;
   release_date?: string;
   first_air_date?: string;
-  vote_average: number;
+  vote_average?: number;
   runtime?: number;
   overview?: string;
   media_type?: 'movie' | 'tv';
@@ -102,27 +103,31 @@ const StatusCluster = ({
   );
 };
 
-const FranchiseProgress = ({ segments }: { segments: { key: string; title: string; watched: boolean }[] }) => {
+const FranchiseProgress = ({ segments, countLabel }: { segments: { key: string; title: string; watched: boolean }[]; countLabel?: string }) => {
   if (!segments.length) return null;
   const watched = segments.filter((segment) => segment.watched).length;
   const remaining = segments.length - watched;
   const firstUnwatched = segments.findIndex((segment) => !segment.watched);
   const marker = firstUnwatched > 0 && firstUnwatched < segments.length ? (firstUnwatched / segments.length) * 100 : null;
+  const dense = segments.length > 14;
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full bg-white/[0.06] p-1">
-      <div className="relative flex h-2 min-w-[96px] flex-1 items-stretch gap-[2px] overflow-hidden rounded-full sm:h-2.5">
+    <div className="flex w-full min-w-0 items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.05] p-1 sm:gap-2.5">
+      <div className={`relative flex h-2 min-w-0 flex-1 items-stretch overflow-hidden rounded-full sm:h-2.5 ${dense ? 'gap-[1px]' : 'gap-[2px]'}`}>
         {segments.map((segment) => (
           <span
             key={segment.key}
             title={`${segment.title} · ${segment.watched ? 'Watched' : 'Unwatched'}`}
-            className={`min-w-[2px] flex-1 transition-colors duration-500 ${segment.watched ? 'bg-white' : 'bg-white/[0.14]'}`}
+            className={`min-w-0 flex-1 transition-colors duration-500 ${segment.watched ? 'bg-white' : 'bg-white/[0.15]'}`}
           />
         ))}
         {marker !== null && (
           <span aria-hidden="true" className="pointer-events-none absolute -inset-y-[2px] w-[2px] -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]" style={{ left: `${marker}%` }} />
         )}
       </div>
-      <span className="shrink-0 whitespace-nowrap pr-1.5 text-[10px] font-semibold tabular-nums text-zinc-300">{remaining === 0 ? 'Complete' : `${remaining} left`}</span>
+      <span className="shrink-0 whitespace-nowrap pr-1.5 text-[10px] font-semibold tabular-nums text-zinc-300">
+        {remaining === 0 ? 'Complete' : `${remaining} left`}
+        {countLabel ? <span className="hidden text-zinc-500 sm:inline"> · {countLabel}</span> : null}
+      </span>
     </div>
   );
 };
@@ -423,13 +428,13 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         transition={{ duration: 0.8, delay: 0.7, ease: [0.22, 1, 0.36, 1] }}
-        className="relative lg:col-span-2 w-full scroll-mt-24 bg-zinc-950/40 backdrop-blur-3xl rounded-3xl p-5 sm:p-6 md:p-8 border border-white/[0.04] shadow-[inset_0_1px_2px_rgba(255,255,255,0.05),0_16px_48px_rgba(0,0,0,0.6)] overflow-hidden group flex flex-col justify-between gap-6 sm:gap-8"
+        className="relative lg:col-span-2 w-full scroll-mt-24 bg-zinc-950/40 backdrop-blur-3xl rounded-3xl p-4 sm:p-6 md:p-8 border border-white/[0.04] shadow-[inset_0_1px_2px_rgba(255,255,255,0.05),0_16px_48px_rgba(0,0,0,0.6)] overflow-hidden group flex flex-col justify-between gap-4 sm:gap-6"
       >
         <div className="absolute top-0 inset-x-12 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent blur-sm pointer-events-none" />
         <div className="absolute -bottom-20 -right-20 w-80 h-80 bg-gradient-to-br from-red-600/10 via-orange-600/10 to-transparent rounded-full blur-3xl opacity-60 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
 
-        <div className="relative z-20 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between shrink-0">
-          <div className="flex items-center gap-3.5">
+        <div className="relative z-20 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between shrink-0">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
             <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl relative overflow-hidden">
               <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-[#ff4b1f]/[0.25] via-white/[0.05] to-[#ff9068]/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-1px_0_rgba(0,0,0,0.3),0_6px_16px_rgba(255,75,31,0.25)]" />
               <div className="absolute inset-[1px] rounded-[15px] bg-gradient-to-br from-[#ff4b1f]/[0.12] via-transparent to-black/[0.3]" />
@@ -437,155 +442,164 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
               <div className="absolute inset-0 rounded-2xl bg-gradient-to-tr from-transparent via-[#ff4b1f]/[0.12] to-transparent rotate-12 scale-150" />
               <div className="absolute inset-x-0 bottom-0 h-[35%] rounded-b-2xl bg-gradient-to-t from-[#ff9068]/[0.1] to-transparent" />
               <div className="relative z-10">
-                <Clapperboard className="w-5 h-5 sm:w-6 sm:h-6 text-white drop-shadow-[0_1px_4px_rgba(255,75,31,0.6)] stroke-[1.75]" />
+                <BooksIcon weight="fill" color="#ffffff" className="w-5 h-5 sm:w-6 sm:h-6 text-white fill-white drop-shadow-[0_1px_4px_rgba(255,75,31,0.6)]" />
               </div>
             </div>
-            <div>
-              <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-zinc-100 tracking-tight leading-tight">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-base sm:text-xl md:text-2xl font-semibold text-zinc-100 tracking-tight leading-tight">
                 {collectionName || 'Franchise Universe'}
               </h2>
-              <p className="text-[13px] text-zinc-400 font-medium tracking-wide mt-0.5">
+              <p className="mt-0.5 truncate text-[12px] sm:text-[13px] text-zinc-400 font-medium tracking-wide">
                 Franchise / Universe · {sortedParts.length} {sortedParts.length === 1 ? 'Title' : 'Titles'} · {orderMode === 'story' ? 'Story order' : 'Release order'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
-            {collectionId && (
-              <Link
-                to={franchisePath(collectionName) || `/franchise/${collectionId}`}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-[0.97]"
-              >
-                Franchise page
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Link>
-            )}
-            {nextUnwatchedMovie && (
-              <Link
-                to={getItemRoute(nextUnwatchedMovie)}
-                onClick={handleMovieClick}
-                className="group/next relative inline-flex rounded-[15px] bg-[#0e0e10] p-[3px] border border-white/[0.06] shadow-[0_6px_18px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.04)] transition-all duration-300 active:scale-95"
-              >
-                <span
-                  style={{
-                    background:
-                      'conic-gradient(from 215deg at 50% 50%, #2a2318 0deg, #8c7348 42deg, #bfa36f 56deg, #695432 84deg, #211c14 130deg, #7a633d 182deg, #a68b5b 204deg, #4a3b23 246deg, #241e15 290deg, #856d43 332deg, #2a2318 360deg)',
-                  }}
-                  className="relative rounded-[12px] p-[1px] opacity-80 transition-opacity duration-300 group-hover/next:opacity-100"
-                >
-                  <span className="relative flex items-center gap-2 overflow-hidden rounded-[11px] bg-gradient-to-b from-[#18181b] to-[#101012] px-3.5 py-2 text-[13px] font-medium tracking-tight text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_1px_rgba(0,0,0,0.7)] transition-colors duration-300 group-hover/next:from-[#1f1f23] group-hover/next:to-[#131316] group-hover/next:text-white">
-                    <span className="pointer-events-none absolute inset-x-3 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent" />
-                    <Play className="relative z-10 h-3.5 w-3.5 fill-[#c7a86d]/90 text-[#c7a86d]/90 transition-colors duration-300 group-hover/next:fill-[#dfc084] group-hover/next:text-[#dfc084]" />
-                    <span className="relative z-10">
-                      {watchedCount === sortedParts.length
-                        ? 'Rewatch'
-                        : `Next: Ch. ${nextChapterNumber}`}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center lg:justify-end">
+            {(collectionId || nextUnwatchedMovie) && (
+              <div className={`grid gap-2.5 sm:flex sm:items-center ${collectionId && nextUnwatchedMovie ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {collectionId && (
+                  <Link
+                    to={franchisePath(collectionName) || `/franchise/${collectionId}`}
+                    className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] border border-white/[0.1] bg-white/[0.05] px-3.5 text-[12px] font-semibold text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-white/[0.18] hover:bg-white/[0.1] hover:text-white active:scale-[0.97] sm:w-auto sm:rounded-full sm:px-4"
+                  >
+                    Franchise page
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  </Link>
+                )}
+                {nextUnwatchedMovie && (
+                  <Link
+                    to={getItemRoute(nextUnwatchedMovie)}
+                    onClick={handleMovieClick}
+                    className="group/next relative inline-flex h-10 w-full rounded-[14px] bg-[#0e0e10] p-[2px] border border-white/[0.06] shadow-[0_6px_18px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.04)] transition-all duration-300 active:scale-95 sm:w-auto sm:rounded-[15px] sm:p-[3px]"
+                  >
+                    <span
+                      style={{
+                        background:
+                          'conic-gradient(from 215deg at 50% 50%, #2a2318 0deg, #8c7348 42deg, #bfa36f 56deg, #695432 84deg, #211c14 130deg, #7a633d 182deg, #a68b5b 204deg, #4a3b23 246deg, #241e15 290deg, #856d43 332deg, #2a2318 360deg)',
+                      }}
+                      className="relative flex w-full rounded-[12px] p-[1px] opacity-85 transition-opacity duration-300 group-hover/next:opacity-100"
+                    >
+                      <span className="relative flex w-full items-center justify-center gap-1.5 overflow-hidden rounded-[11px] bg-gradient-to-b from-[#18181b] to-[#101012] px-3 text-[12px] font-medium tracking-tight text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_1px_rgba(0,0,0,0.7)] transition-colors duration-300 group-hover/next:from-[#1f1f23] group-hover/next:to-[#131316] group-hover/next:text-white whitespace-nowrap sm:gap-2 sm:px-3.5 sm:text-[13px]">
+                        <span className="pointer-events-none absolute inset-x-3 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                        <Play className="relative z-10 h-3.5 w-3.5 shrink-0 fill-[#c7a86d]/90 text-[#c7a86d]/90 transition-colors duration-300 group-hover/next:fill-[#dfc084] group-hover/next:text-[#dfc084]" />
+                        <span className="relative z-10">
+                          {watchedCount === sortedParts.length
+                            ? 'Rewatch'
+                            : `Next: Ch. ${nextChapterNumber}`}
+                        </span>
+                        <ChevronRight className="relative z-10 h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-300 group-hover/next:translate-x-0.5 group-hover/next:text-zinc-300" />
+                      </span>
                     </span>
-                    <ChevronRight className="relative z-10 ml-0.5 h-3.5 w-3.5 text-zinc-500 transition-transform duration-300 group-hover/next:translate-x-0.5 group-hover/next:text-zinc-300" />
-                  </span>
-                </span>
-              </Link>
+                  </Link>
+                )}
+              </div>
             )}
 
-            <div className="flex items-center rounded-full bg-[#0b0b0c] p-1 border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
-              <button
-                type="button"
-                onClick={() => { triggerHapticOnly(); setOrderMode('release'); }}
-                aria-pressed={orderMode === 'release'}
-                className={`relative flex h-8 items-center justify-center rounded-full px-3 text-[10px] font-bold transition-colors duration-300 ${orderMode === 'release' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
-              >
-                {orderMode === 'release' && (
-                  <motion.div
-                    layoutId="order-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
-                  />
-                )}
-                <span className="relative z-10">Release</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { triggerHapticOnly(); setOrderMode('story'); }}
-                aria-pressed={orderMode === 'story'}
-                className={`relative flex h-8 items-center justify-center rounded-full px-3 text-[10px] font-bold transition-colors duration-300 ${orderMode === 'story' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
-              >
-                {orderMode === 'story' && (
-                  <motion.div
-                    layoutId="order-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
-                  />
-                )}
-                <span className="relative z-10">Story</span>
-              </button>
-            </div>
-            <div className="flex items-center rounded-full bg-[#0b0b0c] p-1 border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHapticOnly();
-                  setViewMode('grid');
-                }}
-                aria-label="Cards view"
-                title="Cards"
-                className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors duration-300 ${viewMode === 'grid' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
-                  }`}
-              >
-                {viewMode === 'grid' && (
-                  <motion.div
-                    layoutId="active-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)] overflow-hidden"
-                  >
-                    <div className="absolute inset-x-1.5 top-0 h-[45%] rounded-full bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
-                  </motion.div>
-                )}
-                <RectangleHorizontal className="relative z-10 w-4 h-4 stroke-[2.2]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHapticOnly();
-                  setViewMode('timeline');
-                }}
-                aria-label="Timeline view"
-                title="Timeline"
-                className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors duration-300 ${viewMode === 'timeline' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
-                  }`}
-              >
-                {viewMode === 'timeline' && (
-                  <motion.div
-                    layoutId="active-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)] overflow-hidden"
-                  >
-                    <div className="absolute inset-x-1.5 top-0 h-[45%] rounded-full bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
-                  </motion.div>
-                )}
-                <GitCommitVertical className="relative z-10 w-4 h-4 stroke-[2.4]" />
-              </button>
+            <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-2.5">
+              <div className="flex items-center rounded-full bg-[#0b0b0c] p-1 border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
+                <button
+                  type="button"
+                  onClick={() => { triggerHapticOnly(); setOrderMode('release'); }}
+                  aria-pressed={orderMode === 'release'}
+                  className={`relative flex h-8 items-center justify-center rounded-full px-3.5 text-[11px] font-bold transition-colors duration-300 sm:px-3 sm:text-[10px] ${orderMode === 'release' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                >
+                  {orderMode === 'release' && (
+                    <motion.div
+                      layoutId="order-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
+                    />
+                  )}
+                  <span className="relative z-10">Release</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { triggerHapticOnly(); setOrderMode('story'); }}
+                  aria-pressed={orderMode === 'story'}
+                  className={`relative flex h-8 items-center justify-center rounded-full px-3.5 text-[11px] font-bold transition-colors duration-300 sm:px-3 sm:text-[10px] ${orderMode === 'story' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                >
+                  {orderMode === 'story' && (
+                    <motion.div
+                      layoutId="order-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
+                    />
+                  )}
+                  <span className="relative z-10">Story</span>
+                </button>
+              </div>
+              <div className="flex items-center rounded-full bg-[#0b0b0c] p-1 border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHapticOnly();
+                    setViewMode('grid');
+                  }}
+                  aria-label="Cards view"
+                  title="Cards"
+                  className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors duration-300 ${viewMode === 'grid' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                >
+                  {viewMode === 'grid' && (
+                    <motion.div
+                      layoutId="active-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)] overflow-hidden"
+                    >
+                      <div className="absolute inset-x-1.5 top-0 h-[45%] rounded-full bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
+                    </motion.div>
+                  )}
+                  <RectangleHorizontal className="relative z-10 w-4 h-4 stroke-[2.2]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHapticOnly();
+                    setViewMode('timeline');
+                  }}
+                  aria-label="Timeline view"
+                  title="Timeline"
+                  className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors duration-300 ${viewMode === 'timeline' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                >
+                  {viewMode === 'timeline' && (
+                    <motion.div
+                      layoutId="active-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] border border-white/[0.14] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)] overflow-hidden"
+                    >
+                      <div className="absolute inset-x-1.5 top-0 h-[45%] rounded-full bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
+                    </motion.div>
+                  )}
+                  <GitCommitVertical className="relative z-10 w-4 h-4 stroke-[2.4]" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
         <div className="relative z-20 shrink-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-zinc-400">
-              <Sparkles className="h-3.5 w-3.5 text-[#ff9068]" />
-              Franchise Completion · {orderMode === 'story' ? 'Story order' : 'Release order'}
-            </span>
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-2.5">
-              <div className="min-w-[140px] max-w-[340px] flex-1 sm:max-w-[380px]">
-                <FranchiseProgress segments={sortedParts.map((part) => ({ key: getMediaKey(part), title: getItemTitle(part), watched: isItemWatched(part) }))} />
-              </div>
-              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-zinc-300">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex items-center justify-between gap-2 sm:shrink-0">
+              <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#ff9068]" />
+                <span className="truncate">Franchise Completion · {orderMode === 'story' ? 'Story order' : 'Release order'}</span>
+              </span>
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-zinc-300 sm:hidden">
                 {watchedCount}/{sortedParts.length}
               </span>
+            </div>
+            <div className="w-full min-w-0 sm:max-w-[380px] sm:flex-1">
+              <FranchiseProgress
+                segments={sortedParts.map((part) => ({ key: getMediaKey(part), title: getItemTitle(part), watched: isItemWatched(part) }))}
+                countLabel={`${watchedCount}/${sortedParts.length}`}
+              />
             </div>
           </div>
         </div>
 
-        <div className="relative z-20 max-h-[340px] overflow-y-auto no-scrollbar pr-1">
+        <div className={`relative z-20 ${viewMode === 'timeline' ? 'max-h-[380px] overflow-y-auto no-scrollbar pr-1' : ''}`}>
           {viewMode === 'grid' && (
             <AnimatePresence mode="wait">
               <motion.div
@@ -594,7 +608,7 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 ref={moviePartsContainerRef}
-                className="relative flex gap-4 pb-2 snap-x snap-mandatory overflow-x-auto scroll-smooth -mx-5 px-5 sm:mx-0 sm:px-0 no-scrollbar"
+                className="relative flex gap-3 sm:gap-4 pb-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden scroll-smooth -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 no-scrollbar"
                 style={{ WebkitOverflowScrolling: 'touch' }}
               >
                 {sortedParts.map((part, index) => {
@@ -606,7 +620,7 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                   return (
                     <div key={part.id} className="flex-shrink-0 snap-start group/card">
                       <SpatialCard containerRef={moviePartsContainerRef} index={index}>
-                        <div className="relative w-[134px] sm:w-[155px] md:w-[170px]">
+                        <div className="relative w-[144px] sm:w-[155px] md:w-[170px]">
                           <Link
                             to={getItemRoute(part)}
                             onClick={handleMovieClick}
@@ -643,11 +657,11 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                                   </span>
                                 </div>
 
-                                {part.vote_average > 0 && (
+                                {(part.vote_average ?? 0) > 0 && (
                                   <div className="absolute top-2 right-2">
                                     <span className="flex items-center gap-0.5 rounded-md border border-white/10 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-500 backdrop-blur-md">
                                       <Star className="w-2.5 h-2.5 fill-amber-500 stroke-none" />
-                                      {part.vote_average.toFixed(1)}
+                                      {(part.vote_average ?? 0).toFixed(1)}
                                     </span>
                                   </div>
                                 )}
@@ -675,7 +689,7 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                             </div>
                           </Link>
 
-                          <div className={`absolute inset-x-1.5 ${isWatched ? 'bottom-[52px] sm:bottom-[62px]' : 'bottom-[32px] sm:bottom-[42px]'} z-40 flex items-center justify-center gap-0.5 sm:gap-1 rounded-2xl border border-white/10 bg-black/65 p-1 sm:p-1.5 shadow-xl backdrop-blur-xl transition-all duration-200 sm:translate-y-3 sm:opacity-0 sm:group-hover/card:translate-y-0 sm:group-hover/card:opacity-100 sm:group-focus-within/card:translate-y-0 sm:group-focus-within/card:opacity-100`}>
+                          <div className={`absolute inset-x-1.5 ${isWatched ? 'bottom-[52px] sm:bottom-[62px]' : 'bottom-[32px] sm:bottom-[42px]'} z-40 flex items-center justify-between sm:justify-center gap-0.5 sm:gap-1 rounded-2xl border border-white/10 bg-black/65 p-1 sm:p-1.5 shadow-xl backdrop-blur-xl transition-all duration-200 sm:translate-y-3 sm:opacity-0 sm:group-hover/card:translate-y-0 sm:group-hover/card:opacity-100 sm:group-focus-within/card:translate-y-0 sm:group-focus-within/card:opacity-100`}>
                             <button type="button" onClick={(e) => { e.preventDefault(); triggerHapticOnly(); toggleFavorite(part); }} className={`${actionButtonClass} ${favoriteKeys.has(key) ? "text-rose-400 hover:text-rose-300" : "hover:text-rose-300"}`} title="Favourite">
                               <Heart className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${favoriteKeys.has(key) ? "fill-current" : ""}`} />
                             </button>
@@ -715,9 +729,9 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                 exit={{ opacity: 0, y: -10 }}
                 className="relative py-2"
               >
-                <div className="absolute left-[19px] sm:left-[23px] top-4 bottom-4 w-px bg-gradient-to-b from-[#ff4b1f]/50 via-white/10 to-transparent" />
+                <div className="absolute left-[18px] sm:left-[20px] top-4 bottom-4 w-px bg-gradient-to-b from-[#ff4b1f]/50 via-white/10 to-transparent" />
 
-                <div className="space-y-3">
+                <div className="space-y-2.5 sm:space-y-3">
                   {sortedParts.map((part, index) => {
                     const isWatched = isItemWatched(part);
                     const title = getItemTitle(part);
@@ -727,7 +741,7 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                     return (
                       <div
                         key={part.id}
-                        className="relative flex items-center gap-3.5 sm:gap-5 group/timeline"
+                        className="relative flex items-center gap-2.5 sm:gap-4 group/timeline"
                       >
                         <div
                           className={`relative z-10 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border shrink-0 transition-colors shadow-sm ${isWatched
@@ -747,8 +761,8 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                           onClick={handleMovieClick}
                           className="flex-1 focus:outline-none min-w-0"
                         >
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-[#151515] hover:bg-[#1a1a1a] p-3 transition-all duration-300 group-hover/timeline:border-white/15">
-                            <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-[#151515] hover:bg-[#1a1a1a] p-2.5 sm:p-3 transition-all duration-300 group-hover/timeline:border-white/15">
+                            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
                               <div className="relative h-14 w-10 rounded-lg overflow-hidden bg-black border border-white/5 shrink-0">
                                 {part.poster_path ? (
                                   <img
@@ -783,10 +797,10 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
                             </div>
 
                             <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-                              {part.vote_average > 0 && (
+                              {(part.vote_average ?? 0) > 0 && (
                                 <div className="hidden sm:flex items-center gap-1 rounded-md border border-white/10 bg-[#111] px-1.5 py-0.5 text-[11px] font-bold text-amber-500">
                                   <Star className="w-3 h-3 fill-amber-500 stroke-none" />
-                                  {part.vote_average.toFixed(1)}
+                                  {(part.vote_average ?? 0).toFixed(1)}
                                 </div>
                               )}
 
@@ -823,7 +837,7 @@ export const FilmCollection: React.FC<FilmCollectionProps> = ({
         </div>
 
         {viewMode === 'grid' && (
-          <div className="relative z-20 flex items-center justify-center gap-1.5 mt-2 text-[10px] font-medium text-zinc-500 sm:hidden uppercase tracking-widest shrink-0">
+          <div className="relative z-20 flex items-center justify-center gap-1.5 text-[10px] font-medium text-zinc-500 sm:hidden uppercase tracking-widest shrink-0">
             <span>Swipe to explore</span>
             <div className="w-1.5 h-1.5 rounded-full bg-[#ff4b1f] animate-pulse" />
           </div>

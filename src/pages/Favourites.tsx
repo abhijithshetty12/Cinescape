@@ -216,7 +216,7 @@ const Favourites: React.FC = () => {
 
   const [mediaItems, setMediaItems] = useState<FavouriteMedia[]>([]);
   const [talentItems, setTalentItems] = useState<FavouriteTalent[]>([]);
-  const [activeTab, setActiveTab] = useState<FavouriteTab>('films');
+  const [activeTab, setActiveTab] = useState<FavouriteTab>('movies');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');

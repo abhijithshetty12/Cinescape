@@ -7,6 +7,8 @@ import CommandMenu from "./components/CommandMenu.tsx";
 import ShortcutHint from "./components/ShortcutSheet.tsx";
 import Onboarding from "./components/Onboarding.tsx";
 import AiCinemaAssistant from "./components/AiCinemaAssistant.tsx";
+import SmoothScroll from "./components/SmoothScroll.tsx";
+import { motion } from "framer-motion";
 import { MediaEntityRoute, MemberEntityRoute, SharedListEntityRoute } from "./components/EntityRoute.tsx";
 import Home from "./pages/Home.tsx";
 import MyList from "./pages/MyList.tsx";
@@ -103,8 +105,15 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
   return (
     <>
       {location.pathname !== "/login" && <Navbar />}
+      <SmoothScroll />
       <Suspense fallback={<PageLoader />}>
-        <Routes>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+        <Routes location={location}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<ConditionalRoute />} />
 
@@ -142,6 +151,7 @@ const AppRoutes = ({ isCmdMenuOpen, setIsCmdMenuOpen, isDark, toggleDark }) => {
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </motion.div>
       </Suspense>
       {location.pathname !== "/login" && <License />}
     </>

@@ -27,9 +27,6 @@ const FilmCarousel = ({ movies, mediaType }: { movies: any[]; mediaType?: 'movie
   return (
     <div className="relative group/carousel w-full flex flex-col gap-4">
 
-      <div className="absolute left-0 top-0 bottom-3 w-14 bg-gradient-to-r from-white/10 dark:from-zinc-950/40 to-transparent z-10 pointer-events-none rounded-l-2xl hidden md:block backdrop-blur-[1px]" />
-      <div className="absolute right-0 top-0 bottom-3 w-14 bg-gradient-to-l from-white/10 dark:from-zinc-950/40 to-transparent z-10 pointer-events-none rounded-r-2xl hidden md:block backdrop-blur-[1px]" />
-
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}

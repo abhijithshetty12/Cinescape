@@ -66,7 +66,14 @@ const canPreview = () =>
   !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const GENRE_CHIP_CLASS =
-  "relative inline-flex max-w-full items-center overflow-hidden truncate rounded-[8px] border border-white/[0.06] bg-[radial-gradient(120%_120%_at_0%_0%,rgba(255,255,255,0.055)_0%,rgba(255,255,255,0.015)_65%,transparent_100%)] px-2 py-1 text-[11px] font-medium leading-none tracking-[-0.005em] text-zinc-400 shadow-[inset_0.5px_0.5px_0_rgba(255,255,255,0.09)] transition-colors duration-200 group-hover:border-white/[0.1] group-hover:text-zinc-300 sm:px-2.5 sm:py-[5px] sm:text-[11.5px]";
+  "relative inline-flex max-w-full items-center overflow-hidden truncate rounded-[8px] border border-white/[0.16] bg-white/[0.11] px-2 py-1 text-[11px] font-semibold leading-none tracking-[-0.005em] text-zinc-100 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.22),0_1px_3px_rgba(0,0,0,0.25)] backdrop-blur-md transition-colors duration-200 group-hover:border-white/[0.24] group-hover:bg-white/[0.16] group-hover:text-white sm:px-2.5 sm:py-[5px] sm:text-[11.5px]";
+
+const resolveAmbientUrl = (src: string): string => {
+  const value = src.trim();
+  if (!value) return '';
+  if (/^(https?:|data:|blob:)/i.test(value)) return value;
+  return `https://image.tmdb.org/t/p/w300/${value.replace(/^\/+/, '')}`;
+};
 
 const FilmCard: React.FC<FilmCardProps> = ({
   id,
@@ -143,6 +150,7 @@ const FilmCard: React.FC<FilmCardProps> = ({
   };
 
   const imagePath = backdrop_path || poster_path || "";
+  const ambientSrc = resolveAmbientUrl(imagePath);
   const date = release_date || first_air_date || "";
   const parsedYear = date ? new Date(date).getFullYear() : NaN;
   const year = Number.isFinite(parsedYear) ? String(parsedYear) : "";
@@ -162,8 +170,7 @@ const FilmCard: React.FC<FilmCardProps> = ({
     <article
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className="group relative flex w-full flex-col overflow-hidden rounded-[18px] bg-[#0E1013] transition-[transform,box-shadow] duration-300 ease-smooth hover:-translate-y-1 hover:shadow-lift active:scale-[0.985] sm:rounded-[20px]"
-      style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.06)' }}
+      className="group relative flex w-full flex-col overflow-hidden rounded-[18px] bg-[#0B0C0F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09),0_12px_32px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-300 ease-smooth hover:-translate-y-1 hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16),0_20px_48px_rgba(0,0,0,0.6)] active:scale-[0.985] sm:rounded-[20px]"
     >
       <div className="relative aspect-[16/10] w-full select-none overflow-hidden bg-[#0E1013]">
         <PosterImage
@@ -180,7 +187,7 @@ const FilmCard: React.FC<FilmCardProps> = ({
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0E1013] via-[#0E1013]/40 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/35 via-black/10 to-transparent"
         />
 
         <div
@@ -189,9 +196,9 @@ const FilmCard: React.FC<FilmCardProps> = ({
           }`}
         >
           {rating ? (
-            <span className="inline-flex items-center gap-1 rounded-[9px] border border-white/[0.08] bg-black/55 px-2 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.35),inset_0.5px_0.5px_0_rgba(255,255,255,0.09)] backdrop-blur-md sm:rounded-[10px] sm:px-2.5">
-              <Star className="h-3 w-3 fill-amber-400/90 text-amber-400/90 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="text-[11px] font-semibold leading-none tabular-nums tracking-tight text-zinc-100 sm:text-[12px]">
+            <span className="inline-flex items-center gap-1 rounded-[9px] border border-white/[0.14] bg-black/45 px-2 py-1 shadow-[0_2px_10px_rgba(0,0,0,0.35),inset_0_0.5px_0_rgba(255,255,255,0.18)] backdrop-blur-xl backdrop-saturate-150 sm:rounded-[10px] sm:px-2.5">
+              <Star className="h-3 w-3 fill-amber-400 text-amber-400 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="text-[11px] font-semibold leading-none tabular-nums tracking-tight text-white sm:text-[12px]">
                 {rating}
               </span>
             </span>
@@ -200,7 +207,7 @@ const FilmCard: React.FC<FilmCardProps> = ({
           )}
 
           {userRating !== null && (
-            <span className="inline-flex items-center rounded-[9px] border border-red-400/15 bg-red-950/55 px-2 py-1 text-[11px] font-medium leading-none tabular-nums text-red-200/90 shadow-[inset_0.5px_0.5px_0_rgba(255,255,255,0.08)] backdrop-blur-md sm:rounded-[10px] sm:px-2.5">
+            <span className="inline-flex items-center rounded-[9px] border border-red-400/20 bg-red-950/55 px-2 py-1 text-[11px] font-medium leading-none tabular-nums text-red-100 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:rounded-[10px] sm:px-2.5">
               You {userRating}
             </span>
           )}
@@ -220,19 +227,40 @@ const FilmCard: React.FC<FilmCardProps> = ({
         )}
       </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-2 bg-[#0E1013] px-3 pb-3 pt-2.5 sm:gap-2.5 sm:px-3.5 sm:pb-3.5 sm:pt-2.5">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-[14.5px] font-bold leading-snug tracking-[-0.015em] text-zinc-100 transition-colors duration-200 group-hover:text-white sm:text-[15.5px]">
+      <div
+        className="relative isolate flex flex-1 flex-col justify-between gap-2 overflow-hidden rounded-b-[18px] border-t border-white/[0.12] px-3 pb-3 pt-2.5 sm:gap-2.5 sm:rounded-b-[20px] sm:px-3.5 sm:pb-3.5 sm:pt-2.5"
+        style={{ WebkitMaskImage: '-webkit-radial-gradient(white, black)' }}
+      >
+        {/* Ambient blurred artwork layer echoing each title's bottom colors */}
+        {ambientSrc && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-b-[inherit]">
+            <img
+              src={ambientSrc}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full scale-150 object-cover object-bottom blur-2xl saturate-150 brightness-[0.65]"
+            />
+          </div>
+        )}
+        {/* Frosted glass scrim for crisp readability across bright and dark art */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[1] rounded-b-[inherit] bg-gradient-to-b from-black/35 via-black/[0.48] to-black/[0.64] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+        />
+
+        <div className="relative z-10 flex items-baseline justify-between gap-2">
+          <h3 className="min-w-0 flex-1 truncate text-[14.5px] font-bold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] sm:text-[15.5px]">
             {displayTitle}
           </h3>
           {year && (
-            <span className="shrink-0 text-[11.5px] font-medium tabular-nums tracking-[0.04em] text-zinc-500 sm:text-[12px]">
+            <span className="shrink-0 text-[11.5px] font-semibold tabular-nums tracking-[0.03em] text-zinc-200/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] sm:text-[12px]">
               {year}
             </span>
           )}
         </div>
 
-        <div className="flex min-h-[24px] items-center gap-1.5 overflow-hidden">
+        <div className="relative z-10 flex min-h-[24px] items-center gap-1.5 overflow-hidden">
           {genreNames.length > 0 ? (
             genreNames.slice(0, 2).map((genre) => (
               <span key={genre} className={GENRE_CHIP_CLASS}>

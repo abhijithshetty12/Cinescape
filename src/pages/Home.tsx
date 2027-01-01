@@ -9,6 +9,7 @@ import FilmCarousel from "../components/FilmCarousel.tsx";
 import { FilmCarouselSkeleton } from "../components/MediaSkeleton.tsx";
 import EmptyState from "../components/EmptyState.tsx";
 import DailyPicks from "../components/DailyPicks.tsx";
+import { UserRecommendations } from "../components/Recommendation.tsx";
 
 type TrailerMovie = {
   id: number;
@@ -245,6 +246,7 @@ const Home = () => {
           ))}
         </div>
         <DailyPicks />
+        <UserRecommendations className="mb-8 sm:mb-16" />
         <LayoutGroup id="mediaToggles">
           <section className="mb-8 sm:mb-16">
             <div className="flex items-center justify-between mb-3 sm:mb-6 gap-3 pb-2.5 sm:pb-4 border-b border-white/10">

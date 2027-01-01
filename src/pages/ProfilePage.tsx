@@ -6,7 +6,7 @@ import { db } from "../config/firebase.ts";
 import { doc, setDoc, getDoc, collection, onSnapshot, query, orderBy } from "firebase/firestore";
 import { useNavigate, Link } from "react-router-dom";
 import ReviewList from "../components/ReviewList.tsx";
-import { RecommendationSection, WatchlistItem, HistoryItem, FavouriteTalent, RatedMovie } from "../components/Recommendation.tsx";
+import { WatchlistItem, HistoryItem, FavouriteTalent, RatedMovie } from "../components/Recommendation.tsx";
 import { UserRatingSection } from "../components/UserRating.tsx";
 import { backfillFollowerEdges, subscribeFollowers, subscribeFollowing, syncPublicDirectoryProfile } from "../services/socialService.ts";
 import { User, ChevronRight, Star, Heart, Film, Bookmark, History, SquarePen, Tv, Camera, Loader2, X, MapPin, CalendarDays, ImagePlus, Upload, Search, CheckCircle2, Trash2, ExternalLink, Link2, ChevronDown, Check, Activity, Plus, Globe, AtSign } from "lucide-react";
@@ -183,7 +183,7 @@ const TogglePill = ({
       <motion.div
         className={`absolute inset-y-1 ${activeColor} rounded-full shadow-lg`}
         layoutId={layoutId}
-        transition={{ duration: 0.3, ease: "easeOut" }}
+        transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.7 }}
         style={{
           left: value === options[0].value ? 2 : "50%",
           right: value === options[1].value ? 2 : "50%",
@@ -1532,13 +1532,6 @@ const ProfilePage = () => {
               <BingeWatchStats history={history} ratedMovies={ratedMovies} />
               {isFounder && <CreatorNote editable />}
               {isFounder && <FounderPicks editable />}
-              <RecommendationSection
-                watchlist={watchlist}
-                history={history}
-                favouriteTalents={favouriteTalents}
-                ratedMovies={ratedMovies}
-                onMediaClick={handleMediaClick}
-              />
             </motion.div>
           )}
 

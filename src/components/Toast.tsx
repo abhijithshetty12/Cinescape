@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertCircle, Info, Trash2, X, ArrowUpRight } from 'lucide-react';
+import { playToastSound } from '../utils/feedback.ts';
 
 export type ToastType = 'success' | 'error' | 'info' | 'delete';
 
@@ -53,12 +54,13 @@ const SingleToast: React.FC<SingleToastProps> = ({ toast, onClose }) => {
   const resolvedViewTo = viewTo || inferToastViewPath(message);
 
   useEffect(() => {
+    playToastSound(type);
     const timer = setTimeout(() => {
       onClose(id);
     }, duration);
 
     return () => clearTimeout(timer);
-  }, [id, duration, onClose]);
+  }, [id, duration, onClose, type]);
 
   const getTheme = () => {
     switch (type) {
@@ -93,7 +95,7 @@ const SingleToast: React.FC<SingleToastProps> = ({ toast, onClose }) => {
       initial={{ opacity: 0, y: -20, scale: 0.95, filter: 'blur(10px)' }}
       animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
       exit={{ opacity: 0, y: -10, scale: 0.95, filter: 'blur(5px)' }}
-      transition={{ type: 'spring', stiffness: 400, damping: 30, mass: 0.8 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 34, mass: 0.7 }}
       className="relative flex w-full pointer-events-auto items-center justify-between gap-3 overflow-hidden rounded-[24px] border border-white/[0.12] bg-[#1A1A1C]/65 px-4 py-3.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.15)] backdrop-blur-[24px] backdrop-saturate-150 select-none"
     >
       <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />

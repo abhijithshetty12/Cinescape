@@ -6,6 +6,7 @@ import { moviePath, readMediaId } from '../utils/routes.ts';
 import axios from 'axios';
 import { Star, Calendar, DollarSign, Bookmark, ThumbsDown, ThumbsUp, BookmarkCheck, TvMinimalPlay, ImageOff, Check, Plus, Loader2, Users, Award, MessageCircle, MoreHorizontal, Edit2, Trash2, Quote, Lock, Send, SquarePen, Share2, Heart, ListChecks, RotateCcw, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, X, CheckCheck, Info, ExternalLink, Pencil, Settings2, Bell, EyeOff, ArrowUpRight, Download, Clapperboard, Sparkles, Film, Image as ImageIcon, Play } from 'lucide-react';
 import { HiCalendarDays, HiClock, HiFilm, HiGlobeAlt, HiShieldCheck, HiSignal, HiStar, HiVideoCamera } from 'react-icons/hi2';
+import { BooksIcon } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import { getAuth } from 'firebase/auth';
@@ -14,6 +15,7 @@ import { collection, addDoc, query, setDoc, doc, getDocs, deleteDoc, updateDoc, 
 import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen.ts';
 import { usePictureInPicture } from '../hooks/usePictureInPicture.ts';
 import Toast from '../components/Toast.tsx';
+import AmbientBackground from '../components/AmbientBackground.tsx';
 import Loading from '../components/Loading.tsx';
 import * as htmlToImage from 'html-to-image';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -22,6 +24,7 @@ import { enqueueWatchlistOp, registerWatchlistSync } from '../utils/watchlistQue
 import { getMovieEmbedUrls, PlayerSource } from '../utils/playerSources.ts';
 import PlayerControl from '../components/PlayerControl.tsx';
 import FilmCollection from '../components/FilmCollection.tsx';
+import { orderFranchiseParts } from '../services/franchises.ts';
 import WatchAlertButton from '../components/WatchAlertButton.tsx';
 import ReviewReplies from '../components/ReviewReplies.tsx';
 import { countryLabel, getWatchRegion } from '../services/region.ts';
@@ -1413,7 +1416,7 @@ const ProgressiveImage = ({
   const [loaded, setLoaded] = useState(false);
   return (
     <div className={`relative overflow-hidden ${wrapperClassName}`}>
-      {lowSrc && <img src={lowSrc} alt="" aria-hidden="true" className={`absolute inset-0 h-full w-full scale-105 object-cover blur-xl transition-opacity duration-500 ${loaded ? 'opacity-0' : 'opacity-70'}`} />}
+      {lowSrc && <img src={lowSrc} alt="" aria-hidden="true" decoding="async" className={`absolute inset-0 h-full w-full scale-105 object-cover blur-md saturate-[1.08] transition-opacity duration-700 ${loaded ? 'opacity-0' : 'opacity-100'}`} />}
       <img
         src={src}
         alt={alt}
@@ -2331,6 +2334,7 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
   const [sortOption, setSortOption] = useState('mostHelpful');
   const [isInWatchlist, setIsInWatchlist] = useState(false);
   const [heroBackdropUrl, setHeroBackdropUrl] = useState<string | null>(null);
+  const [loadedBackdropSrc, setLoadedBackdropSrc] = useState<string | null>(null);
   const [artworkEditor, setArtworkEditor] = useState(false);
   const [artworkTab, setArtworkTab] = useState<'poster' | 'backdrop'>('poster');
   const [artworkOverrides, setArtworkOverrides] = useState<{ poster?: string; backdrop?: string }>({});
@@ -2681,11 +2685,9 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
           || '';
         const backdrops: { file_path: string }[] = data.images?.backdrops ?? [];
 
-        if (backdrops.length > 0) {
-          setHeroBackdropUrl(
-            `https://image.tmdb.org/t/p/original/${backdrops[Math.floor(Math.random() * backdrops.length)].file_path
-            }`,
-          );
+        const heroBackdropPath = data.backdrop_path || (backdrops.length > 0 ? backdrops[Math.floor(Math.random() * backdrops.length)].file_path : null);
+        if (heroBackdropPath) {
+          setHeroBackdropUrl(`https://image.tmdb.org/t/p/w1280${heroBackdropPath}`);
         }
 
         setCrew(data.credits?.crew ?? []);
@@ -3190,8 +3192,13 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
     : 'N/A';
   const posterPath = artworkOverrides.poster || movieDetails.poster_path;
   const backdropPath = artworkOverrides.backdrop || movieDetails.backdrop_path || null;
-  const posterUrl = `https://image.tmdb.org/t/p/w780${posterPath}`;
-  const heroBackdrop = artworkOverrides.backdrop ? `https://image.tmdb.org/t/p/original${artworkOverrides.backdrop}` : (heroBackdropUrl ?? posterUrl);
+  const posterUrl = `https://image.tmdb.org/t/p/w500${posterPath}`;
+  const posterLowUrl = `https://image.tmdb.org/t/p/w342${posterPath}`;
+  const heroBackdrop = artworkOverrides.backdrop ? `https://image.tmdb.org/t/p/w1280${artworkOverrides.backdrop}` : (heroBackdropUrl ?? posterUrl);
+  const heroBackdropLoaded = loadedBackdropSrc === heroBackdrop;
+  const navBackdropSrc = backdropPath
+    ? (/^https?:/i.test(backdropPath) ? backdropPath : `https://image.tmdb.org/t/p/w780${backdropPath}`)
+    : heroBackdropUrl ? heroBackdropUrl.replace('/w1280/', '/w780/') : null;
 
   const genres = movieDetails.genres ?? [];
   const segments = genres.map((genre) => ({
@@ -3221,6 +3228,16 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
   const releaseAt = movieDetails.release_date ? new Date(`${movieDetails.release_date}T12:00:00`) : null;
   const isUpcoming = Boolean(releaseAt && !Number.isNaN(releaseAt.getTime()) && releaseAt.getTime() > Date.now());
   const daysUntilRelease = isUpcoming && releaseAt ? Math.max(1, Math.ceil((releaseAt.getTime() - Date.now()) / 86400000)) : 0;
+  const franchiseParts = collectionName && movieParts.length > 0 ? orderFranchiseParts(movieParts, collectionName, 'release') : [];
+  const franchiseWatchedCount = franchiseParts.filter((part) => watchedMovieIds.includes(part.id)).length;
+  const franchiseRemaining = franchiseParts.length - franchiseWatchedCount;
+  const franchiseCurrentPart = franchiseParts.findIndex((part) => part.id === movieDetails.id) + 1;
+  const franchiseFirstUnwatched = franchiseParts.findIndex((part) => !watchedMovieIds.includes(part.id));
+  const franchiseMarker = franchiseFirstUnwatched > 0 && franchiseFirstUnwatched < franchiseParts.length ? (franchiseFirstUnwatched / franchiseParts.length) * 100 : null;
+  const scrollToFranchise = () => {
+    document.getElementById('franchise')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) { try { navigator.vibrate(10); } catch { } }
+  };
   const keyCreators = groupedCrew.filter((member: any) => member.jobs?.some((job: string) => ['Director', 'Writer', 'Screenplay', 'Original Music Composer', 'Director of Photography'].includes(job))).slice(0, 8);
 
   const sortedReviews = [...movieDetails.reviews].sort((a, b) => {
@@ -3229,7 +3246,8 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
   });
 
   return (
-    <div className="bg-black text-white min-h-[100dvh]">
+    <div className="relative isolate min-h-[100dvh] overflow-x-clip bg-[#040405] text-white">
+      <AmbientBackground src={posterPath ? `https://image.tmdb.org/t/p/w342${posterPath}` : null} seed={movieDetails.title} backdropSrc={navBackdropSrc} />
       <Toast
         message={toast.message}
         type={toast.type}
@@ -3452,15 +3470,27 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
         </div>, document.body
       )}
 
-      <div id="overview" className="relative isolate flex min-h-[70vh] items-end overflow-hidden bg-black md:min-h-[85vh]">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div id="overview" className="relative isolate flex min-h-[70vh] items-end overflow-hidden md:min-h-[85vh]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={{ WebkitMaskImage: 'linear-gradient(to bottom, #000 48%, transparent 96%)', maskImage: 'linear-gradient(to bottom, #000 48%, transparent 96%)' }}
+        >
           <div
-            className="absolute -inset-10 scale-110 bg-cover bg-center opacity-85 blur-[20px] saturate-[1.12] transform-gpu transition-[opacity,filter] duration-700 sm:blur-[16px] lg:blur-[10px]"
-            style={{ backgroundImage: `url(${heroBackdrop})` }}
+            className="absolute inset-0 scale-110 bg-cover bg-center opacity-85 blur-[20px] saturate-[1.12] transform-gpu sm:blur-[16px] lg:blur-[10px]"
+            style={{ backgroundImage: `url(${posterLowUrl})` }}
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/20 to-black" />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-black/55" />
-          <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/65 to-transparent" />
+          <img
+            key={heroBackdrop}
+            src={heroBackdrop}
+            alt=""
+            aria-hidden="true"
+            onLoad={() => setLoadedBackdropSrc(heroBackdrop)}
+            className={`absolute inset-0 h-full w-full scale-110 object-cover blur-[20px] saturate-[1.12] transform-gpu transition-opacity duration-700 sm:blur-[16px] lg:blur-[10px] ${heroBackdropLoaded ? 'opacity-85' : 'opacity-0'}`}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-black/30" />
+          <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/30 to-transparent" />
         </div>
 
         <button type="button" onClick={() => { setArtworkTab('poster'); setArtworkEditor(true); }} className="absolute right-3 top-3 z-20 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/75 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_8px_24px_rgba(0,0,0,.35)] backdrop-blur-xl transition-[transform,background-color] duration-200 hover:bg-white/20 active:scale-95 sm:right-8 sm:top-20 sm:h-11 sm:w-11" aria-label="Artwork settings" title="Artwork settings"><Settings2 className="h-4 w-4 sm:h-[18px] sm:w-[18px]" /></button>
@@ -3481,7 +3511,7 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
                   {movieDetails.poster_path ? (
                     <ProgressiveImage
                       src={posterUrl}
-                      lowSrc={`https://image.tmdb.org/t/p/w92${movieDetails.poster_path}`}
+                      lowSrc={posterLowUrl}
                       alt={movieDetails.title}
                       eager
                       wrapperClassName="w-40 h-56 sm:w-52 sm:h-72 md:w-56 md:h-80 lg:w-64 lg:h-96 rounded-lg"
@@ -3564,24 +3594,79 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: 0.55 }}
-                className="mb-4 flex w-full flex-nowrap items-center justify-center gap-2.5 md:w-auto md:justify-start"
+                className="mb-4 flex w-full flex-nowrap items-center justify-center gap-2 sm:gap-2.5 md:w-auto md:justify-start"
               >
                 <button
                   type="button"
                   onClick={() => document.getElementById('watch-now')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                  className="group inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-red-400/40 bg-gradient-to-r from-red-600 to-orange-500 px-6 text-sm font-bold text-white shadow-[0_10px_28px_rgba(239,68,68,0.35),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-300 hover:from-red-500 hover:to-orange-400 active:scale-95"
+                  className="group inline-flex h-[46px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-red-400/40 bg-gradient-to-r from-red-600 to-orange-500 px-4 text-sm font-bold text-white shadow-[0_10px_28px_rgba(239,68,68,0.35),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-300 hover:from-red-500 hover:to-orange-400 active:scale-95 sm:px-6"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Watch Now
                 </button>
-                {collectionName && (
+
+                {collectionName && franchiseParts.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => document.getElementById('franchise')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium text-zinc-400 transition-colors duration-200 hover:bg-white/[0.06] hover:text-amber-200 active:scale-95"
+                    onClick={scrollToFranchise}
+                    aria-label={`${collectionName} franchise, ${franchiseRemaining === 0 ? 'complete' : `${franchiseRemaining} left`}. Jump to franchise section`}
+                    className="group/franchise relative flex h-[46px] min-w-0 max-w-[228px] flex-1 items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.12] bg-gradient-to-b from-[#17171a] via-[#0c0c0e] to-[#050506] pl-1.5 pr-2.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.18),inset_0_-1px_0_rgba(0,0,0,0.85),0_8px_22px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-all duration-300 hover:border-white/[0.22] hover:from-[#1e1e22] hover:via-[#101012] hover:to-[#070708] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-1px_0_rgba(0,0,0,0.85),0_10px_26px_rgba(0,0,0,0.65)] active:scale-[0.97] sm:max-w-[268px] sm:flex-none sm:gap-2.5 sm:pl-2 sm:pr-3 md:min-w-[216px] md:max-w-[280px]"
                   >
-                    <Clapperboard className="h-3.5 w-3.5 text-amber-300/80" />
-                    Explore Franchise
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[48%] rounded-t-2xl bg-gradient-to-b from-white/[0.11] via-white/[0.03] to-transparent" />
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" />
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/[0.09] to-transparent transition-transform duration-700 group-hover/franchise:translate-x-full" />
+                    <span className="relative flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-[10px]">
+                      <span aria-hidden="true" className="absolute inset-0 rounded-[10px] bg-gradient-to-br from-[#ff4b1f]/[0.25] via-white/[0.05] to-[#ff9068]/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-1px_0_rgba(0,0,0,0.3),0_6px_16px_rgba(255,75,31,0.25)]" />
+                      <span aria-hidden="true" className="absolute inset-[1px] rounded-[9px] bg-gradient-to-br from-[#ff4b1f]/[0.12] via-transparent to-black/[0.3]" />
+                      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[45%] rounded-t-[10px] bg-gradient-to-b from-white/[0.22] via-[#ff9068]/[0.1] to-transparent" />
+                      <span aria-hidden="true" className="absolute inset-0 rotate-12 scale-150 rounded-[10px] bg-gradient-to-tr from-transparent via-[#ff4b1f]/[0.12] to-transparent" />
+                      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[35%] rounded-b-[10px] bg-gradient-to-t from-[#ff9068]/[0.1] to-transparent" />
+                      <BooksIcon
+                        weight="fill"
+                        color="#ffffff"
+                        className="relative z-10 h-[17px] w-[17px] fill-white text-white drop-shadow-[0_1px_4px_rgba(255,75,31,0.6)]"
+                      />
+                    </span>
+                    <span className="relative z-10 min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-[11px] font-semibold leading-none tracking-tight text-zinc-100 sm:text-[12px]">
+                          {collectionName}
+                        </span>
+                        {franchiseCurrentPart > 0 && franchiseParts.length > 1 && (
+                          <span className="hidden shrink-0 rounded-full border border-[#ff9068]/30 bg-[#ff4b1f]/15 px-1.5 py-[2px] text-[9px] font-bold leading-none text-[#ffb499] sm:inline-flex">
+                            Part {franchiseCurrentPart}
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-1.5 flex items-center gap-1.5">
+                        <span
+                          className="relative flex h-1.5 min-w-[28px] flex-1 items-stretch gap-[2px]"
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={franchiseParts.length}
+                          aria-valuenow={franchiseWatchedCount}
+                        >
+                          {franchiseParts.map((part) => (
+                            <span
+                              key={part.id}
+                              title={`${part.title || part.name || 'Untitled'} · ${watchedMovieIds.includes(part.id) ? 'Watched' : 'Unwatched'}`}
+                              className={`min-w-[3px] flex-1 rounded-[2px] transition-colors duration-500 ${watchedMovieIds.includes(part.id) ? 'bg-white' : 'bg-white/[0.16]'} ${part.id === movieDetails.id ? 'shadow-[0_0_0_1px_rgba(255,144,104,0.9)]' : ''}`}
+                            />
+                          ))}
+                          {franchiseMarker !== null && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -inset-y-[2px] w-[2px] -translate-x-1/2 rounded-full bg-gradient-to-b from-[#ff4b1f] to-[#ff9068] shadow-[0_0_6px_rgba(255,75,31,0.6)]"
+                              style={{ left: `${franchiseMarker}%` }}
+                            />
+                          )}
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap text-[9.5px] font-semibold leading-none tabular-nums text-zinc-200 sm:text-[10px]">
+                          {franchiseRemaining === 0 ? 'Complete' : `${franchiseRemaining} left`}
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronDown className="relative z-10 h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-300 group-hover/franchise:translate-y-0.5 group-hover/franchise:text-[#ffb499]" />
                   </button>
                 )}
               </motion.div>
@@ -4139,6 +4224,20 @@ const FilmDetails = ({ routeId }: { routeId?: string }) => {
                     vertical
                   />
                 </div>
+
+                <a
+                  href={embedUrls.streamrip}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.09] bg-zinc-900/60 px-3.5 py-2 text-[11px] font-semibold text-white backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)] transition-all duration-200 hover:bg-white/[0.08] active:scale-[0.98]"
+                >
+                  <Download className="h-3.5 w-3.5 text-emerald-300" />
+                  Download
+                  <ExternalLink className="h-3 w-3 text-zinc-500" />
+                </a>
+                <p className="mt-2 text-[10px] leading-relaxed text-[#7D8798]">
+                  Opens StreamRip in a new tab. VidRift also has a download button inside the player.
+                </p>
               </div>
             </div>
           </div>

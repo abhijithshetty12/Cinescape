@@ -7,7 +7,6 @@ import axios from 'axios';
 import { toPng } from 'html-to-image';
 import { RatedMovie } from './Recommendation.tsx';
 
-
 interface HistoryItem {
   id: string;
   title: string;
@@ -15,6 +14,8 @@ interface HistoryItem {
   genres: string[];
   watchedDate: unknown;
   userRating?: number;
+  posterPath?: string;
+  backdropPath?: string;
 }
 
 interface BingeWatchStatsProps {
@@ -22,15 +23,16 @@ interface BingeWatchStatsProps {
   ratedMovies: RatedMovie[];
 }
 
-const THEME_GRADIENTS = [
-  'from-indigo-500 via-purple-500 to-pink-500',
-  'from-cyan-500 to-blue-600',
-  'from-emerald-400 to-teal-600',
-  'from-amber-400 to-orange-500',
-  'from-rose-500 to-pink-600'
+const GENRE_BAR_COLORS = [
+  'bg-indigo-400',
+  'bg-cyan-400',
+  'bg-emerald-400',
+  'bg-amber-400',
+  'bg-rose-400',
 ];
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 const parseWatchedDate = (value: unknown) => {
   if (!value) return null;
@@ -61,7 +63,6 @@ const percentDelta = (current: number, previous: number) => {
   return Math.round(((current - previous) / previous) * 100);
 };
 
-
 type TimeRange = '30d' | '3m' | '6m' | '1y' | 'all';
 type Session = { item: HistoryItem; date: Date; runtime: number };
 type IntensityLevel = 'Casual' | 'Active' | 'Heavy' | 'Marathon';
@@ -74,11 +75,11 @@ const RANGE_OPTIONS: { value: TimeRange; label: string }[] = [
   { value: 'all', label: 'All' },
 ];
 
-const INTENSITY_STYLES: Record<IntensityLevel, { label: string; border: string; bg: string; text: string; dot: string }> = {
-  Casual: { label: '< 2h', border: 'border-sky-500/15', bg: 'bg-sky-500/[0.05]', text: 'text-sky-300', dot: 'bg-sky-400' },
-  Active: { label: '2–4h', border: 'border-emerald-500/15', bg: 'bg-emerald-500/[0.05]', text: 'text-emerald-300', dot: 'bg-emerald-400' },
-  Heavy: { label: '4–6h', border: 'border-amber-500/15', bg: 'bg-amber-500/[0.05]', text: 'text-amber-300', dot: 'bg-amber-400' },
-  Marathon: { label: '6h+', border: 'border-rose-500/15', bg: 'bg-rose-500/[0.05]', text: 'text-rose-300', dot: 'bg-rose-400' },
+const INTENSITY_META: Record<IntensityLevel, { label: string; dot: string; text: string }> = {
+  Casual: { label: '< 2h', dot: 'bg-sky-400', text: 'text-sky-300' },
+  Active: { label: '2–4h', dot: 'bg-emerald-400', text: 'text-emerald-300' },
+  Heavy: { label: '4–6h', dot: 'bg-amber-400', text: 'text-amber-300' },
+  Marathon: { label: '6h+', dot: 'bg-rose-400', text: 'text-rose-300' },
 };
 
 const shiftDays = (date: Date, amount: number) => {
@@ -161,8 +162,11 @@ const getLongestStreak = (sessions: Session[]) => {
   return longest;
 };
 
+const SURFACE_CARD = 'rounded-2xl border border-white/[0.08] bg-[#09090d]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-xl';
+const SURFACE_SUB = 'rounded-xl border border-white/[0.06] bg-black/55';
+
 const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies }) => {
-  const [details, setDetails] = useState<Record<string, { runtime: number; director?: string }>>({});
+  const [details, setDetails] = useState<Record<string, { runtime: number; director?: string; posterPath?: string; backdropPath?: string }>>({});
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'genres' | 'directors'>('overview');
   const [timeRange, setTimeRange] = useState<TimeRange>('6m');
@@ -186,9 +190,18 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
           const res = await axios.get(`https://api.themoviedb.org/3/${item.mediaType}/${item.id}?api_key=${TMDB_API_KEY}&append_to_response=credits`);
           const runtime = item.mediaType === 'movie' ? (res.data.runtime || 100) : (res.data.episode_run_time?.[0] || 45);
           const director = res.data.credits?.crew?.find((c: any) => c.job === 'Director')?.name;
-          newDetails[item.id] = { runtime, director };
-        } catch (error) {
-          newDetails[item.id] = { runtime: item.mediaType === 'movie' ? 100 : 45 };
+          newDetails[item.id] = {
+            runtime,
+            director,
+            posterPath: res.data.poster_path || item.posterPath,
+            backdropPath: res.data.backdrop_path || item.backdropPath,
+          };
+        } catch {
+          newDetails[item.id] = {
+            runtime: item.mediaType === 'movie' ? 100 : 45,
+            posterPath: item.posterPath,
+            backdropPath: item.backdropPath,
+          };
         }
       }));
 
@@ -213,15 +226,8 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
       .sort((a, b) => a.date.getTime() - b.date.getTime());
   }, [history, details]);
 
-  const anchorDate = useMemo(
-    () => allSessions.at(-1)?.date || new Date(),
-    [allSessions],
-  );
-
-  const rangeWindow = useMemo(
-    () => getRangeWindow(anchorDate, timeRange),
-    [anchorDate, timeRange],
-  );
+  const anchorDate = useMemo(() => allSessions.at(-1)?.date || new Date(), [allSessions]);
+  const rangeWindow = useMemo(() => getRangeWindow(anchorDate, timeRange), [anchorDate, timeRange]);
 
   const filteredSessions = useMemo(() => {
     if (!rangeWindow.start) return allSessions;
@@ -354,7 +360,6 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
     let longestStreak = 0;
     let runningStreak = 0;
     let previousDay: number | null = null;
-
     orderedDayNumbers.forEach((day) => {
       runningStreak = previousDay !== null && day === previousDay + 1 ? runningStreak + 1 : 1;
       longestStreak = Math.max(longestStreak, runningStreak);
@@ -421,6 +426,45 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
       currentYearHours: Math.round(currentYear.minutes / 60),
     };
   }, [filteredSessions, anchorDate]);
+
+  const theaterStrip = useMemo(() => {
+    const targetYear = anchorDate.getFullYear();
+    const yearSessions = allSessions.filter(({ date }) => date.getFullYear() === targetYear);
+    const monthCounts = Array(12).fill(0) as number[];
+    yearSessions.forEach(({ date }) => {
+      monthCounts[date.getMonth()] += 1;
+    });
+    const maxMonth = Math.max(1, ...monthCounts);
+    const latestSession = allSessions.at(-1) || null;
+    const latestMeta = latestSession ? details[latestSession.item.id] : undefined;
+    const posterUrl = latestMeta?.posterPath
+      ? `https://image.tmdb.org/t/p/w342${latestMeta.posterPath}`
+      : latestSession?.item.posterPath
+        ? `https://image.tmdb.org/t/p/w342${latestSession.item.posterPath}`
+        : null;
+    const backdropUrl = latestMeta?.backdropPath
+      ? `https://image.tmdb.org/t/p/w780${latestMeta.backdropPath}`
+      : latestSession?.item.backdropPath
+        ? `https://image.tmdb.org/t/p/w780${latestSession.item.backdropPath}`
+        : null;
+
+    const tenOutOfTens = filteredRatedMovies.filter((movie) => Number(movie.rating) >= 10).length;
+    const avgRating = filteredRatedMovies.length
+      ? (filteredRatedMovies.reduce((sum, movie) => sum + movie.rating, 0) / filteredRatedMovies.length).toFixed(1)
+      : '—';
+
+    return {
+      targetYear,
+      yearCount: yearSessions.length,
+      monthCounts,
+      maxMonth,
+      latestSession,
+      posterUrl,
+      backdropUrl,
+      tenOutOfTens,
+      avgRating,
+    };
+  }, [allSessions, anchorDate, details, filteredRatedMovies]);
 
   const behaviorAnalytics = useMemo(() => {
     const summarizeBehavior = (sessions: Session[]) => {
@@ -623,7 +667,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
       const dataUrl = await toPng(recapRef.current, {
         cacheBust: true,
         pixelRatio: 2,
-        backgroundColor: '#09090b',
+        backgroundColor: '#030014',
       });
       const blob = await (await fetch(dataUrl)).blob();
       const file = new File([blob], `cinescape-${annualRecap.year}-year-in-film.png`, { type: 'image/png' });
@@ -656,22 +700,22 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
   };
 
   return (
-    <div className="font-sans antialiased text-zinc-200 p-4 max-w-6xl mx-auto space-y-8 select-none">
+    <div className="font-sans antialiased text-zinc-200 p-4 max-w-6xl mx-auto space-y-6 select-none">
       {annualRecap && (
         <div className="fixed -left-[9999px] -top-[9999px] pointer-events-none">
           <div
             ref={recapRef}
-            className="relative h-[1350px] w-[1080px] overflow-hidden bg-zinc-950 p-20 text-white font-sans"
+            className="relative h-[1350px] w-[1080px] overflow-hidden bg-[#030014] p-20 text-white font-sans"
           >
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_5%,rgba(99,102,241,0.42),transparent_28%),radial-gradient(circle_at_90%_30%,rgba(244,63,94,0.30),transparent_30%),radial-gradient(circle_at_40%_95%,rgba(245,158,11,0.20),transparent_28%),linear-gradient(155deg,#09090b_0%,#111827_48%,#09090b_100%)]" />
-            <div className="absolute inset-8 rounded-[48px] border border-white/10" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(255,255,255,0.08),transparent_38%),radial-gradient(circle_at_85%_85%,rgba(255,255,255,0.05),transparent_42%)]" />
+            <div className="absolute inset-8 rounded-[48px] border border-white/15" />
             <div className="relative z-10 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-2xl font-black uppercase tracking-[0.28em] text-indigo-300">Cinescape</p>
+                  <p className="text-2xl font-black uppercase tracking-[0.28em] text-white/80">Cinescape</p>
                   <p className="mt-2 text-lg font-medium text-white/45">Year in Film</p>
                 </div>
-                <div className="rounded-full border border-white/15 bg-white/10 px-7 py-3 text-3xl font-black">{annualRecap.year}</div>
+                <div className="rounded-full border border-white/15 bg-white/[0.06] px-7 py-3 text-3xl font-black">{annualRecap.year}</div>
               </div>
               <div className="my-auto">
                 <p className="text-8xl font-black leading-none tracking-[-0.06em]">{annualRecap.hours}</p>
@@ -683,7 +727,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                     ['Favorite month', annualRecap.favoriteMonth],
                     ['Longest streak', `${annualRecap.longestStreak} days`],
                   ].map(([label, value]) => (
-                    <div key={label} className="rounded-[32px] border border-white/10 bg-white/[0.07] p-7">
+                    <div key={label} className="rounded-[32px] border border-white/12 bg-black/60 p-7">
                       <p className="text-lg font-bold uppercase tracking-[0.16em] text-white/40">{label}</p>
                       <p className="mt-3 text-3xl font-black leading-tight">{value}</p>
                     </div>
@@ -695,172 +739,292 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                   <p className="text-3xl font-black">{annualRecap.sessions} titles logged</p>
                   <p className="mt-2 text-xl text-white/45">{annualRecap.movies} films · {annualRecap.series} series</p>
                 </div>
-                <Sparkles className="h-12 w-12 text-amber-300" />
+                <Sparkles className="h-12 w-12 text-white/70" />
               </div>
             </div>
           </div>
         </div>
       )}
-      <div className="relative flex flex-col gap-6 sm:gap-8 pb-8 border-b border-zinc-800">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="p-2.5 sm:p-3 bg-gradient-to-br from-red-500 to-red-600 text-white rounded-xl shadow-lg shadow-red-500/20 shrink-0">
-              <Flame className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
-            </div>
-            <div>
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-                The Watch <span className="text-zinc-400 font-light">Manifest</span>
-              </h1>
-              <div className="flex items-center gap-2 mt-2 bg-zinc-900/40 border border-zinc-800/40 px-2 py-1 rounded-md w-fit">
-                <div className="flex items-end gap-0.5 shrink-0 h-3.5 mb-[1px]">
-                  <span className="w-[2px] h-1.5 bg-zinc-700 rounded-full" />
-                  <span className="w-[2px] h-2.5 bg-zinc-500 rounded-full" />
-                  <span className="w-[2px] h-3.5 bg-emerald-500 rounded-full shadow-[0_0_6px_rgba(16,185,129,0.5)] animate-[pulse_1.5s_infinite_ease-in-out]" />
+
+      <header className={`${SURFACE_CARD} relative overflow-hidden p-5 sm:p-7`}>
+        <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                <Flame className="h-5 w-5 text-red-400" />
+              </div>
+              <div>
+                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  The Watch <span className="text-zinc-400 font-light">Manifest</span>
+                </h1>
+                <div className="mt-2 flex w-fit items-center gap-2 rounded-full border border-white/[0.09] bg-black/70 px-2.5 py-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
+                  <span className="text-[9px] font-mono font-bold tracking-widest text-zinc-300 uppercase">
+                    Data Feed Active
+                  </span>
                 </div>
-                <span className="text-[9px] font-mono font-bold tracking-widest text-zinc-400 uppercase">
-                  Data Feed Active
-                </span>
+              </div>
+            </div>
+
+            <div className={`${SURFACE_SUB} flex items-center gap-6 px-5 py-3 self-start sm:self-auto`}>
+              <div>
+                <p className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase">Aggregate Time</p>
+                <p className="mt-0.5 text-lg font-black text-white">
+                  {stats.totalHours}<span className="ml-1 text-xs font-normal text-zinc-500">hrs</span>
+                </p>
+              </div>
+              <div className="h-8 w-px bg-white/[0.08]" />
+              <div>
+                <p className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase">Frequency</p>
+                <p className="mt-0.5 text-lg font-black text-white">
+                  {filteredSessions.length}<span className="ml-1 text-xs font-normal text-zinc-500">logs</span>
+                </p>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-6 px-5 py-3 bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border border-zinc-800 rounded-xl sm:self-auto self-start shadow-inner shadow-indigo-500/[0.03]">
-            <div className="text-left">
-              <p className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase">Aggregate Time</p>
-              <p className="text-lg font-black text-indigo-400 mt-0.5">
-                {stats.totalHours}<span className="text-xs font-normal text-zinc-500 ml-0.5">hrs</span>
-              </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            {[
+              { label: 'Titles Seen', value: String(filteredSessions.length), sub: `${stats.movieCount}f · ${stats.tvCount}s` },
+              { label: 'Hours Watched', value: `${stats.totalHours}h`, sub: 'runtime total' },
+              { label: 'Verdicts', value: String(filteredRatedMovies.length), sub: 'logged ratings' },
+              { label: 'Avg Verdict', value: theaterStrip.avgRating, sub: 'out of 10' },
+              { label: '10/10s', value: String(theaterStrip.tenOutOfTens), sub: 'masterpieces' },
+              { label: 'This Year', value: String(theaterStrip.yearCount), sub: `${theaterStrip.targetYear} logs` },
+              { label: 'Longest Streak', value: `${activityAnalytics.longestStreak}d`, sub: `${activityAnalytics.currentStreak}d active` },
+            ].map((tile) => (
+              <div
+                key={tile.label}
+                className="group relative overflow-hidden rounded-xl border border-white/[0.08] bg-black/75 px-3.5 py-3 transition hover:border-white/20"
+              >
+                <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 transition group-hover:opacity-100" />
+                <p className="text-xl font-black tracking-tight text-white tabular-nums">{tile.value}</p>
+                <p className="mt-0.5 text-[9px] font-mono font-bold uppercase tracking-[0.16em] text-zinc-400">{tile.label}</p>
+                <p className="mt-1 text-[9px] font-mono text-zinc-600">{tile.sub}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            <div className={`${SURFACE_SUB} relative overflow-hidden p-4 lg:col-span-7 flex flex-col justify-between`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] font-mono font-bold uppercase tracking-[0.2em] text-zinc-400">
+                  This Year Cadence · {theaterStrip.targetYear}
+                </span>
+                <span className="text-[9px] font-mono text-zinc-500">
+                  Peak {MONTH_INITIALS[theaterStrip.monthCounts.indexOf(Math.max(...theaterStrip.monthCounts))]}
+                </span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-12 items-end gap-2 h-24 pt-2">
+                {theaterStrip.monthCounts.map((count, idx) => {
+                  const ratio = count / theaterStrip.maxMonth;
+                  const heightPct = count === 0 ? 6 : Math.max(22, Math.round(ratio * 100));
+                  const isLatest = idx === anchorDate.getMonth();
+                  return (
+                    <div key={`${MONTH_INITIALS[idx]}-${idx}`} className="flex h-full flex-col items-center justify-end gap-1.5 group">
+                      <div className="relative flex w-full flex-1 items-end justify-center">
+                        <div
+                          title={`${MONTH_INITIALS[idx]} · ${count} logs`}
+                          style={{ height: `${heightPct}%` }}
+                          className={`w-full max-w-[26px] rounded-md border transition-all duration-300 ${
+                            count === 0
+                              ? 'border-white/[0.05] bg-white/[0.02]'
+                              : isLatest
+                                ? 'border-white/40 bg-white/90 shadow-[0_0_16px_rgba(255,255,255,0.22)]'
+                                : 'border-white/15 bg-white/[0.16] group-hover:bg-white/[0.3]'
+                          }`}
+                        />
+                      </div>
+                      <span className={`text-[9px] font-mono ${isLatest ? 'font-black text-white' : 'text-zinc-500'}`}>
+                        {MONTH_INITIALS[idx]}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 flex items-baseline justify-between border-t border-white/[0.06] pt-2.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-lg font-black text-white">{activityAnalytics.longestStreak} days</span>
+                  <span className="text-[10px] text-zinc-500">longest streak</span>
+                </div>
+                <span className="text-[9px] font-mono text-zinc-500">{theaterStrip.yearCount} in {theaterStrip.targetYear}</span>
+              </div>
             </div>
-            <div className="w-px h-8 bg-zinc-800" />
-            <div className="text-left">
-              <p className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase">Frequency</p>
-              <p className="text-lg font-black text-indigo-400 mt-0.5">
-                {filteredSessions.length}<span className="text-xs font-normal text-zinc-500 ml-0.5">logs</span>
-              </p>
+
+            <div className="relative overflow-hidden rounded-xl border border-white/[0.1] bg-black lg:col-span-5 min-h-[156px] group">
+              {theaterStrip.backdropUrl && (
+                <div
+                  className="absolute inset-0 bg-cover bg-center opacity-45 blur-[1px] scale-105 transition duration-700 group-hover:scale-100"
+                  style={{ backgroundImage: `url(${theaterStrip.backdropUrl})` }}
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-r from-black/95 via-black/75 to-black/40" />
+              <div className="relative z-10 flex h-full items-center gap-4 p-4">
+                {theaterStrip.posterUrl ? (
+                  <img
+                    src={theaterStrip.posterUrl}
+                    alt={theaterStrip.latestSession?.item.title || 'Latest watch'}
+                    className="h-28 w-20 shrink-0 rounded-lg border border-white/20 object-cover shadow-[0_12px_30px_rgba(0,0,0,0.85)]"
+                  />
+                ) : (
+                  <div className="flex h-28 w-20 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-zinc-950 text-zinc-500">
+                    <Film className="h-6 w-6" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[9px] font-mono font-bold uppercase tracking-[0.2em] text-zinc-400">
+                    Last Reel
+                  </p>
+                  <p className="mt-1 truncate text-lg font-black tracking-tight text-white">
+                    {theaterStrip.latestSession?.item.title || 'No sessions yet'}
+                  </p>
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    {theaterStrip.latestSession
+                      ? `last watched · ${theaterStrip.latestSession.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                      : 'Log a title to activate'}
+                  </p>
+                  {theaterStrip.latestSession && (
+                    <div className="mt-2.5 flex items-center gap-1.5">
+                      <span className="rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[9px] font-mono uppercase text-zinc-200">
+                        {theaterStrip.latestSession.item.mediaType}
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-black/60 px-2 py-0.5 text-[9px] font-mono text-zinc-400">
+                        {formatMinutes(theaterStrip.latestSession.runtime)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center justify-between gap-3 overflow-hidden">
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <CalendarRange className="h-4 w-4 shrink-0 text-zinc-600" />
-            <div className="flex shrink-0 rounded-xl border border-zinc-800 bg-zinc-950/70 p-1">
-              {RANGE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setTimeRange(option.value)}
-                  className={`rounded-lg px-3 py-1.5 text-[10px] font-mono font-black uppercase tracking-wider transition ${timeRange === option.value
-                      ? 'bg-indigo-500 text-white shadow-[0_6px_18px_rgba(99,102,241,0.25)]'
-                      : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
+          <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-4 overflow-hidden">
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <CalendarRange className="h-4 w-4 shrink-0 text-zinc-500" />
+              <div className="flex shrink-0 rounded-xl border border-white/[0.09] bg-black/80 p-1">
+                {RANGE_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setTimeRange(option.value)}
+                    className={`rounded-lg px-3 py-1.5 text-[10px] font-mono font-black uppercase tracking-wider transition ${
+                      timeRange === option.value
+                        ? 'border border-white/20 bg-white text-black shadow-[0_1px_12px_rgba(255,255,255,0.18)]'
+                        : 'text-zinc-400 hover:bg-white/[0.05] hover:text-white'
                     }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <span className="hidden shrink-0 text-[9px] font-mono uppercase tracking-widest text-zinc-600 sm:block">
-            {filteredSessions.length} in range
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center pt-2">
-          <p className="md:col-span-7 text-zinc-400 text-sm leading-relaxed max-w-xl">
-            A clear summary of what you watch, how much time you spend, and your personal viewing patterns.
-          </p>
-          <div className="md:col-span-5 relative flex items-center justify-between p-3.5 bg-zinc-950/60 border border-zinc-800 rounded-2xl overflow-hidden group hover:border-zinc-700 transition-all duration-300">
-            <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-amber-500/20 to-transparent group-hover:via-amber-400/40 transition-all duration-500" />
-
-            <div className="flex items-center gap-3">
-              <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 group-hover:text-amber-400 group-hover:border-amber-500/30 transition-all duration-300 shrink-0">
-                <Compass className="w-4 h-4 transition-transform duration-700 group-hover:rotate-180" />
-                <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-amber-400 rounded-full animate-ping" />
-                <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-amber-500 rounded-full" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[9px] font-mono font-bold tracking-widest text-zinc-500 uppercase flex items-center gap-1">
-                  Taste Preference <span className="text-amber-500/40">•</span> Alpha
-                </span>
-                <span className="text-sm font-black tracking-tight text-white mt-0.5">
-                  {topGenre}
-                </span>
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
             </div>
-            <span className="text-[10px] font-mono font-extrabold bg-gradient-to-b from-amber-400 to-orange-500 text-black px-2.5 py-1 rounded-md shadow-lg shadow-amber-500/10 uppercase tracking-wider">
-              Core
+            <span className="hidden shrink-0 text-[9px] font-mono uppercase tracking-widest text-zinc-500 sm:block">
+              {filteredSessions.length} in range
             </span>
           </div>
-        </div>
-      </div>
 
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-zinc-900/30 p-3.5 sm:p-6">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-indigo-500/[0.06] blur-3xl" />
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <p className="md:col-span-7 text-zinc-400 text-sm leading-relaxed max-w-xl">
+              A clear summary of what you watch, how much time you spend, and your personal viewing patterns.
+            </p>
+            <div className={`${SURFACE_SUB} md:col-span-5 relative flex items-center justify-between p-3.5 overflow-hidden group hover:border-white/20 transition-all duration-300`}>
+              <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+              <div className="flex items-center gap-3">
+                <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-zinc-950 text-zinc-300">
+                  <Compass className="h-4 w-4 transition-transform duration-700 group-hover:rotate-180" />
+                  <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-amber-400" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9px] font-mono font-bold tracking-widest text-zinc-500 uppercase">
+                    Taste Preference · Alpha
+                  </span>
+                  <span className="mt-0.5 text-sm font-black tracking-tight text-white">
+                    {topGenre}
+                  </span>
+                </div>
+              </div>
+              <span className="rounded-md border border-white/15 bg-white/[0.07] px-2.5 py-1 text-[10px] font-mono font-extrabold uppercase tracking-wider text-white">
+                Core
+              </span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <section className={`${SURFACE_CARD} relative overflow-hidden p-4 sm:p-6`}>
+        <div className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
         <div className="relative z-10">
-          <div className="mb-4 sm:mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-indigo-400">
-                <Activity className="h-3.5 w-3.5" /> Viewing rhythm
+              <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-zinc-400">
+                <Activity className="h-3.5 w-3.5 text-white" /> Viewing rhythm
               </div>
               <h2 className="mt-1 text-lg sm:text-2xl font-black tracking-tight text-white">Binge activity signals</h2>
-              <p className="mt-1 max-w-2xl text-[11px] sm:text-xs leading-relaxed text-zinc-500">
+              <p className="mt-1 max-w-2xl text-[11px] sm:text-xs leading-relaxed text-zinc-400">
                 Discover when you watch most, how consistently you return, and how your latest activity compares with earlier periods.
               </p>
             </div>
-            <span className="w-fit rounded-lg border border-zinc-800 bg-black/30 px-2.5 py-1.5 text-[9px] font-mono font-bold uppercase tracking-wider text-zinc-500">
+            <span className={`${SURFACE_SUB} w-fit px-2.5 py-1.5 text-[9px] font-mono font-bold uppercase tracking-wider text-zinc-400`}>
               Based on {filteredSessions.length} logs
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:gap-2.5 sm:grid-cols-4">
-            <div className="rounded-xl sm:rounded-2xl border border-orange-500/15 bg-orange-500/[0.05] p-3 sm:p-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className={`${SURFACE_SUB} p-3.5`}>
               <div className="flex items-center justify-between">
                 <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-500">Current streak</span>
                 <Flame className="h-4 w-4 text-orange-400" />
               </div>
-              <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white">{activityAnalytics.currentStreak}<span className="ml-1 text-xs font-medium text-zinc-500">days</span></p>
-              <p className="mt-0.5 sm:mt-1 text-[10px] text-zinc-600">Longest: {activityAnalytics.longestStreak} days</p>
+              <p className="mt-2 text-2xl font-black text-white">{activityAnalytics.currentStreak}<span className="ml-1 text-xs font-medium text-zinc-500">days</span></p>
+              <p className="mt-1 text-[10px] text-zinc-500">Longest: {activityAnalytics.longestStreak} days</p>
             </div>
 
-            <div className="rounded-xl sm:rounded-2xl border border-sky-500/15 bg-sky-500/[0.05] p-3 sm:p-3.5">
+            <div className={`${SURFACE_SUB} p-3.5`}>
               <div className="flex items-center justify-between">
                 <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-500">Peak day</span>
                 <CalendarDays className="h-4 w-4 text-sky-400" />
               </div>
-              <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white truncate">{activityAnalytics.peakDay}</p>
-              <p className="mt-0.5 sm:mt-1 text-[10px] text-zinc-600">{activityAnalytics.peakDayLogs} logged sessions</p>
+              <p className="mt-2 truncate text-2xl font-black text-white">{activityAnalytics.peakDay}</p>
+              <p className="mt-1 text-[10px] text-zinc-500">{activityAnalytics.peakDayLogs} logged sessions</p>
             </div>
 
-            <div className="rounded-xl sm:rounded-2xl border border-violet-500/15 bg-violet-500/[0.05] p-3 sm:p-3.5">
+            <div className={`${SURFACE_SUB} p-3.5`}>
               <div className="flex items-center justify-between">
                 <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-500">Peak hour</span>
                 <Clock3 className="h-4 w-4 text-violet-400" />
               </div>
-              <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white">{formatHour(activityAnalytics.peakHour)}</p>
-              <p className="mt-0.5 sm:mt-1 text-[10px] text-zinc-600">{activityAnalytics.peakHourLogs} logged sessions</p>
+              <p className="mt-2 text-2xl font-black text-white">{formatHour(activityAnalytics.peakHour)}</p>
+              <p className="mt-1 text-[10px] text-zinc-500">{activityAnalytics.peakHourLogs} logged sessions</p>
             </div>
 
-            <div className="rounded-xl sm:rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.05] p-3 sm:p-3.5">
+            <div className={`${SURFACE_SUB} p-3.5`}>
               <div className="flex items-center justify-between">
                 <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-500">Consistency</span>
                 <Activity className="h-4 w-4 text-emerald-400" />
               </div>
-              <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white">{activityAnalytics.longestStreak}<span className="ml-1 text-xs font-medium text-zinc-500">best</span></p>
-              <p className="mt-0.5 sm:mt-1 text-[10px] text-zinc-600">Consecutive record</p>
+              <p className="mt-2 text-2xl font-black text-white">{activityAnalytics.longestStreak}<span className="ml-1 text-xs font-medium text-zinc-500">best</span></p>
+              <p className="mt-1 text-[10px] text-zinc-500">Consecutive record</p>
             </div>
           </div>
 
-          <div className="mt-3 sm:mt-4 grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-[1.55fr_.8fr]">
-            <div className="rounded-xl sm:rounded-2xl border border-zinc-800/80 bg-black/25 p-3 sm:p-4">
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.55fr_.8fr]">
+            <div className={`${SURFACE_SUB} p-4`}>
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-500">Watch-time heatmap</p>
-                  <p className="mt-0.5 text-[11px] sm:text-xs text-zinc-400">Day × hour concentration</p>
+                  <p className="mt-0.5 text-xs text-zinc-400">Day × hour concentration</p>
                 </div>
-                <div className="flex items-center gap-1 text-[9px] font-mono text-zinc-600">
+                <div className="flex items-center gap-1 text-[9px] font-mono text-zinc-500">
                   <span>Less</span>
-                  {[0.12, 0.28, 0.48, 0.72, 1].map((opacity) => (
-                    <span key={opacity} className="h-2.5 w-2.5 rounded-[3px] border border-indigo-400/10" style={{ backgroundColor: `rgba(99,102,241,${opacity})` }} />
+                  {[0.14, 0.32, 0.55, 0.78, 1].map((opacity) => (
+                    <span
+                      key={opacity}
+                      className="h-2.5 w-2.5 rounded-[3px] border border-white/15"
+                      style={{ backgroundColor: `rgba(255,255,255,${opacity})` }}
+                    />
                   ))}
                   <span>More</span>
                 </div>
@@ -871,7 +1035,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                   <div className="mb-1 grid grid-cols-[30px_repeat(24,minmax(0,1fr))] gap-1">
                     <span />
                     {Array.from({ length: 24 }, (_, hour) => (
-                      <span key={hour} className="text-center text-[7px] font-mono text-zinc-700">
+                      <span key={hour} className="text-center text-[7px] font-mono text-zinc-600">
                         {hour % 3 === 0 ? String(hour).padStart(2, '0') : ''}
                       </span>
                     ))}
@@ -879,16 +1043,16 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                   <div className="space-y-1">
                     {activityAnalytics.heatmap.map((row, dayIndex) => (
                       <div key={DAY_LABELS[dayIndex]} className="grid grid-cols-[30px_repeat(24,minmax(0,1fr))] gap-1">
-                        <span className="flex items-center text-[8px] font-mono font-bold text-zinc-600">{DAY_LABELS[dayIndex]}</span>
+                        <span className="flex items-center text-[8px] font-mono font-bold text-zinc-500">{DAY_LABELS[dayIndex]}</span>
                         {row.map((count, hour) => {
                           const intensity = activityAnalytics.maxHeatValue ? count / activityAnalytics.maxHeatValue : 0;
-                          const opacity = count ? 0.14 + intensity * 0.82 : 0.035;
+                          const opacity = count ? 0.16 + intensity * 0.82 : 0.04;
                           return (
                             <div
                               key={`${dayIndex}-${hour}`}
                               title={`${DAY_LABELS[dayIndex]} · ${formatHour(hour)} · ${count} ${count === 1 ? 'session' : 'sessions'}`}
-                              className="aspect-square min-h-2.5 rounded-[3px] border border-white/[0.025] transition hover:scale-125 hover:border-white/20"
-                              style={{ backgroundColor: count ? `rgba(99,102,241,${opacity})` : 'rgba(39,39,42,0.45)' }}
+                              className="aspect-square min-h-2.5 rounded-[3px] border border-white/[0.05] transition hover:scale-125 hover:border-white/30"
+                              style={{ backgroundColor: count ? `rgba(255,255,255,${opacity})` : 'rgba(255,255,255,0.03)' }}
                             />
                           );
                         })}
@@ -899,46 +1063,46 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-2 xl:grid-cols-1">
-              <div className="rounded-xl sm:rounded-2xl border border-zinc-800/80 bg-black/25 p-3.5 sm:p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-1">
+              <div className={`${SURFACE_SUB} p-4`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-500">Month over month</p>
-                    <p className="mt-0.5 sm:mt-1 text-xs font-semibold text-zinc-300">{activityAnalytics.monthLabel} vs {activityAnalytics.previousMonthLabel}</p>
+                    <p className="mt-1 text-xs font-semibold text-zinc-200">{activityAnalytics.monthLabel} vs {activityAnalytics.previousMonthLabel}</p>
                   </div>
-                  <span className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2 py-1 text-[9px] font-mono text-zinc-500">MoM</span>
+                  <span className="rounded-lg border border-white/10 bg-zinc-950 px-2 py-1 text-[9px] font-mono text-zinc-400">MoM</span>
                 </div>
-                <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-3">
+                <div className="mt-4 grid grid-cols-2 gap-3">
                   <div>
-                    <p className="text-lg sm:text-xl font-black text-white">{activityAnalytics.currentMonthLogs}</p>
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-600">logs</p>
+                    <p className="text-xl font-black text-white">{activityAnalytics.currentMonthLogs}</p>
+                    <p className="text-[9px] uppercase tracking-wider text-zinc-500">logs</p>
                     <div className="mt-1 text-[10px] font-mono font-bold">{renderDelta(activityAnalytics.monthDeltaLogs)}</div>
                   </div>
                   <div>
-                    <p className="text-lg sm:text-xl font-black text-white">{activityAnalytics.currentMonthHours}h</p>
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-600">watch time</p>
+                    <p className="text-xl font-black text-white">{activityAnalytics.currentMonthHours}h</p>
+                    <p className="text-[9px] uppercase tracking-wider text-zinc-500">watch time</p>
                     <div className="mt-1 text-[10px] font-mono font-bold">{renderDelta(activityAnalytics.monthDeltaHours)}</div>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl sm:rounded-2xl border border-zinc-800/80 bg-black/25 p-3.5 sm:p-4">
+              <div className={`${SURFACE_SUB} p-4`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-500">Year over year</p>
-                    <p className="mt-0.5 sm:mt-1 text-xs font-semibold text-zinc-300">{activityAnalytics.yearLabel} vs {activityAnalytics.previousYearLabel}</p>
+                    <p className="mt-1 text-xs font-semibold text-zinc-200">{activityAnalytics.yearLabel} vs {activityAnalytics.previousYearLabel}</p>
                   </div>
-                  <span className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2 py-1 text-[9px] font-mono text-zinc-500">YoY</span>
+                  <span className="rounded-lg border border-white/10 bg-zinc-950 px-2 py-1 text-[9px] font-mono text-zinc-400">YoY</span>
                 </div>
-                <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-3">
+                <div className="mt-4 grid grid-cols-2 gap-3">
                   <div>
-                    <p className="text-lg sm:text-xl font-black text-white">{activityAnalytics.currentYearLogs}</p>
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-600">logs</p>
+                    <p className="text-xl font-black text-white">{activityAnalytics.currentYearLogs}</p>
+                    <p className="text-[9px] uppercase tracking-wider text-zinc-500">logs</p>
                     <div className="mt-1 text-[10px] font-mono font-bold">{renderDelta(activityAnalytics.yearDeltaLogs)}</div>
                   </div>
                   <div>
-                    <p className="text-lg sm:text-xl font-black text-white">{activityAnalytics.currentYearHours}h</p>
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-600">watch time</p>
+                    <p className="text-xl font-black text-white">{activityAnalytics.currentYearHours}h</p>
+                    <p className="text-[9px] uppercase tracking-wider text-zinc-500">watch time</p>
                     <div className="mt-1 text-[10px] font-mono font-bold">{renderDelta(activityAnalytics.yearDeltaHours)}</div>
                   </div>
                 </div>
@@ -948,61 +1112,61 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12">
-        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-zinc-900/30 p-3.5 sm:p-6 lg:col-span-7">
-          <div className="pointer-events-none absolute -left-20 top-10 h-52 w-52 rounded-full bg-cyan-500/[0.05] blur-3xl" />
-          <div className="relative z-10">
-            <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-cyan-400">Behavior split</p>
-                <h2 className="mt-1 text-lg sm:text-xl font-black text-white">Weekend vs weekday</h2>
-              </div>
-              <div className="rounded-xl border border-zinc-800 bg-black/25 px-2.5 py-1.5 text-[9px] font-mono text-zinc-500">{filteredSessions.length} logs</div>
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={`${SURFACE_CARD} relative overflow-hidden p-4 sm:p-6 lg:col-span-7`}>
+          <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-zinc-400">Behavior split</p>
+              <h2 className="mt-1 text-xl font-black text-white">Weekend vs weekday</h2>
             </div>
+            <div className={`${SURFACE_SUB} px-2.5 py-1.5 text-[9px] font-mono text-zinc-400`}>{filteredSessions.length} logs</div>
+          </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-2">
-              {[
-                { label: 'Weekend', data: behaviorAnalytics.weekend, icon: Moon, tint: 'text-violet-300', ring: 'border-violet-500/15 bg-violet-500/[0.04]' },
-                { label: 'Weekday', data: behaviorAnalytics.weekday, icon: Sun, tint: 'text-amber-300', ring: 'border-amber-500/15 bg-amber-500/[0.04]' },
-              ].map(({ label, data, icon: Icon, tint, ring }) => (
-                <div key={label} className={`rounded-xl sm:rounded-2xl border p-3.5 sm:p-4 ${ring}`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Icon className={`h-4 w-4 ${tint}`} />
-                      <span className="text-xs font-black text-white">{label}</span>
-                    </div>
-                    <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-600">{data.topGenre}</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {[
+              { label: 'Weekend', data: behaviorAnalytics.weekend, icon: Moon, tint: 'text-violet-300' },
+              { label: 'Weekday', data: behaviorAnalytics.weekday, icon: Sun, tint: 'text-amber-300' },
+            ].map(({ label, data, icon: Icon, tint }) => (
+              <div key={label} className={`${SURFACE_SUB} p-4`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Icon className={`h-4 w-4 ${tint}`} />
+                    <span className="text-xs font-black text-white">{label}</span>
                   </div>
-                  <div className="mt-3 sm:mt-4 grid grid-cols-3 gap-2">
-                    <div><p className="text-lg sm:text-xl font-black text-white">{data.sessions}</p><p className="text-[9px] uppercase tracking-wider text-zinc-600">sessions</p></div>
-                    <div><p className="text-lg sm:text-xl font-black text-white">{formatMinutes(data.averageRuntime)}</p><p className="text-[9px] uppercase tracking-wider text-zinc-600">avg runtime</p></div>
-                    <div><p className="truncate text-xs sm:text-sm font-black text-white">{data.topGenre}</p><p className="text-[9px] uppercase tracking-wider text-zinc-600">top genre</p></div>
-                  </div>
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">{data.topGenre}</span>
                 </div>
-              ))}
-            </div>
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <div><p className="text-xl font-black text-white">{data.sessions}</p><p className="text-[9px] uppercase tracking-wider text-zinc-500">sessions</p></div>
+                  <div><p className="text-xl font-black text-white">{formatMinutes(data.averageRuntime)}</p><p className="text-[9px] uppercase tracking-wider text-zinc-500">avg runtime</p></div>
+                  <div><p className="truncate text-sm font-black text-white">{data.topGenre}</p><p className="text-[9px] uppercase tracking-wider text-zinc-500">top genre</p></div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-gradient-to-b from-zinc-900/70 to-zinc-950 p-3.5 sm:p-6 lg:col-span-5">
+        <div className={`${SURFACE_CARD} relative overflow-hidden p-4 sm:p-6 lg:col-span-5`}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-orange-400">Binge intensity</p>
-              <h2 className="mt-1 text-lg sm:text-xl font-black text-white">Daily load score</h2>
+              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-zinc-400">Binge intensity</p>
+              <h2 className="mt-1 text-xl font-black text-white">Daily load score</h2>
             </div>
-            <div className="flex h-11 w-11 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl border border-orange-500/20 bg-orange-500/10 text-lg sm:text-xl font-black text-orange-300">{behaviorAnalytics.intensityScore}</div>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-black text-xl font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+              {behaviorAnalytics.intensityScore}
+            </div>
           </div>
-          <div className="mt-4 sm:mt-5 grid grid-cols-2 gap-2">
-            {(Object.keys(INTENSITY_STYLES) as IntensityLevel[]).map((level) => {
-              const style = INTENSITY_STYLES[level];
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            {(Object.keys(INTENSITY_META) as IntensityLevel[]).map((level) => {
+              const meta = INTENSITY_META[level];
               return (
-                <div key={level} className={`rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 ${style.border} ${style.bg}`}>
+                <div key={level} className={`${SURFACE_SUB} p-3`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs font-black ${style.text}`}>{level}</span>
-                    <span className={`h-2 w-2 rounded-full ${style.dot}`} />
+                    <span className={`text-xs font-black ${meta.text}`}>{level}</span>
+                    <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
                   </div>
-                  <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white">{behaviorAnalytics.intensityCounts[level]}</p>
-                  <p className="text-[9px] font-mono uppercase tracking-wider text-zinc-600">days · {style.label}</p>
+                  <p className="mt-2 text-2xl font-black text-white">{behaviorAnalytics.intensityCounts[level]}</p>
+                  <p className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">days · {meta.label}</p>
                 </div>
               );
             })}
@@ -1010,142 +1174,202 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-12">
-        <div className="rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-zinc-900/25 p-3.5 sm:p-6 xl:col-span-7">
-          <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3">
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className={`${SURFACE_CARD} p-4 sm:p-6 xl:col-span-7`}>
+          <div className="mb-5 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-rose-400">Session clusters</p>
-              <h2 className="mt-1 text-lg sm:text-xl font-black text-white">Detected binge sessions</h2>
-              <p className="mt-1 text-[11px] sm:text-xs text-zinc-500">Three or more titles started inside a five-hour window.</p>
+              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-zinc-400">Session clusters</p>
+              <h2 className="mt-1 text-xl font-black text-white">Detected binge sessions</h2>
+              <p className="mt-1 text-xs text-zinc-400">Three or more titles started inside a five-hour window.</p>
             </div>
-            <span className="rounded-xl border border-rose-500/15 bg-rose-500/[0.06] px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-black text-rose-300">{behaviorAnalytics.clusters.length}</span>
+            <span className="rounded-xl border border-white/15 bg-black px-3 py-2 text-sm font-black text-white">{behaviorAnalytics.clusters.length}</span>
           </div>
           {behaviorAnalytics.clusters.length ? (
-            <div className="space-y-2 sm:space-y-2.5">
+            <div className="space-y-2.5">
               {behaviorAnalytics.clusters.slice(0, 4).map((cluster, index) => (
-                <div key={`${cluster.start.toISOString()}-${index}`} className="flex items-center gap-2.5 sm:gap-3 rounded-xl sm:rounded-2xl border border-zinc-800/70 bg-black/20 p-2.5 sm:p-3.5">
-                  <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-rose-500/15 bg-rose-500/[0.06] text-rose-300"><Zap className="h-4 w-4" /></div>
+                <div key={`${cluster.start.toISOString()}-${index}`} className={`${SURFACE_SUB} flex items-center gap-3 p-3.5`}>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-zinc-950 text-rose-300">
+                    <Zap className="h-4 w-4" />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <p className="text-xs font-black text-white">Binge session #{index + 1}</p>
-                      <span className="text-[9px] font-mono text-zinc-600">{cluster.start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                      <span className="text-[9px] font-mono text-zinc-500">{cluster.start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
                     </div>
-                    <p className="mt-0.5 sm:mt-1 truncate text-[10px] text-zinc-500">{cluster.sessions.map(({ item }) => item.title).join(' · ')}</p>
+                    <p className="mt-1 truncate text-[10px] text-zinc-400">{cluster.sessions.map(({ item }) => item.title).join(' · ')}</p>
                   </div>
-                  <div className="shrink-0 text-right"><p className="text-xs sm:text-sm font-black text-white">{cluster.sessions.length} titles</p><p className="text-[9px] font-mono text-zinc-600">{formatMinutes(cluster.minutes)}</p></div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-black text-white">{cluster.sessions.length} titles</p>
+                    <p className="text-[9px] font-mono text-zinc-500">{formatMinutes(cluster.minutes)}</p>
+                  </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="flex min-h-32 items-center justify-center rounded-xl sm:rounded-2xl border border-dashed border-zinc-800 bg-black/15 text-center text-xs text-zinc-600">No five-hour binge clusters detected in this range.</div>
+            <div className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/40 text-center text-xs text-zinc-500">
+              No five-hour binge clusters detected in this range.
+            </div>
           )}
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-500/15 bg-gradient-to-br from-amber-500/[0.08] via-zinc-900/50 to-zinc-950 p-3.5 sm:p-6 xl:col-span-5">
-          <div className="absolute -right-12 -top-12 h-36 w-36 rounded-full bg-amber-400/[0.08] blur-3xl" />
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 text-amber-300"><Trophy className="h-4 w-4" /><span className="text-[10px] font-mono font-black uppercase tracking-[0.18em]">Longest single-day marathon</span></div>
-            {behaviorAnalytics.longestDay ? (
-              <>
-                <p className="mt-3 sm:mt-4 text-3xl sm:text-4xl font-black tracking-tight text-white">{formatMinutes(behaviorAnalytics.longestDay.minutes)}</p>
-                <p className="mt-1 text-xs sm:text-sm font-bold text-zinc-300">{behaviorAnalytics.longestDay.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
-                <div className="mt-3 sm:mt-4 flex flex-wrap gap-1.5">
-                  {behaviorAnalytics.longestDay.sessions.slice(0, 5).map(({ item }) => (
-                    <span key={`${item.mediaType}-${item.id}-${item.title}`} className="max-w-full truncate rounded-lg border border-white/10 bg-black/25 px-2 py-1 sm:px-2.5 sm:py-1.5 text-[10px] font-semibold text-zinc-300">{item.title}</span>
-                  ))}
-                </div>
-                <p className="mt-2.5 sm:mt-3 text-[10px] font-mono uppercase tracking-wider text-zinc-600">{behaviorAnalytics.longestDay.sessions.length} titles in one day</p>
-              </>
-            ) : (
-              <p className="mt-5 text-xs text-zinc-600">No marathon data in this range.</p>
-            )}
+        <div className={`${SURFACE_CARD} relative overflow-hidden p-4 sm:p-6 xl:col-span-5`}>
+          <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/35 to-transparent" />
+          <div className="flex items-center gap-2 text-amber-300">
+            <Trophy className="h-4 w-4" />
+            <span className="text-[10px] font-mono font-black uppercase tracking-[0.18em]">Longest single-day marathon</span>
           </div>
+          {behaviorAnalytics.longestDay ? (
+            <>
+              <p className="mt-4 text-4xl font-black tracking-tight text-white">{formatMinutes(behaviorAnalytics.longestDay.minutes)}</p>
+              <p className="mt-1 text-sm font-bold text-zinc-300">{behaviorAnalytics.longestDay.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {behaviorAnalytics.longestDay.sessions.slice(0, 5).map(({ item }) => (
+                  <span key={`${item.mediaType}-${item.id}-${item.title}`} className="max-w-full truncate rounded-lg border border-white/10 bg-black/70 px-2.5 py-1.5 text-[10px] font-semibold text-zinc-200">
+                    {item.title}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-3 text-[10px] font-mono uppercase tracking-wider text-zinc-500">{behaviorAnalytics.longestDay.sessions.length} titles in one day</p>
+            </>
+          ) : (
+            <p className="mt-5 text-xs text-zinc-500">No marathon data in this range.</p>
+          )}
         </div>
       </section>
 
-      <section className="rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-zinc-900/25 p-3.5 sm:p-6">
-        <div className="mb-4 sm:mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <section className={`${SURFACE_CARD} p-4 sm:p-6`}>
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-fuchsia-400">Genre evolution</p>
-            <h2 className="mt-1 text-lg sm:text-xl font-black text-white">How your taste moved</h2>
-            <p className="mt-1 text-[11px] sm:text-xs text-zinc-500">Your dominant genre month by month across the selected range.</p>
+            <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-zinc-400">Genre evolution</p>
+            <h2 className="mt-1 text-xl font-black text-white">How your taste moved</h2>
+            <p className="mt-1 text-xs text-zinc-400">Your dominant genre month by month across the selected range.</p>
           </div>
-          <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-600">{behaviorAnalytics.evolution.length} months mapped</span>
+          <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">{behaviorAnalytics.evolution.length} months mapped</span>
         </div>
         {behaviorAnalytics.evolution.length ? (
-          <div className="-mx-3.5 sm:mx-0 flex snap-x gap-2.5 overflow-x-auto px-3.5 sm:px-0 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="-mx-4 sm:mx-0 flex snap-x gap-2.5 overflow-x-auto px-4 sm:px-0 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {behaviorAnalytics.evolution.map((entry, index) => (
-              <motion.div key={`${entry.month}-${index}`} initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="w-[135px] sm:w-[150px] shrink-0 snap-start rounded-xl sm:rounded-2xl border border-zinc-800/80 bg-black/20 p-3 sm:p-3.5">
-                <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-zinc-600">{entry.month}</p>
-                <p className="mt-2 sm:mt-3 truncate text-sm sm:text-base font-black text-white">{entry.primary}</p>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-violet-500" style={{ width: `${Math.max(8, entry.primaryShare)}%` }} /></div>
-                <p className="mt-2 truncate text-[10px] text-zinc-500">{entry.secondary ? `then ${entry.secondary}` : 'single-genre lead'}</p>
+              <motion.div
+                key={`${entry.month}-${index}`}
+                initial={{ opacity: 0, y: 8 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                className={`${SURFACE_SUB} w-[140px] sm:w-[156px] shrink-0 snap-start p-3.5`}
+              >
+                <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-zinc-500">{entry.month}</p>
+                <p className="mt-3 truncate text-base font-black text-white">{entry.primary}</p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+                  <div className="h-full rounded-full bg-white" style={{ width: `${Math.max(8, entry.primaryShare)}%` }} />
+                </div>
+                <p className="mt-2 truncate text-[10px] text-zinc-400">{entry.secondary ? `then ${entry.secondary}` : 'single-genre lead'}</p>
               </motion.div>
             ))}
           </div>
         ) : (
-          <div className="flex h-28 items-center justify-center text-xs text-zinc-600">Not enough genre history in this range.</div>
+          <div className="flex h-28 items-center justify-center text-xs text-zinc-500">Not enough genre history in this range.</div>
         )}
       </section>
 
-      <section className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12">
-        <div className="rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-zinc-900/30 p-3.5 sm:p-6 lg:col-span-7">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={`${SURFACE_CARD} p-4 sm:p-6 lg:col-span-7`}>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-blue-400">Format momentum</p>
-              <h2 className="mt-1 text-lg sm:text-xl font-black text-white">Film vs series trend</h2>
+              <p className="text-[10px] font-mono font-black uppercase tracking-[0.18em] text-zinc-400">Format momentum</p>
+              <h2 className="mt-1 text-xl font-black text-white">Film vs series trend</h2>
             </div>
-            <span className="rounded-lg border border-zinc-800 bg-black/30 px-2.5 py-1.5 text-[9px] font-mono text-zinc-600">vs previous range</span>
+            <span className={`${SURFACE_SUB} px-2.5 py-1.5 text-[9px] font-mono text-zinc-400`}>vs previous range</span>
           </div>
-          <div className="mt-4 sm:mt-5 h-7 sm:h-8 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-0.5 flex">
-            <motion.div initial={{ width: 0 }} animate={{ width: `${behaviorAnalytics.currentFormat.movieShare}%` }} className="flex h-full items-center justify-end rounded-l-lg bg-gradient-to-r from-blue-500 to-cyan-400 pr-2 text-[9px] font-black text-black">{behaviorAnalytics.currentFormat.movieShare >= 15 ? `${behaviorAnalytics.currentFormat.movieShare}%` : ''}</motion.div>
-            <motion.div initial={{ width: 0 }} animate={{ width: `${behaviorAnalytics.currentFormat.seriesShare}%` }} className="flex h-full items-center rounded-r-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 pl-2 text-[9px] font-black text-white">{behaviorAnalytics.currentFormat.seriesShare >= 15 ? `${behaviorAnalytics.currentFormat.seriesShare}%` : ''}</motion.div>
+          <div className="mt-5 flex h-8 overflow-hidden rounded-xl border border-white/10 bg-black p-0.5">
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${behaviorAnalytics.currentFormat.movieShare}%` }}
+              className="flex h-full items-center justify-end rounded-l-lg bg-white pr-2 text-[9px] font-black text-black"
+            >
+              {behaviorAnalytics.currentFormat.movieShare >= 15 ? `${behaviorAnalytics.currentFormat.movieShare}%` : ''}
+            </motion.div>
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${behaviorAnalytics.currentFormat.seriesShare}%` }}
+              className="flex h-full items-center rounded-r-lg bg-zinc-700 pl-2 text-[9px] font-black text-white"
+            >
+              {behaviorAnalytics.currentFormat.seriesShare >= 15 ? `${behaviorAnalytics.currentFormat.seriesShare}%` : ''}
+            </motion.div>
           </div>
-          <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-2.5 sm:gap-3">
-            <div className="rounded-xl sm:rounded-2xl border border-blue-500/15 bg-blue-500/[0.04] p-3 sm:p-3.5">
-              <div className="flex items-center gap-2"><Film className="h-4 w-4 text-cyan-300" /><span className="text-xs font-black text-white">Films</span></div>
-              <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white">{behaviorAnalytics.currentFormat.movieShare}%</p>
-              <p className={`mt-0.5 sm:mt-1 text-[10px] font-mono font-bold ${behaviorAnalytics.movieDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{behaviorAnalytics.movieDelta >= 0 ? '+' : ''}{behaviorAnalytics.movieDelta} pts vs prior</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className={`${SURFACE_SUB} p-3.5`}>
+              <div className="flex items-center gap-2"><Film className="h-4 w-4 text-white" /><span className="text-xs font-black text-white">Films</span></div>
+              <p className="mt-2 text-2xl font-black text-white">{behaviorAnalytics.currentFormat.movieShare}%</p>
+              <p className={`mt-1 text-[10px] font-mono font-bold ${behaviorAnalytics.movieDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {behaviorAnalytics.movieDelta >= 0 ? '+' : ''}{behaviorAnalytics.movieDelta} pts vs prior
+              </p>
             </div>
-            <div className="rounded-xl sm:rounded-2xl border border-fuchsia-500/15 bg-fuchsia-500/[0.04] p-3 sm:p-3.5">
-              <div className="flex items-center gap-2"><Tv className="h-4 w-4 text-fuchsia-300" /><span className="text-xs font-black text-white">Series</span></div>
-              <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black text-white">{behaviorAnalytics.currentFormat.seriesShare}%</p>
-              <p className={`mt-0.5 sm:mt-1 text-[10px] font-mono font-bold ${behaviorAnalytics.seriesDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{behaviorAnalytics.seriesDelta >= 0 ? '+' : ''}{behaviorAnalytics.seriesDelta} pts vs prior</p>
+            <div className={`${SURFACE_SUB} p-3.5`}>
+              <div className="flex items-center gap-2"><Tv className="h-4 w-4 text-zinc-300" /><span className="text-xs font-black text-white">Series</span></div>
+              <p className="mt-2 text-2xl font-black text-white">{behaviorAnalytics.currentFormat.seriesShare}%</p>
+              <p className={`mt-1 text-[10px] font-mono font-bold ${behaviorAnalytics.seriesDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {behaviorAnalytics.seriesDelta >= 0 ? '+' : ''}{behaviorAnalytics.seriesDelta} pts vs prior
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-zinc-800/80 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-3.5 sm:p-6 lg:col-span-5">
-          <div className="absolute -right-16 -top-16 h-44 w-44 rounded-full bg-indigo-500/[0.08] blur-3xl" />
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 text-indigo-300"><Fingerprint className="h-4 w-4 text-indigo-400" /><span className="text-[10px] font-mono font-black uppercase tracking-[0.18em]">Personal viewing fingerprint</span></div>
-            <h2 className="mt-1.5 sm:mt-2 text-lg sm:text-xl font-black text-white">Your cinema DNA</h2>
-            <div className="mt-3 sm:mt-4 flex flex-wrap gap-1.5 sm:gap-2">
-              {behaviorAnalytics.fingerprint.length ? behaviorAnalytics.fingerprint.map((trait, index) => (
-                <span key={trait} className={`rounded-full border px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] font-black ${index === 0 ? 'border-indigo-400/30 bg-indigo-400/15 text-indigo-200' : 'border-white/10 bg-white/[0.04] text-zinc-300'}`}>{trait}</span>
-              )) : <span className="text-xs text-zinc-600">Log more titles to reveal your viewing fingerprint.</span>}
-            </div>
-            {behaviorAnalytics.averageRating > 0 && <p className="mt-3 sm:mt-4 text-[10px] font-mono text-zinc-600">Average personal rating · <span className="font-black text-zinc-300">{behaviorAnalytics.averageRating.toFixed(1)}/10</span></p>}
+        <div className={`${SURFACE_CARD} relative overflow-hidden p-4 sm:p-6 lg:col-span-5`}>
+          <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+          <div className="flex items-center gap-2 text-zinc-300">
+            <Fingerprint className="h-4 w-4 text-white" />
+            <span className="text-[10px] font-mono font-black uppercase tracking-[0.18em]">Personal viewing fingerprint</span>
           </div>
+          <h2 className="mt-2 text-xl font-black text-white">Your cinema DNA</h2>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {behaviorAnalytics.fingerprint.length ? behaviorAnalytics.fingerprint.map((trait, index) => (
+              <span
+                key={trait}
+                className={`rounded-full border px-3 py-2 text-[10px] font-black ${
+                  index === 0
+                    ? 'border-white/25 bg-white text-black'
+                    : 'border-white/10 bg-black/70 text-zinc-200'
+                }`}
+              >
+                {trait}
+              </span>
+            )) : <span className="text-xs text-zinc-500">Log more titles to reveal your viewing fingerprint.</span>}
+          </div>
+          {behaviorAnalytics.averageRating > 0 && (
+            <p className="mt-4 text-[10px] font-mono text-zinc-500">
+              Average personal rating · <span className="font-black text-white">{behaviorAnalytics.averageRating.toFixed(1)}/10</span>
+            </p>
+          )}
         </div>
       </section>
 
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-[28px] border border-white/10 bg-[radial-gradient(circle_at_10%_0%,rgba(99,102,241,0.18),transparent_30%),radial-gradient(circle_at_100%_80%,rgba(244,63,94,0.12),transparent_32%),linear-gradient(145deg,#111827_0%,#09090b_55%,#111111_100%)] p-3.5 sm:p-6">
+      <section className={`${SURFACE_CARD} relative overflow-hidden p-4 sm:p-6`}>
         <div className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
         <div className="relative z-10">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div className="flex items-center gap-2 text-amber-300"><Trophy className="h-4 w-4" /><span className="text-[10px] font-mono font-black uppercase tracking-[0.2em]">Annual recap</span></div>
-              <h2 className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-black tracking-tight text-white">Your year in cinema</h2>
-              <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-white/45">A share-ready Cinescape recap generated from your watch history.</p>
+              <div className="flex items-center gap-2 text-amber-300">
+                <Trophy className="h-4 w-4" />
+                <span className="text-[10px] font-mono font-black uppercase tracking-[0.2em]">Annual recap</span>
+              </div>
+              <h2 className="mt-2 text-2xl font-black tracking-tight text-white">Your year in cinema</h2>
+              <p className="mt-1 text-xs text-zinc-400">A share-ready Cinescape recap generated from your watch history.</p>
             </div>
             <div className="flex items-center gap-2">
               {availableYears.length > 0 && (
-                <select value={recapYear ?? ''} onChange={(event) => setRecapYear(Number(event.target.value))} className="h-8 sm:h-9 flex-1 sm:flex-initial rounded-xl border border-white/10 bg-black/30 px-2.5 sm:px-3 text-xs font-black text-white outline-none">
-                  {availableYears.map((year) => <option key={year} value={year}>{year}</option>)}
+                <select
+                  value={recapYear ?? ''}
+                  onChange={(event) => setRecapYear(Number(event.target.value))}
+                  className="h-9 flex-1 sm:flex-initial rounded-xl border border-white/15 bg-black px-3 text-xs font-black text-white outline-none"
+                >
+                  {availableYears.map((year) => <option key={year} value={year} className="bg-black text-white">{year}</option>)}
                 </select>
               )}
-              <button type="button" onClick={shareAnnualRecap} disabled={!annualRecap || sharingRecap} className="flex h-8 sm:h-9 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/10 px-3 text-[10px] font-black text-white transition hover:bg-white/15 disabled:opacity-40">
+              <button
+                type="button"
+                onClick={shareAnnualRecap}
+                disabled={!annualRecap || sharingRecap}
+                className="flex h-9 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3 text-[10px] font-black text-white transition hover:bg-white/[0.15] disabled:opacity-40"
+              >
                 {sharingRecap ? <Activity className="h-3.5 w-3.5 animate-pulse" /> : <Share2 className="h-3.5 w-3.5 text-amber-300" />}
                 {sharingRecap ? 'Preparing' : 'Share poster'}
               </button>
@@ -1153,7 +1377,7 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
           </div>
 
           {annualRecap ? (
-            <div className="mt-4 sm:mt-6 grid grid-cols-2 gap-2 sm:gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
               {[
                 ['Hours', `${annualRecap.hours}h`],
                 ['Top genre', annualRecap.topGenre],
@@ -1162,21 +1386,21 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                 ['Longest streak', `${annualRecap.longestStreak}d`],
                 ['Titles', String(annualRecap.sessions)],
               ].map(([label, value]) => (
-                <div key={label} className="min-w-0 rounded-xl sm:rounded-2xl border border-white/10 bg-black/20 p-2.5 sm:p-3.5 backdrop-blur-xl">
-                  <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-white/35">{label}</p>
-                  <p className="mt-1 sm:mt-2 truncate text-sm sm:text-base font-black text-white">{value}</p>
+                <div key={label} className={`${SURFACE_SUB} min-w-0 p-3.5`}>
+                  <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-zinc-500">{label}</p>
+                  <p className="mt-2 truncate text-base font-black text-white">{value}</p>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="mt-4 sm:mt-6 rounded-xl sm:rounded-2xl border border-dashed border-white/10 p-6 sm:p-8 text-center text-xs text-white/35">No annual history available yet.</div>
+            <div className="mt-6 rounded-xl border border-dashed border-white/10 p-8 text-center text-xs text-zinc-500">No annual history available yet.</div>
           )}
         </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-3xl p-6 relative overflow-hidden backdrop-blur-xl">
+          <div className={`${SURFACE_CARD} relative overflow-hidden p-6`}>
             <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mb-4">Volume Allocation</p>
 
             <div className="flex items-baseline gap-1.5 mb-6">
@@ -1184,35 +1408,39 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
               <span className="text-zinc-500 font-mono text-xs uppercase tracking-wider">Aggregate Hours</span>
             </div>
 
-            <div className="w-full h-7 rounded-lg bg-zinc-800 overflow-hidden flex p-0.5 border border-zinc-700/30">
+            <div className="flex h-7 w-full overflow-hidden rounded-lg border border-white/10 bg-black p-0.5">
               {moviePercent > 0 && (
                 <motion.div
-                  initial={{ width: 0 }} animate={{ width: `${moviePercent}%` }} transition={{ duration: 0.8 }}
-                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-l-md flex items-center justify-end pr-2 text-[10px] font-bold text-black"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${moviePercent}%` }}
+                  transition={{ duration: 0.8 }}
+                  className="flex h-full items-center justify-end rounded-l-md bg-white pr-2 text-[10px] font-bold text-black"
                 >
                   {moviePercent >= 15 && `${moviePercent}%`}
                 </motion.div>
               )}
               {tvPercent > 0 && (
                 <motion.div
-                  initial={{ width: 0 }} animate={{ width: `${tvPercent}%` }} transition={{ duration: 0.8, delay: 0.1 }}
-                  className="h-full bg-gradient-to-r from-purple-500 to-pink-500 rounded-r-md flex items-center justify-start pl-2 text-[10px] font-bold text-white"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${tvPercent}%` }}
+                  transition={{ duration: 0.8, delay: 0.1 }}
+                  className="flex h-full items-center justify-start rounded-r-md bg-zinc-700 pl-2 text-[10px] font-bold text-white"
                 >
                   {tvPercent >= 15 && `${tvPercent}%`}
                 </motion.div>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-4 mt-6 pt-4 border-t border-zinc-800/60">
+            <div className="grid grid-cols-2 gap-4 mt-6 pt-4 border-t border-white/[0.08]">
               <div className="flex items-start gap-2.5">
-                <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 mt-1" />
+                <div className="w-2.5 h-2.5 rounded-full bg-white mt-1" />
                 <div>
                   <h4 className="text-sm font-bold text-white">{stats.moviesHours}h <span className="text-xs text-zinc-500 font-normal">({stats.movieCount} films)</span></h4>
                   <p className="text-xs text-zinc-400 font-medium">Feature Length Projections</p>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
-                <div className="w-2.5 h-2.5 rounded-full bg-purple-500 mt-1" />
+                <div className="w-2.5 h-2.5 rounded-full bg-zinc-500 mt-1" />
                 <div>
                   <h4 className="text-sm font-bold text-white">{stats.tvHours}h <span className="text-xs text-zinc-500 font-normal">({stats.tvCount} shows)</span></h4>
                   <p className="text-xs text-zinc-400 font-medium">Serialized Content Units</p>
@@ -1221,21 +1449,22 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
             </div>
           </div>
 
-          <div className="bg-zinc-900/20 border border-zinc-800/60 rounded-3xl p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800/80 mb-4">
+          <div className={`${SURFACE_CARD} p-6`}>
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08] mb-4">
               <div className="flex gap-4">
                 {(['overview', 'genres', 'directors'] as const).map((tab) => (
                   <button
                     key={tab}
+                    type="button"
                     onClick={() => setActiveTab(tab)}
                     className={`text-xs font-mono tracking-wider uppercase pb-1 relative transition-colors ${activeTab === tab ? 'text-white font-bold' : 'text-zinc-500 hover:text-zinc-300'}`}
                   >
                     {tab}
-                    {activeTab === tab && <motion.div layoutId="activeTabUnderline" className="absolute left-0 bottom-0 right-0 h-[2px] bg-indigo-400" />}
+                    {activeTab === tab && <motion.div layoutId="activeTabUnderline" className="absolute left-0 bottom-0 right-0 h-[2px] bg-white" />}
                   </button>
                 ))}
               </div>
-              {loading && <div className="w-2 h-2 rounded-full bg-indigo-500 animate-ping" />}
+              {loading && <div className="w-2 h-2 rounded-full bg-white animate-ping" />}
             </div>
 
             <div className="min-h-[190px]">
@@ -1248,24 +1477,21 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                     <div className="h-[120px] w-full mt-2">
                       {stats.monthlyData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={stats.monthlyData}
-                            margin={{ top: 10, left: 0, right: 0, bottom: 0 }}
-                          >
+                          <BarChart data={stats.monthlyData} margin={{ top: 10, left: 0, right: 0, bottom: 0 }}>
                             <XAxis
                               dataKey="month"
-                              tick={{ fill: '#52525b', fontSize: 10, fontFamily: 'monospace' }}
+                              tick={{ fill: '#71717a', fontSize: 10, fontFamily: 'monospace' }}
                               axisLine={false}
                               tickLine={false}
                               dy={4}
                             />
                             <YAxis hide domain={[0, 'auto']} />
                             <Tooltip
-                              cursor={{ fill: 'rgba(255,255,255,0.02)' }}
+                              cursor={{ fill: 'rgba(255,255,255,0.03)' }}
                               content={({ active, payload }) => {
                                 if (active && payload && payload.length) {
                                   return (
-                                    <div className="bg-zinc-950 px-2.5 py-1 border border-zinc-800 rounded-md text-[11px] font-mono text-white shadow-xl">
+                                    <div className="bg-black px-2.5 py-1 border border-white/15 rounded-md text-[11px] font-mono text-white shadow-xl">
                                       {payload[0].value} logs
                                     </div>
                                   );
@@ -1273,11 +1499,11 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                                 return null;
                               }}
                             />
-                            <Bar dataKey="count" fill="#4338ca" radius={[4, 4, 0, 0]} barSize={14} />
+                            <Bar dataKey="count" fill="#e4e4e7" radius={[4, 4, 0, 0]} barSize={14} />
                           </BarChart>
                         </ResponsiveContainer>
                       ) : (
-                        <div className="h-full flex items-center justify-center text-xs text-zinc-600 font-mono">Insufficient index points</div>
+                        <div className="h-full flex items-center justify-center text-xs text-zinc-500 font-mono">Insufficient index points</div>
                       )}
                     </div>
                   </motion.div>
@@ -1288,14 +1514,15 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                     {stats.genres.map((item, idx) => (
                       <div key={item.name} className="space-y-1">
                         <div className="flex justify-between text-xs font-medium">
-                          <span className="text-zinc-300 font-bold">{item.name}</span>
+                          <span className="text-zinc-200 font-bold">{item.name}</span>
                           <span className="text-zinc-500 font-mono">{item.value} hrs / {item.titles} logs</span>
                         </div>
-                        <div className="w-full h-1 bg-zinc-800/60 rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
                           <motion.div
                             key={item.name}
-                            initial={{ width: 0 }} animate={{ width: `${Math.min(100, (item.value / (stats.totalHours || 1)) * 100)}%` }}
-                            className={`h-full bg-gradient-to-r ${THEME_GRADIENTS[idx % THEME_GRADIENTS.length]}`}
+                            initial={{ width: 0 }}
+                            animate={{ width: `${Math.min(100, (item.value / (stats.totalHours || 1)) * 100)}%` }}
+                            className={`h-full ${GENRE_BAR_COLORS[idx % GENRE_BAR_COLORS.length]}`}
                           />
                         </div>
                       </div>
@@ -1314,34 +1541,33 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                     {stats.directors.length > 0 ? (
                       <ResponsiveContainer width="100%" height="100%">
                         <RadarChart cx="50%" cy="50%" outerRadius="68%" data={stats.directors}>
-                          <PolarGrid stroke="#27272a" strokeWidth={1} />
-                          <PolarAngleAxis
-                            dataKey="name"
-                            tick={{ fill: '#a1a1aa', fontSize: 10, fontWeight: 500 }}
+                          <PolarGrid stroke="rgba(255,255,255,0.12)" strokeWidth={1} />
+                          <PolarAngleAxis dataKey="name" tick={{ fill: '#a1a1aa', fontSize: 10, fontWeight: 500 }} />
+                          <Tooltip
+                            content={({ active, payload }) => {
+                              if (active && payload && payload.length) {
+                                return (
+                                  <div className="bg-black px-3 py-2 border border-white/15 rounded-xl shadow-xl flex flex-col text-left">
+                                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider font-mono">DIRECTOR LOGS</span>
+                                    <span className="text-sm font-extrabold text-white mt-0.5">{payload[0].value} Titles</span>
+                                  </div>
+                                );
+                              }
+                              return null;
+                            }}
                           />
-                          <Tooltip content={({ active, payload }) => {
-                            if (active && payload && payload.length) {
-                              return (
-                                <div className="bg-zinc-950 px-3 py-2 border border-zinc-800 rounded-xl shadow-xl flex flex-col text-left">
-                                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider font-mono">DIRECTOR LOGS</span>
-                                  <span className="text-sm font-extrabold text-white mt-0.5">{payload[0].value} Titles</span>
-                                </div>
-                              );
-                            }
-                            return null;
-                          }} />
                           <Radar
                             name="Directors"
                             dataKey="value"
-                            stroke="#10b981"
-                            fill="#10b981"
-                            fillOpacity={0.12}
-                            dot={{ r: 3, fill: '#10b981', strokeWidth: 1 }}
+                            stroke="#ffffff"
+                            fill="#ffffff"
+                            fillOpacity={0.14}
+                            dot={{ r: 3, fill: '#ffffff', strokeWidth: 1 }}
                           />
                         </RadarChart>
                       </ResponsiveContainer>
                     ) : (
-                      <div className="h-full flex items-center justify-center text-xs text-zinc-600 font-mono">
+                      <div className="h-full flex items-center justify-center text-xs text-zinc-500 font-mono">
                         Awaiting director metadata tracking
                       </div>
                     )}
@@ -1353,15 +1579,16 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
         </div>
 
         <div className="lg:col-span-5 space-y-6">
-          <div className="bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border border-zinc-800 rounded-3xl p-6">
+          <div className={`${SURFACE_CARD} p-6`}>
             <div className="flex items-center justify-between mb-6">
               <div>
                 <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest">Taste Profile</p>
                 <h3 className="text-lg font-bold text-white mt-0.5">Rating Metrics</h3>
               </div>
               {filteredRatedMovies.length > 0 && (
-                <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 font-mono font-bold text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm">
-                  <Star className="w-3 h-3 fill-current" /> {((filteredRatedMovies.reduce((sum, m) => sum + m.rating, 0)) / filteredRatedMovies.length).toFixed(1)} Avg
+                <div className="bg-white/[0.07] border border-white/15 text-white font-mono font-bold text-xs px-2.5 py-1 rounded-lg flex items-center gap-1">
+                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                  {((filteredRatedMovies.reduce((sum, m) => sum + m.rating, 0)) / filteredRatedMovies.length).toFixed(1)} Avg
                 </div>
               )}
             </div>
@@ -1372,21 +1599,15 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
                   <BarChart data={computedRatingData} margin={{ top: 20, right: 0, left: -35, bottom: 0 }}>
                     <XAxis dataKey="range" tick={{ fill: '#71717a', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
                     <YAxis hide />
-                    <Bar dataKey="count" fill="url(#critiqueGrad)" radius={[4, 4, 0, 0]} barSize={34}>
+                    <Bar dataKey="count" fill="#ffffff" radius={[4, 4, 0, 0]} barSize={34}>
                       <LabelList dataKey="count" position="top" offset={6} style={{ fill: '#a1a1aa', fontSize: 10, fontFamily: 'monospace' }} />
                     </Bar>
-                    <defs>
-                      <linearGradient id="critiqueGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#f43f5e" />
-                        <stop offset="100%" stopColor="#be123c" />
-                      </linearGradient>
-                    </defs>
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex flex-col items-center justify-center text-center p-4 border border-dashed border-zinc-800 rounded-2xl bg-zinc-950/40">
-                  <span className="text-xs font-medium text-zinc-500">Evaluation index currently unassigned</span>
-                  <span className="text-[10px] text-zinc-600 max-w-[180px] mt-1">Assign star values within user console to build vectors.</span>
+                <div className="h-full flex flex-col items-center justify-center text-center p-4 border border-dashed border-white/10 rounded-2xl bg-black/50">
+                  <span className="text-xs font-medium text-zinc-400">Evaluation index currently unassigned</span>
+                  <span className="text-[10px] text-zinc-500 max-w-[180px] mt-1">Assign star values within user console to build vectors.</span>
                 </div>
               )}
             </div>
@@ -1397,25 +1618,30 @@ const BingeWatchStats: React.FC<BingeWatchStatsProps> = ({ history, ratedMovies 
 
             <div className="space-y-2">
               {[
-                { label: 'Cinemaphile', target: '10+ Feature Films', current: stats.movieCount, max: 10, color: 'from-blue-500 to-cyan-500' },
-                { label: 'Marathoner', target: '50+ Hours Registered', current: stats.totalHours, max: 50, color: 'from-purple-500 to-pink-500' },
-                { label: 'Elite Critic', target: '5+ Distinct Ratings', current: filteredRatedMovies.length, max: 5, color: 'from-amber-400 to-orange-500' }
+                { label: 'Cinemaphile', target: '10+ Feature Films', current: stats.movieCount, max: 10, bar: 'bg-white' },
+                { label: 'Marathoner', target: '50+ Hours Registered', current: stats.totalHours, max: 50, bar: 'bg-zinc-200' },
+                { label: 'Elite Critic', target: '5+ Distinct Ratings', current: filteredRatedMovies.length, max: 5, bar: 'bg-amber-400' },
               ].map((milestone) => {
                 const isPassed = milestone.current >= milestone.max;
                 return (
-                  <div key={milestone.label} className={`p-3.5 rounded-2xl border transition-all ${isPassed ? 'bg-zinc-900/50 border-zinc-800' : 'bg-zinc-950/20 border-zinc-900/60 opacity-60'}`}>
+                  <div
+                    key={milestone.label}
+                    className={`p-3.5 rounded-2xl border transition-all ${
+                      isPassed ? 'border-white/15 bg-[#09090d]' : 'border-white/[0.06] bg-black/50 opacity-60'
+                    }`}
+                  >
                     <div className="flex items-center justify-between mb-1.5">
                       <div>
                         <h4 className={`text-xs font-bold ${isPassed ? 'text-white' : 'text-zinc-500'}`}>{milestone.label}</h4>
                         <p className="text-[10px] text-zinc-500 font-medium">{milestone.target}</p>
                       </div>
-                      <span className="text-[10px] font-mono text-zinc-400 bg-zinc-800/40 px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-mono text-zinc-300 bg-white/[0.06] border border-white/10 px-2 py-0.5 rounded-md">
                         {milestone.current}/{milestone.max}
                       </span>
                     </div>
-                    <div className="w-full h-1 bg-zinc-800/40 rounded-full overflow-hidden">
+                    <div className="w-full h-1 bg-white/[0.08] rounded-full overflow-hidden">
                       <div
-                        className={`h-full bg-gradient-to-r ${milestone.color}`}
+                        className={`h-full ${milestone.bar}`}
                         style={{ width: `${Math.min(100, (milestone.current / milestone.max) * 100)}%` }}
                       />
                     </div>

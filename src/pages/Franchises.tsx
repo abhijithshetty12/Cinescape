@@ -2,25 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import {
-    ArrowLeft, Bookmark, BookmarkMinus, Check, ChevronRight, Clapperboard, Eye, Tv, Heart, ListChecks, MoreHorizontal, Play, Search, X,
-} from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkMinus, Check, ChevronRight, Clapperboard, Eye, Tv, Heart, ListChecks, MoreHorizontal, Play, Search, X, } from 'lucide-react';
 import { HiStar } from 'react-icons/hi2';
 import { BooksIcon, SparkleIcon } from '@phosphor-icons/react';
 import { TMDB_API_KEY } from '../config/env.ts';
 import { db } from '../config/firebase.ts';
 import { useAuth } from '../context/AuthContext.tsx';
-import {
-    collection as firestoreCollection,
-    deleteDoc,
-    doc,
-    getDocs,
-    onSnapshot,
-    serverTimestamp,
-    setDoc,
-    updateDoc,
-} from 'firebase/firestore';
+import { collection as firestoreCollection, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, } from 'firebase/firestore';
 import { franchisePath, mediaRoutePath, slugify } from '../utils/routes.ts';
+import { getWatchRegion } from '../services/region.ts';
 import {
     FranchiseCollection,
     FranchisePart,
@@ -50,6 +40,60 @@ const formatRuntime = (minutes?: number) => {
     return `${hours ? `${hours}h ` : ''}${mins ? `${mins}m` : ''}`.trim();
 };
 
+type PartProvider = { id: number; name: string; logoPath: string };
+type PartDetails = { runtimeMinutes: number; genres: string[]; providers: PartProvider[] };
+const partDetailsCache = new Map<string, Promise<PartDetails>>();
+
+const fetchPartDetails = (part: FranchisePart): Promise<PartDetails> => {
+    const key = partKey(part);
+    if (!partDetailsCache.has(key)) partDetailsCache.set(key, (async () => {
+        try {
+            const type = partMediaType(part);
+            const response = await fetch(`${API_BASE}/${type}/${part.id}?api_key=${TMDB_API_KEY}&language=en-US&append_to_response=watch/providers`);
+            if (!response.ok) throw new Error('TMDB request failed');
+            const data = await response.json();
+            const region = data?.['watch/providers']?.results?.[getWatchRegion()] || {};
+            const source = region.flatrate || region.free || region.ads || region.rent || [];
+            const seen = new Set<number>();
+            const providers: PartProvider[] = source
+                .filter((provider: any) => {
+                    const providerId = Number(provider.provider_id);
+                    if (!providerId || seen.has(providerId) || !provider.logo_path) return false;
+                    seen.add(providerId);
+                    return true;
+                })
+                .map((provider: any) => ({ id: Number(provider.provider_id), name: provider.provider_name || '', logoPath: provider.logo_path || '' }));
+            return {
+                runtimeMinutes: type === 'movie' ? Number(data.runtime) || 0 : Number(data.episode_run_time?.[0] || data.last_episode_to_air?.runtime) || 0,
+                genres: Array.isArray(data.genres) ? (data.genres as { name?: string }[]).map((genre) => genre.name).filter((name): name is string => Boolean(name)) : [],
+                providers,
+            };
+        } catch {
+            return { runtimeMinutes: Number(part.runtime) || 0, genres: [], providers: [] };
+        }
+    })());
+    return partDetailsCache.get(key)!;
+};
+
+const ProviderRow = ({ providers }: { providers?: PartProvider[] }) => {
+    const items = (providers || []).slice(0, 3);
+    if (!items.length) return <span className="text-[9px] text-zinc-600">No provider</span>;
+    return (
+        <div className="flex items-center gap-1 opacity-100 transition-opacity duration-200 [@media(hover:hover)]:opacity-55 [@media(hover:hover)]:group-hover:opacity-100">
+            {items.map((provider) => (
+                <span key={provider.id} title={provider.name}>
+                    <img
+                        src={`https://image.tmdb.org/t/p/w92${provider.logoPath.startsWith('/') ? provider.logoPath : `/${provider.logoPath}`}`}
+                        alt={provider.name}
+                        className="h-[18px] w-[18px] rounded-[5px] object-cover ring-1 ring-white/10"
+                        loading="lazy"
+                    />
+                </span>
+            ))}
+        </div>
+    );
+};
+
 const storedMediaKey = (data: any, fallbackId?: string) => {
     const fallbackMatch = typeof fallbackId === 'string' ? fallbackId.match(/^(movie|tv)[-_](\d+)$/i) : null;
     const rawId = data?.movieId ?? data?.mediaId ?? data?.id ?? fallbackMatch?.[2];
@@ -75,8 +119,13 @@ const franchisePoster = (collection: FranchiseCollection) => {
 };
 
 const FranchiseMark = ({ className = 'h-7 w-7', iconClassName = 'h-3.5 w-3.5' }: { className?: string; iconClassName?: string }) => (
-    <span className={`inline-flex shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_10px_rgba(0,0,0,0.18)] backdrop-blur-xl backdrop-saturate-150 ${className}`}>
-        <BooksIcon weight="fill" className={iconClassName} />
+    <span className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
+        <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] bg-gradient-to-br from-[#ff4b1f]/[0.25] via-white/[0.05] to-[#ff9068]/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-1px_0_rgba(0,0,0,0.3),0_6px_16px_rgba(255,75,31,0.25)]" />
+        <span aria-hidden="true" className="absolute inset-[1px] rounded-[inherit] bg-gradient-to-br from-[#ff4b1f]/[0.12] via-transparent to-black/[0.3]" />
+        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[45%] rounded-t-[inherit] bg-gradient-to-b from-white/[0.22] via-[#ff9068]/[0.1] to-transparent" />
+        <span aria-hidden="true" className="absolute inset-0 rotate-12 scale-150 rounded-[inherit] bg-gradient-to-tr from-transparent via-[#ff4b1f]/[0.12] to-transparent" />
+        <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[35%] rounded-b-[inherit] bg-gradient-to-t from-[#ff9068]/[0.1] to-transparent" />
+        <BooksIcon weight="fill" color="#ffffff" className={`relative z-10 fill-white text-white drop-shadow-[0_1px_4px_rgba(255,75,31,0.6)] ${iconClassName}`} />
     </span>
 );
 
@@ -159,7 +208,7 @@ const FranchiseProgress = ({ segments }: { segments: { key: string; title: strin
     const firstUnwatched = segments.findIndex((segment) => !segment.watched);
     const marker = firstUnwatched > 0 && firstUnwatched < segments.length ? (firstUnwatched / segments.length) * 100 : null;
     return (
-        <div className="flex items-center gap-3 rounded-full bg-white/[0.07] p-1.5 sm:gap-4 sm:p-2">
+        <div className="flex items-center gap-3 rounded-full border border-white/[0.06] bg-white/[0.06] p-1.5 sm:gap-4 sm:p-2">
             <div className="relative flex h-5 min-w-0 flex-1 items-stretch gap-[2px] overflow-hidden rounded-full sm:h-7">
                 {segments.map((segment) => (
                     <span
@@ -169,7 +218,7 @@ const FranchiseProgress = ({ segments }: { segments: { key: string; title: strin
                     />
                 ))}
                 {marker !== null && (
-                    <span aria-hidden="true" className="pointer-events-none absolute -inset-y-[2px] w-[3px] -translate-x-1/2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.55)]" style={{ left: `${marker}%` }} />
+                    <span aria-hidden="true" className="pointer-events-none absolute -inset-y-[2px] w-[3px] -translate-x-1/2 rounded-full bg-gradient-to-b from-[#ff4b1f] to-[#ff9068] shadow-[0_0_10px_rgba(255,75,31,0.6)]" style={{ left: `${marker}%` }} />
                 )}
             </div>
             <span className="shrink-0 whitespace-nowrap pr-2 text-[11px] font-semibold tabular-nums text-zinc-100 sm:pr-3 sm:text-[13px]">{remaining === 0 ? 'Complete' : `${remaining} left`}</span>
@@ -206,6 +255,7 @@ const Franchises: React.FC = () => {
     const [findText, setFindText] = useState('');
     const [finding, setFinding] = useState(false);
     const [findError, setFindError] = useState('');
+    const [partDetails, setPartDetails] = useState<Record<string, PartDetails>>({});
     const requestRef = useRef(0);
 
     useEffect(() => {
@@ -419,6 +469,21 @@ const Franchises: React.FC = () => {
         });
     }, [orderedParts]);
 
+    useEffect(() => {
+        if (!collection || !orderedParts.length) {
+            setPartDetails({});
+            return;
+        }
+        let active = true;
+        setPartDetails({});
+        void Promise.all(
+            orderedParts.map(async (part) => [partKey(part), await fetchPartDetails(part)] as const),
+        ).then((entries) => {
+            if (active) setPartDetails(Object.fromEntries(entries));
+        });
+        return () => { active = false; };
+    }, [collection, orderedParts]);
+
     const watchedCount = useMemo(
         () => releasedParts.filter((part) => watchedKeys.has(partKey(part))).length,
         [releasedParts, watchedKeys],
@@ -590,7 +655,7 @@ const Franchises: React.FC = () => {
     if (isDetail) {
         if (loading) {
             return (
-                <main className="min-h-[100dvh] bg-[#07080b] px-4 pb-24 pt-28 text-white sm:px-6">
+                <main className="min-h-[100dvh] bg-[#060607] px-4 pb-24 pt-28 text-white sm:px-6">
                     <div className="mx-auto max-w-6xl space-y-5">
                         <div className="media-skeleton h-[260px] rounded-[32px]" />
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -602,7 +667,7 @@ const Franchises: React.FC = () => {
         }
         if (notFound || !collection) {
             return (
-                <main className="flex min-h-[100dvh] items-center justify-center bg-[#07080b] px-4 text-white">
+                <main className="flex min-h-[100dvh] items-center justify-center bg-[#060607] px-4 text-white">
                     <div className="max-w-sm rounded-[28px] border border-white/[0.08] bg-white/[0.03] p-8 text-center backdrop-blur-2xl">
                         <FranchiseMark className="mx-auto h-11 w-11" iconClassName="h-5 w-5" />
                         <h1 className="mt-3 text-lg font-bold">Franchise not found</h1>
@@ -624,7 +689,7 @@ const Franchises: React.FC = () => {
 
         return (
             <>
-                <main className="relative min-h-[100dvh] overflow-x-clip bg-[#07080b] pb-24 text-white">
+                <main className="relative min-h-[100dvh] overflow-x-clip bg-[#060607] pb-24 text-white">
                     <div className="relative h-[330px] w-full overflow-hidden sm:h-[440px]">
                         {backdrop && (
                             <img
@@ -634,13 +699,14 @@ const Franchises: React.FC = () => {
                                 fetchPriority="high"
                             />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#07080b] via-[#07080b]/55 to-[#07080b]/35" />
-                        <div className="absolute inset-0 bg-gradient-to-r from-[#07080b] via-transparent to-transparent" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#060607] via-[#060607]/55 to-[#060607]/35" />
+                        <div className="absolute inset-0 bg-gradient-to-r from-[#060607] via-transparent to-transparent" />
+                        <div className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-gradient-to-br from-[#ff4b1f]/[0.12] via-[#ff9068]/[0.06] to-transparent blur-3xl" />
                         <div className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8">
                             <Link to="/franchises" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/[0.12] bg-black/45 px-3.5 text-[11px] font-semibold text-zinc-200 backdrop-blur-2xl transition hover:bg-black/65 hover:text-white">
                                 <ArrowLeft className="h-3.5 w-3.5" /> All Franchises
                             </Link>
-                            <p className="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-[.22em] text-rose-300/80">
+                            <p className="mt-4 flex items-center gap-2.5 text-[10px] font-black uppercase tracking-[.22em] text-[#ff9068]">
                                 <FranchiseMark /> Franchise / Universe
                             </p>
                             <h1 className="mt-1.5 text-3xl font-bold leading-tight tracking-[-0.035em] text-white sm:text-5xl">{collection.name}</h1>
@@ -656,13 +722,14 @@ const Franchises: React.FC = () => {
                             initial={reduceMotion ? undefined : { opacity: 0, y: 14 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.45, ease: EASE_OUT }}
-                            className="mb-6 rounded-[26px] border border-white/[0.09] bg-white/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_50px_rgba(0,0,0,0.35)] backdrop-blur-3xl sm:p-5"
+                            className="relative mb-6 overflow-hidden rounded-[26px] border border-white/[0.07] bg-zinc-950/60 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_18px_50px_rgba(0,0,0,0.45)] backdrop-blur-3xl sm:p-5"
                         >
+                            <div aria-hidden="true" className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
                             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-3 text-xs font-semibold text-zinc-300 sm:justify-start sm:gap-4">
-                                        <span className="inline-flex items-center gap-2"><SparkleIcon size={14} weight="fill" className="text-amber-300" /> Watch progress</span>
-                                        <span className="text-zinc-400">{watchedCount}/{releasedParts.length} watched</span>
+                                        <span className="inline-flex items-center gap-2"><SparkleIcon size={14} weight="fill" className="text-[#ff9068]" /> Watch progress</span>
+                                        <span className="text-zinc-400 tabular-nums">{watchedCount}/{releasedParts.length} watched</span>
                                     </div>
                                     <div className="mt-3 w-full sm:max-w-[440px]">
                                         <FranchiseProgress segments={orderedParts.map((part) => ({ key: partKey(part), title: partTitle(part), watched: watchedKeys.has(partKey(part)) }))} />
@@ -672,27 +739,29 @@ const Franchises: React.FC = () => {
                                     {nextPart && (
                                         <Link
                                             to={mediaRoutePath(partMediaType(nextPart), nextPart.id)}
-                                            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.09] px-4 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition hover:bg-white/[0.16] active:scale-[0.97]"
+                                            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.12] bg-gradient-to-b from-[#17171a] via-[#0c0c0e] to-[#050506] px-4 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),inset_0_-1px_0_rgba(0,0,0,0.85),0_8px_20px_rgba(0,0,0,0.5)] transition hover:border-white/[0.22] hover:from-[#1e1e22] hover:via-[#101012] hover:to-[#070708] active:scale-[0.97]"
                                         >
-                                            <Play className="h-3.5 w-3.5 fill-current" />
+                                            <Play className="h-3.5 w-3.5 fill-[#ff9068] text-[#ff9068]" />
                                             {watchedCount === 0 ? 'Start with' : 'Continue with'} {partTitle(nextPart)}
                                         </Link>
                                     )}
-                                    <div className="inline-flex rounded-full border border-white/[0.1] bg-black/35 p-1 backdrop-blur-xl">
+                                    <div className="inline-flex rounded-full border border-white/[0.08] bg-[#0b0b0c] p-1 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)]">
                                         {(['release', 'story'] as WatchOrderMode[]).map((option) => (
                                             <button
                                                 key={option}
                                                 type="button"
                                                 onClick={() => setMode(option)}
                                                 aria-pressed={mode === option}
-                                                className={`relative min-h-9 rounded-full px-3.5 text-[11px] font-semibold capitalize transition ${mode === option ? 'text-zinc-950' : 'text-zinc-400 hover:text-white'}`}
+                                                className={`relative min-h-9 rounded-full px-3.5 text-[11px] font-semibold capitalize transition ${mode === option ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
                                             >
                                                 {mode === option && (
                                                     <motion.span
                                                         layoutId="franchise-order-pill"
                                                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                                                        className="absolute inset-0 rounded-full bg-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]"
-                                                    />
+                                                        className="absolute inset-0 overflow-hidden rounded-full border border-white/[0.14] bg-gradient-to-b from-[#3a3a3f] via-[#232326] to-[#161618] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.4),inset_0_-1px_2px_rgba(0,0,0,0.6),0_4px_12px_rgba(0,0,0,0.65)]"
+                                                    >
+                                                        <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-0 h-[45%] rounded-full bg-gradient-to-b from-white/25 to-transparent" />
+                                                    </motion.span>
                                                 )}
                                                 <span className="relative z-10">{option} order</span>
                                             </button>
@@ -828,17 +897,32 @@ const Franchises: React.FC = () => {
                                         </div>
                                         <div className="px-3 pb-3 pt-0.5">
                                             <Link to={mediaRoutePath(partMediaType(part), part.id)} className="block w-full text-left">
-                                                <h2 className="line-clamp-2 min-h-[2.4em] text-xs font-bold leading-snug tracking-tight text-zinc-200 transition group-hover:text-white sm:text-sm">{partTitle(part)}</h2>
+                                                <h2 className="line-clamp-2 text-xs font-bold leading-snug tracking-tight text-zinc-200 transition group-hover:text-white sm:text-sm">{partTitle(part)}</h2>
                                             </Link>
-                                            <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
-                                                <span>{partYear(part)}</span>
-                                                {part.runtime ? (<><span>·</span><span>{formatRuntime(part.runtime)}</span></>) : null}
-                                                {upcoming && (<><span>·</span><span className="text-sky-400">Upcoming</span></>)}
-                                            </div>
-                                            <div className="mt-2 flex flex-wrap gap-1">
-                                                <span className="rounded-md border border-amber-400/15 bg-amber-400/[0.08] px-2 py-0.5 text-[9px] font-bold text-amber-200/90">{mode === 'story' ? `Story ${orderNumber}` : `#${orderNumber}`}</span>
-                                                <span className="rounded-md border border-zinc-800/70 bg-zinc-900 px-2 py-0.5 text-[9px] font-medium text-zinc-500">{partMediaType(part) === 'tv' ? 'Series' : 'Film'}</span>
-                                            </div>
+                                            {(() => {
+                                                const info = partDetails[key];
+                                                const runtime = info?.runtimeMinutes || Number(part.runtime) || 0;
+                                                const genres = info?.genres ?? [];
+                                                return (
+                                                    <>
+                                                        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
+                                                            <span>{partYear(part)}</span>
+                                                            {runtime > 0 && (<><span>·</span><span>{formatRuntime(runtime)}</span></>)}
+                                                            {upcoming && (<><span>·</span><span className="text-sky-400">Upcoming</span></>)}
+                                                        </div>
+                                                        <div className="mt-2 flex min-h-[20px] flex-wrap gap-1">
+                                                            {genres.slice(0, 2).map((genre) => <span key={genre} className="rounded-md border border-zinc-800/70 bg-zinc-900 px-2 py-0.5 text-[9px] font-medium text-zinc-500">{genre}</span>)}
+                                                        </div>
+                                                        <div className="mt-2 flex min-h-[22px] items-center justify-between gap-2">
+                                                            <ProviderRow providers={info?.providers} />
+                                                            <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                                                                {mode === 'release' && <span className="rounded-md border border-[#ff9068]/25 bg-[#ff4b1f]/[0.12] px-2 py-0.5 text-[9px] font-bold text-[#ffb499]">{`#${orderNumber}`}</span>}
+                                                                <span className="rounded-md border border-zinc-800/70 bg-zinc-900 px-2 py-0.5 text-[9px] font-medium text-zinc-500">{partMediaType(part) === 'tv' ? 'Series' : 'Film'}</span>
+                                                            </div>
+                                                        </div>
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     </motion.article>
                                 );
@@ -925,8 +1009,8 @@ const Franchises: React.FC = () => {
     }
 
     return (
-        <main className="relative min-h-[100dvh] overflow-x-clip bg-[#07080b] px-4 pb-24 pt-28 text-white sm:px-6 sm:pt-32">
-            <div className="pointer-events-none absolute left-1/2 top-[-180px] h-[430px] w-[85vw] max-w-5xl -translate-x-1/2 rounded-full bg-rose-500/[0.08] blur-[130px]" />
+        <main className="relative min-h-[100dvh] overflow-x-clip bg-[#060607] px-4 pb-24 pt-28 text-white sm:px-6 sm:pt-32">
+            <div className="pointer-events-none absolute left-1/2 top-[-180px] h-[430px] w-[85vw] max-w-5xl -translate-x-1/2 rounded-full bg-gradient-to-br from-[#ff4b1f]/[0.12] via-[#ff9068]/[0.05] to-transparent blur-[130px]" />
             <div className="relative mx-auto max-w-6xl">
                 <Link to="/home" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 text-[11px] font-semibold text-zinc-300 backdrop-blur-2xl transition hover:bg-white/[0.09] hover:text-white">
                     <ArrowLeft className="h-3.5 w-3.5" /> Home
@@ -938,7 +1022,7 @@ const Franchises: React.FC = () => {
                     className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
                 >
                     <div>
-                        <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[.22em] text-rose-300/80">
+                        <p className="flex items-center gap-2.5 text-[10px] font-black uppercase tracking-[.22em] text-[#ff9068]">
                             <FranchiseMark /> Franchises & Universes
                         </p>
                         <h1 className="mt-1.5 text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">Franchises</h1>
@@ -961,7 +1045,7 @@ const Franchises: React.FC = () => {
                         </button>
                     </form>
                 </motion.header>
-                {findError && <p className="mt-2 text-xs font-medium text-amber-300">{findError}</p>}
+                {findError && <p className="mt-2 text-xs font-medium text-[#ffb499]">{findError}</p>}
 
                 {popularLoading ? (
                     <div className="mt-8">
@@ -1089,7 +1173,7 @@ const Franchises: React.FC = () => {
 
                 {!popularLoading && popular.length === 0 && (
                     <div className="mt-10 rounded-[28px] border border-white/[0.08] bg-white/[0.025] p-10 text-center">
-                        <SparkleIcon size={26} weight="duotone" className="mx-auto text-zinc-600" />
+                        <SparkleIcon size={26} weight="duotone" className="mx-auto text-[#ff9068]/70" />
                         <h2 className="mt-3 text-sm font-bold text-white">Franchises could not load</h2>
                         <p className="mt-1 text-xs text-zinc-500">Check your connection and try again.</p>
                     </div>

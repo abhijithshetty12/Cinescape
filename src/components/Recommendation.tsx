@@ -1,7 +1,12 @@
 import { TMDB_API_KEY } from '../config/env.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { motion } from "framer-motion";
+import { useAuth } from "../context/AuthContext.tsx";
+import { db } from "../config/firebase.ts";
+import { mediaRoutePath } from "../utils/routes.ts";
 import { Film, Gem, RefreshCw, Star, Tv } from "lucide-react";
 import {
   buildTasteProfile,
@@ -1006,6 +1011,106 @@ export const RecommendationSection = ({
         )}
       </div>
     </motion.div>
+  );
+};
+
+const POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500/";
+
+export const UserRecommendations = ({ className = "" }: { className?: string }) => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [favouriteTalents, setFavouriteTalents] = useState<FavouriteTalent[]>([]);
+  const [ratedMovies, setRatedMovies] = useState<RatedMovie[]>([]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    const unsubs = [
+      onSnapshot(collection(db, `users/${uid}/watchlist`), (snap) => {
+        setWatchlist(
+          snap.docs.map((d) => ({
+            id: d.data().movieId?.toString(),
+            title: d.data().title,
+            posterPath: `${POSTER_BASE_URL}${d.data().posterPath}`,
+            mediaType: d.data().mediaType || "movie",
+          })),
+        );
+      }),
+      onSnapshot(collection(db, `users/${uid}/ratings`), (snap) => {
+        const seen = new Map<string, RatedMovie>();
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          if (!seen.has(data.title)) {
+            seen.set(data.title, {
+              id: d.id,
+              title: data.title,
+              posterPath: `${POSTER_BASE_URL}${data.posterPath}`,
+              rating: data.rating,
+              mediaType: data.mediaType || "movie",
+            });
+          }
+        });
+        setRatedMovies(Array.from(seen.values()));
+      }),
+      onSnapshot(
+        query(
+          collection(db, `users/${uid}/history`),
+          orderBy("watchedDate", "desc"),
+        ),
+        (snap) => {
+          setHistory(
+            snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: data.movieId?.toString(),
+                title: data.title ?? data.name ?? "",
+                posterPath: `${POSTER_BASE_URL}${data.posterPath}`,
+                mediaType: data.mediaType || "movie",
+                genres: data.genres ?? [],
+                watchedDate: data.watchedDate ?? new Date().toISOString(),
+              };
+            }),
+          );
+        },
+      ),
+      onSnapshot(
+        collection(db, `users/${uid}/favouriteTalents`),
+        (snap) => {
+          const seen = new Map<string, FavouriteTalent>();
+          snap.docs.forEach((d) => {
+            const data = d.data();
+            const id = data.talentId ?? data.id;
+            if (id && data.name && !seen.has(id)) {
+              seen.set(id, {
+                id,
+                name: data.name,
+                profilePath: data.profile_path
+                  ? `${POSTER_BASE_URL}${data.profile_path}`
+                  : data.profilePath
+                    ? `${POSTER_BASE_URL}${data.profilePath}`
+                    : "",
+              });
+            }
+          });
+          setFavouriteTalents(Array.from(seen.values()));
+        },
+      ),
+    ];
+    return () => unsubs.forEach((unsub) => unsub());
+  }, [user?.uid]);
+
+  return (
+    <div className={className}>
+      <RecommendationSection
+        watchlist={watchlist}
+        history={history}
+        favouriteTalents={favouriteTalents}
+        ratedMovies={ratedMovies}
+        onMediaClick={(id, mediaType) => navigate(mediaRoutePath(mediaType, id))}
+      />
+    </div>
   );
 };
 

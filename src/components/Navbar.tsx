@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, Menu, X, Compass, Users, Heart, Award, Clapperboard, User, Loader2, AlertCircle, SearchX, ListPlus, ListChecks, LogOut, Settings, ChevronRight, Film, Eye, Bookmark, BookmarkCheck, Check, Activity, Keyboard } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { getAmbientSnapshot, subscribeAmbient, type AmbientState } from './AmbientBackground.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { db } from '../config/firebase.ts';
 import { getAuth, signOut } from 'firebase/auth';
@@ -75,6 +76,12 @@ const Navbar: React.FC = () => {
   const profileRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef(0);
   const reduceMotion = useReducedMotion();
+  const [ambient, setAmbient] = useState<AmbientState | null>(null);
+
+  useEffect(() => {
+    setAmbient(getAmbientSnapshot());
+    return subscribeAmbient(setAmbient);
+  }, []);
 
   useEffect(() => {
     if (!user?.uid) { setPhotoUrl(null); setProfileName(''); setAvatarMode('initial'); return; }
@@ -637,6 +644,28 @@ const Navbar: React.FC = () => {
   return (
     <>
       <nav className="pointer-events-none fixed inset-x-0 top-0 z-[80] w-full border-0 bg-black/45 pt-safe text-white backdrop-blur-2xl backdrop-saturate-150">
+        {ambient?.src && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+            <motion.img
+              key={ambient.src}
+              src={ambient.src}
+              alt=""
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.6 }}
+              transition={{ duration: 0.8, ease: 'easeOut' }}
+              className="absolute inset-0 h-full w-full scale-110 object-cover blur-[60px] saturate-[1.75] brightness-[0.78]"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background: ambient.palette
+                  ? `linear-gradient(90deg, hsl(${ambient.palette.primary} / 0.45), transparent 45%, hsl(${ambient.palette.secondary} / 0.4))`
+                  : 'linear-gradient(180deg, rgba(5,6,8,0.35), rgba(5,6,8,0.55))',
+              }}
+            />
+            <div className="absolute inset-0 bg-black/25" />
+          </div>
+        )}
         <div className="pointer-events-auto relative mx-auto flex h-[62px] max-w-[1500px] items-center gap-2 px-3 sm:px-6 lg:h-[76px]">
           <Link to="/home" onClick={closePanels} aria-label="Cinescape home" className="flex shrink-0 items-center gap-2 rounded-xl py-1.5">
             <img src="/Cinescape_Logo.svg" alt="" className="h-8 w-8 object-contain drop-shadow-[0_0_12px_rgba(239,68,68,0.6)]" />

@@ -14,6 +14,7 @@ import { where } from 'firebase/firestore';
 import { collection, addDoc, query, setDoc, doc, getDocs, deleteDoc, updateDoc, onSnapshot, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen.ts';
 import Toast from '../components/Toast.tsx';
+import AmbientBackground from '../components/AmbientBackground.tsx';
 import Loading from '../components/Loading.tsx';
 import * as htmlToImage from 'html-to-image';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -1423,7 +1424,7 @@ const ProgressiveImage = ({
   const [loaded, setLoaded] = useState(false);
   return (
     <div className={`relative overflow-hidden ${wrapperClassName}`}>
-      {lowSrc && <img src={lowSrc} alt="" aria-hidden="true" className={`absolute inset-0 h-full w-full scale-105 object-cover blur-xl transition-opacity duration-500 ${loaded ? 'opacity-0' : 'opacity-70'}`} />}
+      {lowSrc && <img src={lowSrc} alt="" aria-hidden="true" decoding="async" className={`absolute inset-0 h-full w-full scale-105 object-cover blur-md saturate-[1.08] transition-opacity duration-700 ${loaded ? 'opacity-0' : 'opacity-100'}`} />}
       <img
         src={src}
         alt={alt}
@@ -2856,6 +2857,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   const [sortOption, setSortOption] = useState('mostHelpful');
   const [isInWatchlist, setIsInWatchlist] = useState(false);
   const [heroBackdropUrl, setHeroBackdropUrl] = useState<string | null>(null);
+  const [loadedBackdropSrc, setLoadedBackdropSrc] = useState<string | null>(null);
   const [artworkEditor, setArtworkEditor] = useState(false);
   const [artworkTab, setArtworkTab] = useState<'poster' | 'backdrop'>('poster');
   const [artworkOverrides, setArtworkOverrides] = useState<{ poster?: string; backdrop?: string }>({});
@@ -3153,10 +3155,9 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
           || 'NR';
         const backdrops: { file_path: string }[] = data.images?.backdrops ?? [];
 
-        if (backdrops.length > 0) {
-          setHeroBackdropUrl(
-            `https://image.tmdb.org/t/p/original/${backdrops[Math.floor(Math.random() * backdrops.length)].file_path}`,
-          );
+        const heroBackdropPath = data.backdrop_path || (backdrops.length > 0 ? backdrops[Math.floor(Math.random() * backdrops.length)].file_path : null);
+        if (heroBackdropPath) {
+          setHeroBackdropUrl(`https://image.tmdb.org/t/p/w1280${heroBackdropPath}`);
         }
 
         setCrew(data.credits?.crew ?? []);
@@ -3764,8 +3765,13 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   const episodeCountLabel = showDetails.number_of_episodes ? `${showDetails.number_of_episodes.toLocaleString()} episodes` : 'N/A';
   const posterPath = artworkOverrides.poster || showDetails.poster_path;
   const backdropPath = artworkOverrides.backdrop || showDetails.backdrop_path || null;
-  const posterUrl = `https://image.tmdb.org/t/p/w780${posterPath}`;
-  const heroBackdrop = artworkOverrides.backdrop ? `https://image.tmdb.org/t/p/original${artworkOverrides.backdrop}` : (heroBackdropUrl ?? posterUrl);
+  const posterUrl = `https://image.tmdb.org/t/p/w500${posterPath}`;
+  const posterLowUrl = `https://image.tmdb.org/t/p/w342${posterPath}`;
+  const heroBackdrop = artworkOverrides.backdrop ? `https://image.tmdb.org/t/p/w1280${artworkOverrides.backdrop}` : (heroBackdropUrl ?? posterUrl);
+  const heroBackdropLoaded = loadedBackdropSrc === heroBackdrop;
+  const navBackdropSrc = backdropPath
+    ? (/^https?:/i.test(backdropPath) ? backdropPath : `https://image.tmdb.org/t/p/w780${backdropPath}`)
+    : heroBackdropUrl ? heroBackdropUrl.replace('/w1280/', '/w780/') : null;
 
   const genres = showDetails.genres ?? [];
   const segments = genres.map((genre) => ({
@@ -3828,7 +3834,8 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
   });
 
   return (
-    <div className="bg-black text-white min-h-[100dvh]">
+    <div className="relative isolate min-h-[100dvh] overflow-x-clip bg-[#040405] text-white">
+      <AmbientBackground src={posterPath ? `https://image.tmdb.org/t/p/w342${posterPath}` : null} seed={showDetails.name} backdropSrc={navBackdropSrc} />
       <Toast
         message={toast.message}
         type={toast.type}
@@ -4053,15 +4060,26 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
       )}
 
       <div id="overview" className="relative min-h-[70vh] md:min-h-[85vh] flex items-end overflow-hidden">
-        <div className="absolute inset-0">
+        <div
+          className="absolute inset-0"
+          style={{ WebkitMaskImage: 'linear-gradient(to bottom, #000 48%, transparent 96%)', maskImage: 'linear-gradient(to bottom, #000 48%, transparent 96%)' }}
+        >
           <div
-            className="absolute -inset-8 scale-110 bg-cover bg-center opacity-90 blur-[24px] saturate-[1.12] transition-all duration-1000 sm:blur-[20px] md:blur-[14px] lg:blur-[10px]"
-            style={{ backgroundImage: `url(${heroBackdrop})` }}
+            className="absolute inset-0 scale-110 bg-cover bg-center opacity-90 blur-[24px] saturate-[1.12] transition-all duration-1000 sm:blur-[20px] md:blur-[14px] lg:blur-[10px]"
+            style={{ backgroundImage: `url(${posterLowUrl})` }}
+          />
+          <img
+            key={heroBackdrop}
+            src={heroBackdrop}
+            alt=""
+            aria-hidden="true"
+            onLoad={() => setLoadedBackdropSrc(heroBackdrop)}
+            className={`absolute inset-0 h-full w-full scale-110 object-cover blur-[24px] saturate-[1.12] transition-opacity duration-1000 sm:blur-[20px] md:blur-[14px] lg:blur-[10px] ${heroBackdropLoaded ? 'opacity-90' : 'opacity-0'}`}
           />
           <div className="absolute inset-0 bg-black/10" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/62 to-black/10" />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-transparent to-black/70" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/80" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-transparent to-black/35" />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/20" />
           <div
             className="absolute inset-0 opacity-20 mix-blend-overlay"
             style={{
@@ -4088,7 +4106,7 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                   {showDetails.poster_path ? (
                     <ProgressiveImage
                       src={posterUrl}
-                      lowSrc={`https://image.tmdb.org/t/p/w92${showDetails.poster_path}`}
+                      lowSrc={posterLowUrl}
                       alt={showDetails.name}
                       eager
                       wrapperClassName="w-40 h-56 sm:w-52 sm:h-72 md:w-56 md:h-80 lg:w-64 lg:h-96 rounded-lg"
@@ -5270,6 +5288,20 @@ const TvDetails = ({ routeId }: { routeId?: string }) => {
                     vertical
                   />
                 </div>
+
+                <a
+                  href={embedUrls.streamrip}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.09] bg-zinc-900/60 px-3.5 py-2 text-[11px] font-semibold text-white backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)] transition-all duration-200 hover:bg-white/[0.08] active:scale-[0.98]"
+                >
+                  <Download className="h-3.5 w-3.5 text-emerald-300" />
+                  Download S{currentSeason} E{currentEpisode}
+                  <ExternalLink className="h-3 w-3 text-zinc-500" />
+                </a>
+                <p className="mt-2 text-[10px] leading-relaxed text-[#7D8798]">
+                  Opens StreamRip in a new tab. VidRift also has a download button inside the player.
+                </p>
               </div>
             </div>
 

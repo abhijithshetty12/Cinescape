@@ -24,7 +24,6 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    scroll-behavior: smooth;
     background-color: #000;
   }
 
@@ -41,6 +40,12 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -71,6 +76,27 @@
   label {
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+  }
+
+  button,
+  a,
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='radio'] {
+    transition: scale 180ms var(--ease-smooth);
+  }
+
+  button:not(:disabled):active,
+  [role='button']:active,
+  [role='tab']:active,
+  [role='menuitem']:active,
+  [role='radio']:not(:disabled):active {
+    scale: 0.96;
+  }
+
+  a:active {
+    scale: 0.985;
   }
 
   button,
@@ -498,6 +524,15 @@
   .press-sm:active,
   .btn-capsule:active {
     transform: none;
+  }
+
+  button:active,
+  a:active,
+  [role='button']:active,
+  [role='tab']:active,
+  [role='menuitem']:active,
+  [role='radio']:active {
+    scale: none;
   }
 }
 

@@ -3,7 +3,10 @@ import { mediaLabel } from '../constants/terminology.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, BookmarkPlus, Building2, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Compass, Film, Grid3X3, Heart, Info, Languages, List, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sparkles, Star, Timer, Trash2, Tv, User, Users, X } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Bookmark, BookmarkMinus, BookmarkPlus, Building2, Calendar, CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Compass, Film, Heart, Info, Languages, ListChecks, Loader2, MoreHorizontal, Music, PenTool, Play, RefreshCw, Search, SlidersHorizontal, Sparkles, Star, Timer, Trash2, Tv, User, X } from 'lucide-react';
+import { HiMagnifyingGlass, HiOutlineBuildingOffice2, HiOutlineListBullet, HiOutlineSquares2X2, HiOutlineTv, HiOutlineUser, HiOutlineUsers } from 'react-icons/hi2';
+import { CaretRightIcon, ClockCounterClockwiseIcon, CompassIcon, SparkleIcon, TrendUpIcon } from '@phosphor-icons/react';
+import { Filter as IconsaxFilter } from 'iconsax-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -106,13 +109,15 @@ const EXPLORE_GENRES = [
   { id: 10749, label: 'Romance' },
 ];
 
-const TAB_CONFIG: { key: TabType; label: string; shortLabel: string; icon: React.ElementType }[] = [
-  { key: 'all', label: 'All', shortLabel: 'All', icon: Film },
-  { key: 'movies', label: mediaLabel('movie', true), shortLabel: mediaLabel('movie', true), icon: Clapperboard },
-  { key: 'tv', label: mediaLabel('tv', true), shortLabel: mediaLabel('tv', true), icon: Tv },
-  { key: 'talents', label: mediaLabel('person', true), shortLabel: mediaLabel('person', true), icon: User },
-  { key: 'companies', label: 'Studios', shortLabel: 'Studios', icon: Building2 },
-  { key: 'members', label: 'Members', shortLabel: 'Members', icon: Users },
+const GENRE_DOTS = ['bg-orange-400', 'bg-amber-300', 'bg-rose-400', 'bg-violet-400', 'bg-sky-400', 'bg-emerald-400', 'bg-red-500', 'bg-fuchsia-400'];
+
+const TAB_CONFIG: { key: TabType; label: string; shortLabel: string; icon: React.ElementType; accent: string }[] = [
+  { key: 'all', label: 'All', shortLabel: 'All', icon: HiOutlineSquares2X2, accent: '45 93% 58%' },
+  { key: 'movies', label: mediaLabel('movie', true), shortLabel: mediaLabel('movie', true), icon: Clapperboard, accent: '0 84% 60%' },
+  { key: 'tv', label: mediaLabel('tv', true), shortLabel: mediaLabel('tv', true), icon: HiOutlineTv, accent: '212 100% 62%' },
+  { key: 'talents', label: mediaLabel('person', true), shortLabel: mediaLabel('person', true), icon: HiOutlineUser, accent: '28 96% 58%' },
+  { key: 'companies', label: 'Studios', shortLabel: 'Studios', icon: HiOutlineBuildingOffice2, accent: '270 91% 65%' },
+  { key: 'members', label: 'Members', shortLabel: 'Members', icon: HiOutlineUsers, accent: '152 69% 53%' },
 ];
 
 const RUNTIME_OPTIONS: FilterOption[] = [
@@ -368,6 +373,92 @@ const levenshtein = (a: string, b: string) => {
   return matrix[left.length][right.length];
 };
 
+type ThemeTokens = { accent: string; accent2: string };
+
+const FALLBACK_THEME: ThemeTokens = { accent: '26 92% 62%', accent2: '348 76% 56%' };
+
+const themeFromSeed = (seed: string): ThemeTokens => {
+  const clean = seed.trim().toLowerCase();
+  if (!clean || clean === 'discover') return FALLBACK_THEME;
+  let hash = 0;
+  for (let index = 0; index < clean.length; index += 1) hash = (hash * 31 + clean.charCodeAt(index)) % 360;
+  const hue = (hash + 18) % 360;
+  return { accent: `${hue} 74% 64%`, accent2: `${(hue + 34) % 360} 68% 56%` };
+};
+
+const rgbToHsl = (red: number, green: number, blue: number) => {
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const light = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l: light };
+  const delta = max - min;
+  const saturation = light > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  let hue = 0;
+  if (max === red) hue = (green - blue) / delta + (green < blue ? 6 : 0);
+  else if (max === green) hue = (blue - red) / delta + 2;
+  else hue = (red - green) / delta + 4;
+  return { h: hue * 60, s: saturation, l: light };
+};
+
+const themeFromImage = (src: string) => new Promise<ThemeTokens | null>((resolve) => {
+  if (!src || typeof document === 'undefined') {
+    resolve(null);
+    return;
+  }
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.decoding = 'async';
+  image.onload = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 40;
+      canvas.height = 24;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        resolve(null);
+        return;
+      }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let weight = 0;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        const r = data[index] / 255;
+        const g = data[index + 1] / 255;
+        const b = data[index + 2] / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const light = (max + min) / 2;
+        if (light < 0.08 || light > 0.94) continue;
+        const saturation = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
+        const score = (0.25 + saturation) * (1 - Math.abs(light - 0.5));
+        weight += score;
+        red += r * score;
+        green += g * score;
+        blue += b * score;
+      }
+      if (!weight) {
+        resolve(null);
+        return;
+      }
+      const { h, s, l } = rgbToHsl(red / weight, green / weight, blue / weight);
+      const hue = Math.round(((h % 360) + 360) % 360);
+      const saturation = Math.round(Math.min(0.86, Math.max(0.58, s)) * 100);
+      const lightness = Math.round(Math.min(0.64, Math.max(0.54, l)) * 100);
+      resolve({
+        accent: `${hue} ${saturation}% ${lightness}%`,
+        accent2: `${(hue + 32) % 360} ${Math.max(48, saturation - 16)}% ${Math.max(44, lightness - 12)}%`,
+      });
+    } catch {
+      resolve(null);
+    }
+  };
+  image.onerror = () => resolve(null);
+  image.src = src;
+});
+
 const ResultImage = ({ item, className = '' }: { item: SearchResult; className?: string }) => (
   <PosterImage
     src={imageUrl(item, 'w500')}
@@ -375,21 +466,27 @@ const ResultImage = ({ item, className = '' }: { item: SearchResult; className?:
     alt={getTitle(item)}
     fallbackLabel="No image"
     className={className}
-    imageClassName="transition-transform duration-500 ease-out group-hover:scale-[1.025]"
+    imageClassName="transition-transform duration-[900ms] ease-smooth group-hover:scale-[1.06]"
   />
 );
 
 const MediaTypeBadge = ({ type }: { type: string }) => (
-  <span className="inline-flex h-5 w-5 items-center justify-center rounded-md sm:h-6 sm:w-6 sm:rounded-lg border border-white/[0.10] bg-zinc-950/45 text-white shadow-[0_5px_16px_rgba(0,0,0,.36),inset_0_1px_0_rgba(255,255,255,.08)] backdrop-blur-2xl backdrop-saturate-150 sm:border-white/[0.12] sm:bg-black/65 sm:shadow-lg sm:backdrop-blur-xl" aria-label={type === 'tv' ? 'Series' : 'Film'}>
-    {type === 'tv' ? <Tv className="h-3 w-3 text-cyan-300 sm:h-3.5 sm:w-3.5" /> : <Clapperboard className="h-3 w-3 text-red-400 sm:h-3.5 sm:w-3.5" />}
+  <span
+    aria-label={type === 'tv' ? 'Series' : 'Film'}
+    className="pointer-events-none inline-flex items-center justify-center rounded-lg border border-white/10 bg-black/70 p-1.5 shadow-lg backdrop-blur-md"
+  >
+    {type === 'tv' ? <Tv className="h-3 w-3 text-cyan-300" /> : <Clapperboard className="h-3 w-3 text-red-500" />}
   </span>
 );
 
 const TmdbRatingBadge = ({ rating }: { rating?: number }) => {
   if (!rating || rating <= 0) return null;
   return (
-    <span className="inline-flex h-5 items-center gap-0.5 rounded-md sm:h-6 sm:gap-1 sm:rounded-lg border border-white/[0.10] bg-zinc-950/45 px-1.5 text-[8px] font-black sm:px-2 sm:text-[9px] text-white shadow-[0_5px_16px_rgba(0,0,0,.36),inset_0_1px_0_rgba(255,255,255,.08)] backdrop-blur-2xl backdrop-saturate-150 sm:border-white/[0.12] sm:bg-black/65 sm:shadow-lg sm:backdrop-blur-xl" aria-label={`TMDB rating ${rating.toFixed(1)}`}>
-      <Star className="h-2.5 w-2.5 fill-amber-300 text-amber-300 sm:h-3 sm:w-3" />
+    <span
+      aria-label={`TMDB rating ${rating.toFixed(1)}`}
+      className="pointer-events-none inline-flex items-center gap-1 rounded-lg border border-white/10 bg-black/70 px-2 py-1 text-[10px] font-black tabular-nums text-white shadow-lg backdrop-blur-md"
+    >
+      <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
       {rating.toFixed(1)}
     </span>
   );
@@ -398,7 +495,11 @@ const TmdbRatingBadge = ({ rating }: { rating?: number }) => {
 const UserRatingBadge = ({ rating }: { rating?: number }) => {
   if (rating === undefined || !Number.isFinite(rating)) return null;
   return (
-    <span className="flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-black bg-gradient-to-b from-amber-400 to-orange-700 px-1.5 text-[9px] font-black leading-none text-white shadow-[0_2px_7px_rgba(245,158,11,0.32)]" title={`Your rating: ${rating.toFixed(1)}`} aria-label={`Your rating ${rating.toFixed(1)}`}>
+    <span
+      title={`Your rating: ${rating.toFixed(1)}`}
+      aria-label={`Your rating ${rating.toFixed(1)}`}
+      className="pointer-events-none flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-black bg-gradient-to-b from-amber-400 to-orange-700 px-1.5 text-[9px] font-black leading-none tabular-nums text-white shadow-[0_2px_7px_rgba(245,158,11,0.3)]"
+    >
       {rating.toFixed(1)}
     </span>
   );
@@ -407,24 +508,24 @@ const UserRatingBadge = ({ rating }: { rating?: number }) => {
 const MiniStatusCluster = ({ favorite, watched, inMyList, inWatchlist }: { favorite: boolean; watched: boolean; inMyList: boolean; inWatchlist: boolean }) => {
   if (!favorite && !watched && !inMyList && !inWatchlist) return null;
   return (
-    <div className="flex items-center -space-x-1.5" aria-label="Library status">
+    <div aria-label="Library status" className="flex items-center -space-x-1.5">
       {favorite && (
-        <span className="relative z-[5] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-red-500 to-red-600 text-white shadow-[0_2px_8px_rgba(239,68,68,0.34)]" title="Favorite" aria-label="Favorite">
+        <span className="relative z-[5] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-red-500 to-red-600 text-white shadow-[0_2px_8px_rgba(239,68,68,0.34),inset_0_1px_1px_rgba(255,255,255,0.3)]" title="Favorite" aria-label="Favorite">
           <Heart className="h-2.5 w-2.5 fill-current stroke-[2.6]" />
         </span>
       )}
       {inMyList && (
-        <span className="relative z-[4] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-fuchsia-500 to-violet-700 text-white shadow-[0_2px_8px_rgba(168,85,247,0.3)]" title="In My List" aria-label="In My List">
+        <span className="relative z-[4] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-fuchsia-500 to-violet-700 text-white shadow-[0_2px_8px_rgba(168,85,247,0.3),inset_0_1px_1px_rgba(255,255,255,0.3)]" title="In My List" aria-label="In My List">
           <ListChecks className="h-2.5 w-2.5 stroke-[2.8]" />
         </span>
       )}
       {inWatchlist && (
-        <span className="relative z-[3] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-[0_2px_8px_rgba(59,130,246,0.3)]" title="In Watchlist" aria-label="In Watchlist">
+        <span className="relative z-[3] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-[0_2px_8px_rgba(59,130,246,0.3),inset_0_1px_1px_rgba(255,255,255,0.3)]" title="In Watchlist" aria-label="In Watchlist">
           <Bookmark className="h-2.5 w-2.5 fill-current stroke-[2.5]" />
         </span>
       )}
       {watched && (
-        <span className="relative z-[2] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-[0_2px_8px_rgba(16,185,129,0.3)]" title="Watched" aria-label="Watched">
+        <span className="relative z-[2] flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-black bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-[0_2px_8px_rgba(16,185,129,0.3),inset_0_1px_1px_rgba(255,255,255,0.3)]" title="Watched" aria-label="Watched">
           <Check className="h-2.5 w-2.5 stroke-[3.4]" />
         </span>
       )}
@@ -435,7 +536,10 @@ const MiniStatusCluster = ({ favorite, watched, inMyList, inWatchlist }: { favor
 const ProviderStrip = ({ providers, compact = false }: { providers: ProviderInfo[]; compact?: boolean }) => {
   if (!providers.length) return null;
   return (
-    <div className={`flex items-center ${compact ? 'gap-1' : 'gap-1.5'} transition-opacity duration-200 lg:opacity-45 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100`} aria-label="Streaming providers">
+    <div
+      aria-label="Streaming providers"
+      className={`flex items-center ${compact ? 'gap-1' : 'gap-1.5'} transition-opacity duration-300 ease-smooth lg:opacity-60 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100`}
+    >
       {providers.slice(0, 3).map((provider) => (
         <img
           key={provider.id}
@@ -443,7 +547,7 @@ const ProviderStrip = ({ providers, compact = false }: { providers: ProviderInfo
           alt={provider.name}
           title={provider.name}
           loading="lazy"
-          className={`${compact ? 'h-5 w-5 rounded-[6px]' : 'h-6 w-6 rounded-[7px]'} border border-white/[0.08] bg-zinc-900 object-cover shadow-sm`}
+          className={`${compact ? 'h-6 w-6 rounded-lg' : 'h-7 w-7 rounded-lg'} border border-white/[0.1] bg-zinc-900 object-cover shadow-sm`}
         />
       ))}
     </div>
@@ -452,7 +556,7 @@ const ProviderStrip = ({ providers, compact = false }: { providers: ProviderInfo
 
 const FilterPills = ({ label, icon, options, value, onChange }: { label: string; icon: React.ReactNode; options: FilterOption[]; value: string; onChange: (value: string) => void }) => (
   <div>
-    <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-zinc-500">{icon}{label}</p>
+    <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.12em] text-white/45">{icon}{label}</p>
     <div className="flex flex-wrap gap-1.5">
       {options.map((option) => {
         const active = option.value === value;
@@ -462,7 +566,7 @@ const FilterPills = ({ label, icon, options, value, onChange }: { label: string;
             type="button"
             onClick={() => onChange(option.value)}
             aria-pressed={active}
-            className={`min-h-9 rounded-full border px-3 text-[10px] font-semibold transition active:scale-[0.97] ${active ? 'border-white/30 bg-white text-zinc-950 shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]' : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white'}`}
+            className={`min-h-10 rounded-full border px-3.5 text-[12px] font-medium transition duration-300 ease-smooth active:scale-[0.97] ${active ? 'border-transparent bg-[hsl(var(--accent))] text-black shadow-[0_6px_20px_-6px_hsl(var(--accent)/0.6)]' : 'border-white/[0.08] bg-white/[0.035] text-white/60 hover:border-white/[0.18] hover:text-white'}`}
           >
             {option.label}
           </button>
@@ -476,30 +580,46 @@ const SkeletonResults = ({ viewMode, activeTab }: { viewMode: ViewMode; activeTa
   const grid = activeTab === 'talents' || activeTab === 'all' || viewMode === 'grid';
   const shimmer = 'media-skeleton';
   return (
-    <div role="status" aria-live="polite" aria-label="Loading search results" aria-busy="true" className="space-y-5">
+    <div role="status" aria-live="polite" aria-label="Loading search results" aria-busy="true" className="space-y-6">
       <div className="flex items-center gap-3 px-1">
-        <div className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-red-400/15 bg-red-500/[0.07] text-red-300"><Film className="h-4 w-4" /></div>
-        <div className="min-w-0 flex-1"><p className="text-[11px] font-semibold tracking-wide text-zinc-300">Finding your next watch</p><p className="mt-0.5 text-[10px] text-zinc-600">Curating matching titles and talents</p></div>
-        <div className="flex items-center gap-1.5" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} style={{ animationDelay: `${i * 180}ms` }} className="h-1.5 w-1.5 animate-[pulse_1.8s_ease-in-out_infinite] rounded-full bg-red-400/50 motion-reduce:animate-none" />)}</div>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[hsl(var(--accent))]">
+          <SparkleIcon size={20} weight="duotone" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-white/80">Finding your next watch</p>
+          <p className="mt-0.5 text-[12px] text-white/40">Matching titles, talent and studios</p>
+        </div>
+        <div className="flex items-center gap-1.5" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <span key={i} style={{ animationDelay: `${i * 180}ms` }} className="h-1.5 w-1.5 animate-pulse rounded-full bg-[hsl(var(--accent))] motion-reduce:animate-none" />
+          ))}
+        </div>
       </div>
       {grid ? (
         <div className={activeTab === 'all' ? 'flex gap-3 overflow-hidden sm:gap-4' : 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5'}>
           {Array.from({ length: activeTab === 'all' ? 5 : 8 }).map((_, index) => (
-            <div key={index} style={{ animationDelay: `${index * 65}ms` }} className={`cinescape-loading-card min-w-0 rounded-[22px] border border-white/[0.07] bg-gradient-to-b from-white/[0.035] to-white/[0.012] p-2.5 ${activeTab === 'all' ? 'w-[43vw] max-w-[190px] shrink-0 sm:w-[180px]' : ''}`}>
-              <div className={`aspect-[2/3] rounded-[16px] border border-white/[0.04] ${shimmer}`}>
-                <div className="absolute left-2 top-2 h-6 w-6 rounded-lg border border-white/[0.05] bg-black/15" />
-                <div className="absolute right-2 top-2 h-6 w-12 rounded-lg border border-white/[0.05] bg-black/15" />
+            <div key={index} style={{ animationDelay: `${index * 65}ms` }} className={`min-w-0 rounded-[24px] border border-white/[0.07] bg-white/[0.025] p-2 ${activeTab === 'all' ? 'w-[43vw] max-w-[195px] shrink-0 sm:w-[190px]' : ''}`}>
+              <div className={`relative aspect-[2/3] rounded-[18px] ${shimmer}`}>
+                <div className="absolute left-2 top-2 h-7 w-7 rounded-full border border-white/[0.06] bg-black/15" />
+                <div className="absolute right-2 top-2 h-7 w-14 rounded-full border border-white/[0.06] bg-black/15" />
               </div>
-              <div className="space-y-2.5 px-1 pb-1 pt-3.5"><div className={`h-3 w-4/5 rounded-full ${shimmer}`} /><div className={`h-2.5 w-2/5 rounded-full ${shimmer}`} /></div>
+              <div className="space-y-2.5 px-1.5 pb-1.5 pt-3.5">
+                <div className={`h-3 w-4/5 rounded-full ${shimmer}`} />
+                <div className={`h-2.5 w-2/5 rounded-full ${shimmer}`} />
+              </div>
             </div>
           ))}
         </div>
       ) : (
         <div className="space-y-2.5">
           {Array.from({ length: 5 }).map((_, index) => (
-            <div key={index} className="flex min-h-[112px] items-center gap-3 rounded-[20px] border border-white/[0.07] bg-gradient-to-r from-white/[0.035] to-transparent p-2.5">
-              <div className={`h-[92px] w-[64px] shrink-0 rounded-[13px] ${shimmer}`} />
-              <div className="min-w-0 flex-1 space-y-3"><div className={`h-3 w-3/5 rounded-full ${shimmer}`} /><div className={`h-2.5 w-2/5 rounded-full ${shimmer}`} /><div className={`h-2.5 w-4/5 rounded-full ${shimmer}`} /></div>
+            <div key={index} className="flex min-h-[108px] items-center gap-3 rounded-[24px] border border-white/[0.07] bg-white/[0.025] p-2.5">
+              <div className={`h-[92px] w-[64px] shrink-0 rounded-[14px] ${shimmer}`} />
+              <div className="min-w-0 flex-1 space-y-3">
+                <div className={`h-3 w-3/5 rounded-full ${shimmer}`} />
+                <div className={`h-2.5 w-2/5 rounded-full ${shimmer}`} />
+                <div className={`h-2.5 w-4/5 rounded-full ${shimmer}`} />
+              </div>
             </div>
           ))}
         </div>
@@ -604,6 +724,33 @@ const SearchResults = () => {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const [trendingItems, setTrendingItems] = useState<SearchResult[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(false);
+  const [theme, setTheme] = useState<ThemeTokens>(() => themeFromSeed(query || genreLabel || 'discover'));
+  const themePath = useMemo(() => {
+    const pool = results.length ? results : (!hasBrowseContext ? trendingItems : []);
+    const source = pool.find((entry) => (entry.media_type === 'movie' || entry.media_type === 'tv') && entry.backdrop_path);
+    return source?.backdrop_path || '';
+  }, [results, trendingItems, hasBrowseContext]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTheme(themeFromSeed(query.trim() || genreLabel || 'discover'));
+    const art = themePath ? backdropUrl(themePath, 'w342') : null;
+    if (!art) return undefined;
+    void themeFromImage(art).then((next) => {
+      if (!cancelled && next) setTheme(next);
+    });
+    return () => { cancelled = true; };
+  }, [query, genreLabel, themePath]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--accent', theme.accent);
+    root.style.setProperty('--accent-2', theme.accent2);
+    return () => {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-2');
+    };
+  }, [theme]);
 
   const [providers, setProviders] = useState(() => new Map<string, ProviderInfo[]>());
   const [quickPeekItem, setQuickPeekItem] = useState<SearchResult | null>(null);
@@ -1532,8 +1679,8 @@ const SearchResults = () => {
     const inMyList = myListKeys.has(key);
     const inWatchlist = watchlistKeys.has(key);
     return (
-      <div className="absolute bottom-3 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-0.5 rounded-2xl border border-white/[0.12] bg-black/70 p-1 shadow-[0_12px_30px_rgba(0,0,0,.55),inset_0_1px_0_rgba(255,255,255,.12)] opacity-0 backdrop-blur-2xl transition-all duration-200 group-hover:opacity-100 group-focus-within:opacity-100 lg:flex">
-        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void toggleFavorite(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl transition hover:bg-white/10 ${favorite ? 'text-rose-400' : 'text-white/80 hover:text-rose-300'} ${FOCUS_RING}`} title={favorite ? 'Remove Favorite' : 'Favorite'} aria-label={favorite ? `Remove ${getTitle(item)} from Favorites` : `Favorite ${getTitle(item)}`}>
+      <div className="absolute inset-x-2 bottom-2 z-40 hidden translate-y-3 items-center justify-center gap-1 rounded-2xl border border-white/10 bg-black/65 p-1.5 opacity-0 shadow-xl backdrop-blur-xl transition-all duration-200 ease-smooth group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 lg:flex">
+        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void toggleFavorite(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 ${favorite ? 'text-rose-400' : 'text-white/80'} ${FOCUS_RING}`} title={favorite ? 'Remove Favorite' : 'Favorite'} aria-label={favorite ? `Remove ${getTitle(item)} from Favorites` : `Favorite ${getTitle(item)}`}>
           <Heart className={`h-3.5 w-3.5 ${favorite ? 'fill-current' : ''}`} />
         </button>
         <button
@@ -1544,19 +1691,19 @@ const SearchResults = () => {
             if (watched) openActionMenu(item);
             else openWatchEditor(item, 'mark');
           }}
-          className={`flex h-8 w-8 items-center justify-center rounded-xl transition hover:bg-white/10 ${watched ? 'text-emerald-400' : 'text-white/80 hover:text-emerald-300'} ${FOCUS_RING}`}
+          className={`flex h-8 w-8 items-center justify-center rounded-xl ${watched ? 'text-emerald-400' : 'text-white/80 hover:bg-white/10 hover:text-emerald-300'} ${FOCUS_RING}`}
           title={watched ? 'Watch history, rewatch & dates' : 'Mark Watched'}
           aria-label={watched ? `Manage watch history for ${getTitle(item)}` : `Mark ${getTitle(item)} watched`}
         >
           {watched ? <CalendarDays className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
         </button>
-        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); openMyListPicker(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl transition hover:bg-white/10 ${inMyList ? 'text-violet-400' : 'text-white/80 hover:text-violet-300'} ${FOCUS_RING}`} title="Manage List" aria-label={`Manage lists for ${getTitle(item)}`}>
+        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); openMyListPicker(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 ${inMyList ? 'text-violet-400' : 'text-white/80 hover:text-violet-300'} ${FOCUS_RING}`} title="Manage My List" aria-label={`Manage lists for ${getTitle(item)}`}>
           <ListChecks className="h-3.5 w-3.5" />
         </button>
-        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void toggleWatchlist(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl transition hover:bg-white/10 ${inWatchlist ? 'text-blue-400' : 'text-white/80 hover:text-blue-300'} ${FOCUS_RING}`} title={inWatchlist ? 'Remove Watchlist' : 'Add Watchlist'} aria-label={inWatchlist ? `Remove ${getTitle(item)} from Watchlist` : `Add ${getTitle(item)} to Watchlist`}>
+        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void toggleWatchlist(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10 ${inWatchlist ? 'text-blue-400' : 'text-white/80 hover:text-blue-300'} ${FOCUS_RING}`} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} aria-label={inWatchlist ? `Remove ${getTitle(item)} from Watchlist` : `Add ${getTitle(item)} to Watchlist`}>
           {inWatchlist ? <BookmarkMinus className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
         </button>
-        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void openQuickPeek(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl text-white/80 transition hover:bg-white/10 hover:text-cyan-300 ${FOCUS_RING}`} title="Quick Peek" aria-label={`Quick Peek ${getTitle(item)}`}>
+        <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); void openQuickPeek(item); }} className={`flex h-8 w-8 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white ${FOCUS_RING}`} title="Quick Peek" aria-label={`Quick Peek ${getTitle(item)}`}>
           <Info className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -1572,6 +1719,7 @@ const SearchResults = () => {
     const rating = userRatings.get(key);
     const genres = getGenres(item);
     const itemProviders = providers.get(key) || [];
+    const hasStatus = favorite || watched || inMyList || inWatchlist;
 
     return (
       <motion.article
@@ -1580,15 +1728,17 @@ const SearchResults = () => {
         onContextMenu={(event) => { if (window.innerWidth < 1024) event.preventDefault(); }}
         className="group relative h-full min-w-0"
       >
-        <div className="flex h-full flex-col overflow-hidden rounded-[22px] border border-white/[0.075] bg-[linear-gradient(145deg,rgba(18,18,20,.92),rgba(7,7,8,.98))] p-2.5 shadow-[0_16px_42px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.05)] transition duration-300 hover:-translate-y-1 hover:border-white/[0.14] hover:shadow-[0_22px_55px_rgba(0,0,0,.44),0_0_0_1px_rgba(255,255,255,.025)] sm:rounded-[26px]">
-          <div className="relative aspect-[2/3] overflow-visible">
-            <div className="relative h-full overflow-hidden rounded-[17px] border border-white/[0.08] bg-zinc-900 sm:rounded-[20px]">
+        <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-900 bg-zinc-950 shadow-md transition-all duration-300 hover:-translate-y-1 hover:border-zinc-800 hover:shadow-[0_14px_34px_rgba(0,0,0,0.42)]">
+          <div className="relative">
+            <div className="relative aspect-[2/3] overflow-hidden rounded-t-2xl bg-zinc-900">
               <ResultImage item={item} />
               <button type="button" onClick={() => void openQuickPeek(item)} aria-label={`Quick Peek ${getTitle(item)}`} className={`absolute inset-0 z-10 hidden cursor-zoom-in lg:block ${FOCUS_RING}`} />
-              <div className="pointer-events-none absolute inset-0 z-[11] bg-gradient-to-b from-black/18 via-transparent to-black/38" />
-              <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-start justify-between gap-2">
-                <MediaTypeBadge type={item.media_type} />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-20 bg-gradient-to-t from-black/55 to-transparent" />
+              <div className="pointer-events-none absolute left-2 top-2 z-30">
                 <TmdbRatingBadge rating={item.vote_average} />
+              </div>
+              <div className="pointer-events-none absolute right-2 top-2 z-30">
+                <MediaTypeBadge type={item.media_type} />
               </div>
               {renderDesktopDock(item)}
               <button
@@ -1597,37 +1747,38 @@ const SearchResults = () => {
                 onPointerUp={(event) => event.stopPropagation()}
                 onClick={(event) => triggerActionMenu(event, item)}
                 style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
-                className={`touch-manipulation absolute bottom-2 left-2 z-40 flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-black/65 text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)] backdrop-blur-md active:scale-95 lg:hidden ${FOCUS_RING}`}
+                className={`touch-manipulation absolute bottom-2 left-2 z-40 flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-black/70 text-white shadow-lg backdrop-blur-md transition active:scale-95 lg:hidden ${FOCUS_RING}`}
                 aria-label={`More actions for ${getTitle(item)}`}
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
             </div>
-            <div className="pointer-events-none absolute bottom-0 right-2 z-40 translate-y-1/2">
-              <MiniStatusCluster favorite={favorite} watched={watched} inMyList={inMyList} inWatchlist={inWatchlist} />
-            </div>
-          </div>
-
-          <div className="flex flex-1 flex-col px-1 pb-1 pt-4">
-            <div className="flex min-w-0 items-start justify-between gap-2">
-              <Link to={getRoute(item)} className={`min-w-0 flex-1 rounded-sm ${FOCUS_RING}`}>
-                <h2 className="break-words text-[12px] font-bold leading-snug tracking-[-.01em] text-zinc-100 transition-colors group-hover:text-white sm:text-sm">{getTitle(item)}</h2>
-              </Link>
-              <div className="flex shrink-0 items-center gap-1">
+            {hasStatus && (
+              <div className="pointer-events-none absolute bottom-0 right-2 z-50 translate-y-1/2">
+                <MiniStatusCluster favorite={favorite} watched={watched} inMyList={inMyList} inWatchlist={inWatchlist} />
+              </div>
+            )}
+            {rating !== undefined && (
+              <div className="pointer-events-none absolute bottom-0 left-2 z-50 translate-y-1/2">
                 <UserRatingBadge rating={rating} />
               </div>
+            )}
+          </div>
+
+          <div className="flex flex-1 flex-col px-3 pb-3 pt-3.5">
+            <Link to={getRoute(item)} className={`block w-full rounded-sm text-left ${FOCUS_RING}`}>
+              <h2 className="line-clamp-1 break-words text-xs font-bold tracking-tight text-zinc-200 transition-colors group-hover:text-white sm:text-sm">{getTitle(item)}</h2>
+            </Link>
+            <div className="mt-1 flex items-center gap-1.5 text-[10px] font-medium text-zinc-500">
+              <span className="tabular-nums">{getYear(item) || 'TBA'}</span>
             </div>
-            <div className="mt-1.5 flex min-h-4 items-center gap-1.5 text-[9px] font-semibold text-zinc-500 sm:text-[10px]">
-              <span>{getYear(item) || 'TBA'}</span>
-              {genres.length > 0 && <span className="text-zinc-700">•</span>}
-              <span className="min-w-0 break-words">{genres.join(' · ')}</span>
+            <div className="mt-2 flex min-h-[20px] flex-wrap gap-1">
+              {genres.slice(0, 2).map((genre) => (
+                <span key={genre} className="rounded-md border border-zinc-800/70 bg-zinc-900 px-2 py-0.5 text-[9px] font-medium text-zinc-500">{genre}</span>
+              ))}
             </div>
-            <div className={`mt-auto min-h-[31px] border-t pt-2.5 ${itemProviders.length > 0 ? 'border-white/[0.055]' : 'border-transparent'}`}>
-              {itemProviders.length > 0 ? (
-                <ProviderStrip providers={itemProviders} compact />
-              ) : (
-                <div className="h-5" aria-hidden="true" />
-              )}
+            <div className="mt-2 flex min-h-[24px] items-center justify-between gap-2">
+              <ProviderStrip providers={itemProviders} compact />
             </div>
           </div>
         </div>
@@ -1649,24 +1800,29 @@ const SearchResults = () => {
       <motion.article
         key={`${item.media_type}-${item.id}`}
         variants={CARD_VARIANTS}
-        className="group flex min-h-[116px] items-center gap-3 rounded-[22px] border border-white/[0.075] bg-white/[0.025] p-2.5 shadow-[0_14px_35px_rgba(0,0,0,.2)] backdrop-blur-2xl transition hover:border-white/[0.14] hover:bg-white/[0.04] sm:gap-4 sm:p-3"
+        className="group relative flex min-h-[112px] items-center gap-3 overflow-hidden rounded-[24px] border border-white/[0.07] bg-white/[0.028] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl transition duration-500 ease-smooth hover:border-white/[0.14] hover:bg-white/[0.05] sm:gap-4 sm:p-3"
       >
-        <div className="relative h-[96px] w-16 shrink-0 overflow-hidden rounded-[15px] border border-white/[0.08] bg-zinc-900 sm:h-[112px] sm:w-[75px]">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 ease-smooth group-hover:opacity-100"
+          style={{ background: 'radial-gradient(80% 120% at 0% 50%, hsl(var(--accent) / 0.12), transparent 60%)' }}
+        />
+        <div className="relative h-[96px] w-16 shrink-0 overflow-hidden rounded-[16px] border border-white/[0.07] bg-zinc-900 sm:h-[116px] sm:w-[78px]">
           <ResultImage item={item} />
           <div className="absolute left-1.5 top-1.5"><TmdbRatingBadge rating={item.vote_average} /></div>
         </div>
-        <Link to={getRoute(item)} className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl sm:gap-4 ${FOCUS_RING}`}>
+        <Link to={getRoute(item)} className={`relative flex min-w-0 flex-1 items-center gap-3 rounded-2xl sm:gap-4 ${FOCUS_RING}`}>
           <div className="min-w-0 flex-1 py-1">
             <div className="flex items-center gap-2">
               <MediaTypeBadge type={item.media_type} />
-              <span className="text-[9px] font-semibold text-zinc-600">{getYear(item) || 'TBA'}</span>
+              <span className="text-[11px] font-medium tabular-nums text-white/40">{getYear(item) || 'TBA'}</span>
             </div>
-            <h2 className="mt-2 break-words text-sm font-black leading-snug tracking-tight text-zinc-100 sm:text-base">{getTitle(item)}</h2>
-            {genres.length > 0 && <p className="mt-1 text-[10px] font-semibold text-zinc-500">{genres.join(' · ')}</p>}
-            {item.overview && <p className="mt-2 hidden line-clamp-2 max-w-3xl text-[11px] leading-relaxed text-zinc-600 sm:block">{item.overview}</p>}
+            <h2 className="mt-2 line-clamp-1 break-words text-[15px] font-semibold leading-snug tracking-[-0.015em] text-white/95 sm:text-[17px]">{getTitle(item)}</h2>
+            {genres.length > 0 && <p className="mt-1 text-[12px] font-medium text-white/40">{genres.join(' · ')}</p>}
+            {item.overview && <p className="mt-2 hidden line-clamp-2 max-w-3xl text-[12px] leading-relaxed text-white/35 sm:block">{item.overview}</p>}
           </div>
         </Link>
-        <div className="flex shrink-0 flex-col items-end gap-2 pr-0.5">
+        <div className="relative flex shrink-0 flex-col items-end gap-2 pr-0.5">
           <div className="flex items-center gap-1.5">
             <UserRatingBadge rating={rating} />
             <MiniStatusCluster favorite={favorite} watched={watched} inMyList={inMyList} inWatchlist={inWatchlist} />
@@ -1679,7 +1835,7 @@ const SearchResults = () => {
               onPointerUp={(event) => event.stopPropagation()}
               onClick={(event) => triggerActionMenu(event, item)}
               style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
-              className={`touch-manipulation flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-zinc-400 transition hover:bg-white/[0.07] hover:text-white active:scale-95 ${FOCUS_RING}`}
+              className={`touch-manipulation flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/60 transition duration-300 ease-smooth hover:border-white/[0.16] hover:bg-white/[0.08] hover:text-white active:scale-90 ${FOCUS_RING}`}
               aria-label={`More actions for ${getTitle(item)}`}
             >
               <MoreHorizontal className="h-4 w-4" />
@@ -1700,21 +1856,21 @@ const SearchResults = () => {
         variants={CARD_VARIANTS}
         className="group relative"
       >
-        <div className="block overflow-hidden rounded-[24px] border border-white/[0.075] bg-[linear-gradient(145deg,rgba(18,18,20,.9),rgba(7,7,8,.98))] p-2.5 shadow-[0_16px_42px_rgba(0,0,0,.26)] transition duration-300 hover:-translate-y-1 hover:border-white/[0.14]">
-          <div className="relative aspect-[3/4] overflow-hidden rounded-[18px] border border-white/[0.08] bg-zinc-900">
+        <div className="relative block overflow-hidden rounded-[24px] border border-white/[0.07] bg-white/[0.028] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_18px_40px_-28px_rgba(0,0,0,.9)] backdrop-blur-xl transition duration-500 ease-smooth hover:-translate-y-1.5 hover:border-white/[0.15] hover:bg-white/[0.05] hover:shadow-[inset_0_1px_0_rgba(255,255,255,.1),0_30px_60px_-28px_rgba(0,0,0,.95),0_0_55px_-18px_hsl(var(--accent)/0.5)]">
+          <div className="relative aspect-[3/4] overflow-hidden rounded-[18px] border border-white/[0.06] bg-zinc-900">
             <ResultImage item={item} />
             <Link to={getRoute(item)} aria-label={`Open ${getTitle(item)}`} className={`absolute inset-0 z-10 ${FOCUS_RING}`} />
-            <div className="pointer-events-none absolute inset-0 z-[11] bg-gradient-to-t from-black/70 via-transparent to-black/10" />
-            <span className="pointer-events-none absolute left-2 top-2 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-black/60 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-[0.12em] text-white backdrop-blur-xl">
-              <Icon className="h-3 w-3 text-violet-300" />
+            <div className="pointer-events-none absolute inset-0 z-[11] bg-gradient-to-t from-black/75 via-transparent to-black/15" />
+            <span className="pointer-events-none absolute left-2 top-2 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-black/45 px-2.5 py-1.5 text-[11px] font-medium text-white backdrop-blur-xl backdrop-saturate-150">
+              <Icon className="h-3.5 w-3.5 text-[hsl(var(--accent))]" />
               {department.label}
             </span>
             {isFavouriteTalent && (
-              <span className="pointer-events-none absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-xl border border-rose-300/25 bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-[0_6px_18px_rgba(244,63,94,.35),inset_0_1px_1px_rgba(255,255,255,.3)] backdrop-blur-xl" title="Favourite talent" aria-label="Favourite talent">
-                <Heart className="h-3.5 w-3.5 fill-current stroke-[2.5]" />
+              <span title="Favourite talent" aria-label="Favourite talent" className="pointer-events-none absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-rose-300/30 bg-rose-500/25 text-rose-200 backdrop-blur-xl">
+                <Heart className="h-3.5 w-3.5 fill-current" />
               </span>
             )}
-            <button type="button" onClick={(event) => { event.stopPropagation(); void toggleTalentFavorite(item); }} className={`absolute bottom-2 left-2 z-30 hidden h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-black/65 opacity-0 backdrop-blur-xl transition group-hover:opacity-100 group-focus-within:opacity-100 lg:flex ${isFavouriteTalent ? 'text-rose-400' : 'text-white/80 hover:text-rose-300'} ${FOCUS_RING}`} aria-label={isFavouriteTalent ? `Unfavorite ${getTitle(item)}` : `Favorite ${getTitle(item)}`} title={isFavouriteTalent ? 'Unfavorite talent' : 'Favorite talent'}>
+            <button type="button" onClick={(event) => { event.stopPropagation(); void toggleTalentFavorite(item); }} className={`absolute bottom-2 left-2 z-30 hidden h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-black/55 opacity-0 backdrop-blur-xl transition duration-300 ease-smooth group-hover:opacity-100 group-focus-within:opacity-100 active:scale-90 lg:flex ${isFavouriteTalent ? 'text-rose-300' : 'text-white/80 hover:text-rose-300'} ${FOCUS_RING}`} aria-label={isFavouriteTalent ? `Unfavorite ${getTitle(item)}` : `Favorite ${getTitle(item)}`} title={isFavouriteTalent ? 'Unfavorite talent' : 'Favorite talent'}>
               <Heart className={`h-4 w-4 ${isFavouriteTalent ? 'fill-current' : ''}`} />
             </button>
             <button
@@ -1723,19 +1879,20 @@ const SearchResults = () => {
               onPointerUp={(event) => event.stopPropagation()}
               onClick={(event) => triggerActionMenu(event, item)}
               style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
-              className={`touch-manipulation absolute bottom-2 left-2 z-40 flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-black/65 text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)] backdrop-blur-md active:scale-95 lg:hidden ${FOCUS_RING}`}
+              className={`touch-manipulation absolute bottom-2 left-2 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-black/55 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_6px_16px_rgba(0,0,0,.35)] backdrop-blur-xl transition active:scale-90 lg:hidden ${FOCUS_RING}`}
               aria-label={`More actions for ${getTitle(item)}`}
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
           </div>
-          <div className="px-1 pb-1 pt-3">
-            <div className="flex items-start gap-2">
-              <Link to={getRoute(item)} className={`min-w-0 flex-1 rounded-sm ${FOCUS_RING}`}>
-                <h2 className="break-words text-sm font-black leading-snug tracking-tight text-white">{getTitle(item)}</h2>
-              </Link>
-            </div>
-            <p className="mt-1 text-[10px] font-semibold text-zinc-600">Explore profile & credits</p>
+          <div className="px-1.5 pb-1.5 pt-3">
+            <Link to={getRoute(item)} className={`block rounded-sm ${FOCUS_RING}`}>
+              <h2 className="line-clamp-1 break-words text-[14px] font-semibold leading-snug tracking-[-0.01em] text-white/95 sm:text-[15px]">{getTitle(item)}</h2>
+            </Link>
+            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-white/40">
+              View profile
+              <CaretRightIcon size={11} weight="bold" />
+            </p>
           </div>
         </div>
       </motion.article>
@@ -1744,23 +1901,29 @@ const SearchResults = () => {
 
   const renderCompanyCard = (item: SearchResult) => (
     <motion.article key={`company-${item.id}`} variants={CARD_VARIANTS} className="group relative h-full">
-      <Link to={getRoute(item)} className={`block h-full overflow-hidden rounded-[24px] border border-white/[0.075] bg-[linear-gradient(145deg,rgba(18,18,20,.9),rgba(7,7,8,.98))] p-4 shadow-[0_16px_42px_rgba(0,0,0,.26)] transition duration-300 hover:-translate-y-1 hover:border-white/20 ${FOCUS_RING}`}>
-        <div className="flex items-center gap-3">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.09] bg-black/45 p-2">
+      <Link to={getRoute(item)} className={`relative block h-full overflow-hidden rounded-[24px] border border-white/[0.07] bg-white/[0.028] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.06)] backdrop-blur-xl transition duration-500 ease-smooth hover:-translate-y-1 hover:border-white/[0.15] hover:bg-white/[0.05] sm:p-4 ${FOCUS_RING}`}>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 ease-smooth group-hover:opacity-100"
+          style={{ background: 'radial-gradient(90% 100% at 0% 0%, hsl(var(--accent) / 0.12), transparent 60%)' }}
+        />
+        <span className="relative flex items-center gap-3">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.09] bg-white/[0.05] p-2">
             {imageUrl(item, 'w185') ? (
               <img src={imageUrl(item, 'w185') || ''} alt={getTitle(item)} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
             ) : (
-              <Building2 className="h-6 w-6 text-zinc-500" />
+              <Building2 className="h-6 w-6 text-white/40" />
             )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-bold tracking-tight text-white">{getTitle(item)}</span>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-zinc-500">Studio & Company</span>
+            <span className="block truncate text-[15px] font-semibold tracking-[-0.01em] text-white">{getTitle(item)}</span>
+            <span className="mt-1 block text-[11px] font-medium uppercase tracking-[.1em] text-white/40">Studio & Company</span>
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600 transition group-hover:translate-x-0.5 group-hover:text-white" />
-        </div>
-        <span className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-semibold text-sky-300/80">
-          <Film className="h-3 w-3" /> View all titles
+          <CaretRightIcon size={16} weight="bold" className="shrink-0 text-white/30 transition duration-300 ease-smooth group-hover:translate-x-0.5 group-hover:text-white" />
+        </span>
+        <span className="relative mt-3.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[hsl(var(--accent))]">
+          <Film className="h-3.5 w-3.5" />
+          View all titles
         </span>
       </Link>
     </motion.article>
@@ -1770,18 +1933,26 @@ const SearchResults = () => {
     if (!items.length) return null;
     const config = TAB_CONFIG.find((entry) => entry.key === tab)!;
     const Icon = config.icon;
-    const iconColor = tab === 'movies' ? 'text-red-400' : tab === 'tv' ? 'text-cyan-400' : tab === 'companies' ? 'text-sky-400' : 'text-violet-400';
     return (
-      <section className="mt-7 first:mt-0 sm:mt-9">
-        <div className="mb-3 flex items-center justify-between px-1 sm:mb-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035]"><Icon className={`h-4 w-4 ${iconColor}`} /></span>
-            <div><h3 className="text-sm font-black text-white sm:text-base">{title}</h3><p className="text-[9px] font-semibold text-zinc-600">{items.length} loaded matches</p></div>
+      <section className="mt-8 first:mt-0 sm:mt-10">
+        <div className="mb-3.5 flex items-center justify-between px-1 sm:mb-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[hsl(var(--accent))]"><Icon className="h-4 w-4" /></span>
+            <div>
+              <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-white sm:text-[18px]">{title}</h3>
+              <p className="text-[11px] font-medium tabular-nums text-white/40">{items.length} loaded</p>
+            </div>
           </div>
-          <button type="button" onClick={() => setActiveTab(tab)} className={`flex min-h-11 items-center gap-1 rounded-xl px-3 text-[10px] font-black text-zinc-500 transition hover:bg-white/[0.04] hover:text-white ${FOCUS_RING}`}>See all <ChevronRight className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={() => setActiveTab(tab)} className={`inline-flex min-h-11 items-center gap-0.5 rounded-full px-3 text-[12px] font-medium text-white/50 transition duration-300 ease-smooth hover:bg-white/[0.05] hover:text-white ${FOCUS_RING}`}>
+            See all <CaretRightIcon size={13} weight="bold" />
+          </button>
         </div>
-        <motion.div variants={CONTAINER_VARIANTS} initial="hidden" animate="visible" className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-4 sm:gap-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
-          {items.map((item) => <div key={`${tab}-${item.id}`} className={`${tab === 'companies' ? 'w-[min(78vw,330px)] sm:w-[330px]' : 'w-[min(43vw,195px)] sm:w-[210px] lg:w-[225px]'} shrink-0 snap-start`}>{tab === 'talents' ? renderTalentCard(item) : tab === 'companies' ? renderCompanyCard(item) : renderGridCard(item)}</div>)}
+        <motion.div variants={CONTAINER_VARIANTS} initial="hidden" animate="visible" className="no-scrollbar rail -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-1 pb-4 sm:gap-4">
+          {items.map((item) => (
+            <div key={`${tab}-${item.id}`} className={`${tab === 'companies' ? 'w-[min(78vw,330px)] sm:w-[330px]' : 'w-[min(43vw,195px)] sm:w-[205px] lg:w-[220px]'} shrink-0 snap-start`}>
+              {tab === 'talents' ? renderTalentCard(item) : tab === 'companies' ? renderCompanyCard(item) : renderGridCard(item)}
+            </div>
+          ))}
         </motion.div>
       </section>
     );
@@ -1892,132 +2063,282 @@ const SearchResults = () => {
     haptic(6);
   }, [activeTab, haptic]);
 
+  const heroWord = (query.trim() || genreLabel || 'Discover').toUpperCase();
+  const heroWordSize = (() => {
+    const length = heroWord.length;
+    if (length <= 6) return 'clamp(2.75rem, 14vw, 8.5rem)';
+    if (length <= 10) return 'clamp(2.25rem, 11vw, 6.5rem)';
+    if (length <= 16) return 'clamp(1.75rem, 8vw, 4.5rem)';
+    if (length <= 26) return 'clamp(1.4rem, 6vw, 3.25rem)';
+    return 'clamp(1.15rem, 4.8vw, 2.5rem)';
+  })();
+  const heroPool = results.length ? results : trendingItems;
+  const heroSource = heroPool.find((entry) => (entry.media_type === 'movie' || entry.media_type === 'tv') && entry.backdrop_path)
+    || heroPool.find((entry) => entry.media_type === 'movie' || entry.media_type === 'tv')
+    || null;
+  const heroArtwork = heroSource?.backdrop_path
+    ? backdropUrl(heroSource.backdrop_path, 'w1280')
+    : heroSource?.poster_path
+      ? `https://image.tmdb.org/t/p/w780${heroSource.poster_path}`
+      : null;
+  const heroThemeLabel = heroSource ? getTitle(heroSource) : '';
+  const heroEyebrow = query.trim() ? 'Search results' : genreLabel ? genreLabel : hasBrowseContext ? 'Browse' : 'Search Cinescape';
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#07080c] pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-24 text-zinc-100 selection:bg-red-500/40 selection:text-white" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute left-1/2 top-[-170px] h-[430px] w-[88vw] max-w-5xl -translate-x-1/2 rounded-full bg-violet-400/[0.065] blur-[120px]" />
-        <div className="absolute right-[-120px] top-[30%] h-80 w-80 rounded-full bg-rose-500/[0.045] blur-[120px]" />
+    <div
+      className="relative min-h-[100dvh] overflow-x-hidden bg-[#050506] pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-white selection:bg-white/20 sm:pb-20"
+      style={{ '--accent': theme.accent, '--accent-2': theme.accent2 } as React.CSSProperties}
+    >
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(120%_90%_at_50%_-10%,hsl(var(--accent)/0.16),transparent_58%)]" />
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={theme.accent}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1] }}
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(90% 70% at 85% 20%, hsl(${theme.accent2} / 0.10), transparent 60%), radial-gradient(80% 60% at 10% 60%, hsl(${theme.accent} / 0.08), transparent 60%)`,
+            }}
+          />
+        </AnimatePresence>
       </div>
 
-      <main className="relative z-10 mx-auto max-w-7xl px-3 pb-8 pt-5 sm:px-5 sm:pt-9 lg:px-7">
-        <section ref={headerRef} className="relative overflow-hidden rounded-[26px] border border-white/[0.10] bg-[linear-gradient(125deg,rgba(32,29,33,.94),rgba(12,13,18,.94)_58%,rgba(25,24,38,.90))] p-4 shadow-[0_20px_65px_rgba(0,0,0,.30),inset_0_1px_0_rgba(255,255,255,.10)] backdrop-blur-3xl sm:rounded-[32px] sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[15px] border border-red-400/20 bg-gradient-to-br from-red-500 to-red-700 text-white shadow-[0_8px_24px_rgba(239,68,68,.22),inset_0_1px_1px_rgba(255,255,255,.3)] sm:h-11 sm:w-11">
-                <Search className="h-[18px] w-[18px]" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[9px] font-black uppercase tracking-[.22em] text-zinc-600">Cinescape / Discovery</p>
-                <h1 className="mt-0.5 break-words text-lg font-black tracking-[-.025em] text-white sm:text-xl">{query ? `Results for “${query}”` : genreParam ? searchContext : hasBrowseContext ? 'Filtered discover' : 'Discover'}</h1>
-              </div>
-            </div>
-            {hasBrowseContext && <span className="hidden rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[10px] font-semibold text-zinc-500 sm:inline">{results.length} loaded</span>}
+      <main className="relative z-10 mx-auto w-full max-w-[1400px] px-3.5 pt-[calc(3.75rem+env(safe-area-inset-top))] sm:px-6 sm:pt-[calc(4.5rem+env(safe-area-inset-top))] lg:px-8">
+        <section
+          ref={headerRef}
+          className="relative isolate overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#08080b] shadow-[inset_0_1px_0_rgba(255,255,255,.08),0_40px_120px_-40px_rgba(0,0,0,.95)] sm:rounded-[36px]"
+        >
+          <div aria-hidden="true" className="absolute inset-0">
+            <AnimatePresence initial={false}>
+              {heroArtwork && (
+                <motion.img
+                  key={heroArtwork}
+                  src={heroArtwork}
+                  alt=""
+                  initial={{ opacity: 0, scale: 1.08 }}
+                  animate={{ opacity: 0.46, scale: 1.02 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 1.1, ease: [0.2, 0.8, 0.2, 1] }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              )}
+            </AnimatePresence>
+            <div className="absolute inset-0 bg-gradient-to-b from-[#050506]/70 via-[#050506]/45 to-[#050506]" />
+            <div className="absolute inset-0 bg-[radial-gradient(110%_80%_at_50%_0%,hsl(var(--accent)/0.3),transparent_62%)] mix-blend-screen" />
+            <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#050506] via-[#050506]/60 to-transparent" />
           </div>
 
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              performSearch(searchDraft);
-            }}
-            role="search"
-            className="mt-5 sm:mt-6"
-          >
-            <label htmlFor="cinescape-page-search" className="sr-only">Search films, series and talents</label>
-            <div className="group flex min-h-12 items-center gap-3 rounded-2xl border border-white/[0.10] bg-black/35 px-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.035)] transition focus-within:border-red-400/35 focus-within:bg-black/45 focus-within:shadow-[0_0_0_3px_rgba(239,68,68,.08)] sm:min-h-[54px] sm:px-4">
-              <Search className="h-4 w-4 shrink-0 text-zinc-500 transition group-focus-within:text-red-300" />
-              <input
-                id="cinescape-page-search"
-                ref={searchInputRef}
-                type="search"
-                value={searchDraft}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="Search films, series, talents..."
-                autoComplete="off"
-                className="h-full min-w-0 flex-1 bg-transparent py-3 text-sm font-medium text-white outline-none placeholder:text-zinc-600 sm:text-[15px]"
-              />
-              {searchDraft && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchDraft('');
-                    searchInputRef.current?.focus();
-                  }}
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/[0.07] hover:text-white ${FOCUS_RING}`}
-                  aria-label="Clear search"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={!searchDraft.trim()}
-                className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-red-500 to-red-700 px-3.5 text-[11px] font-black text-white shadow-[0_5px_16px_rgba(220,38,38,.18)] transition hover:from-red-400 hover:to-red-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:px-4 ${FOCUS_RING}`}
+          <div className="relative z-10 flex flex-col px-4 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/75">
+                <img src="/Cinescape_Logo.svg" alt="" aria-hidden="true" className="h-4 w-4 object-contain" />
+                Cinescape
+              </span>
+              <span className="hidden items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-medium text-white/55 backdrop-blur-xl sm:inline-flex">
+                <span className="rounded-md border border-white/[0.1] bg-black/30 px-1.5 font-mono text-[11px] leading-none">/</span>
+                to search
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center pb-2 pt-8 text-center sm:pb-4 sm:pt-12 lg:pt-16">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium tracking-wide text-white/70 backdrop-blur-xl">
+                <span className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--accent))] shadow-[0_0_10px_hsl(var(--accent)/0.9)]" />
+                {heroEyebrow}
+              </span>
+              <h1
+                className="mt-4 max-w-full break-words text-center font-semibold uppercase text-white [overflow-wrap:anywhere] [text-shadow:0_18px_60px_rgba(0,0,0,.75)] sm:mt-5"
+                style={{ fontSize: heroWordSize, lineHeight: 0.9, letterSpacing: '-0.045em' }}
               >
-                Search
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </form>
+                {heroWord}
+              </h1>
+              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[12px] font-medium text-white/55 sm:mt-5 sm:text-[13px]">
+                <span>Films · Series · Talent</span>
+                <span className="h-1 w-1 rounded-full bg-white/25" />
+                <span className="tabular-nums">{hasBrowseContext ? `${results.length} ${results.length === 1 ? 'result' : 'results'}` : 'Start typing to search'}</span>
+                {heroThemeLabel && hasBrowseContext && (
+                  <>
+                    <span className="hidden h-1 w-1 rounded-full bg-white/25 sm:block" />
+                    <span className="hidden text-white/40 lg:inline">Themed by {heroThemeLabel}</span>
+                  </>
+                )}
+              </p>
 
-          <div className="mt-5 space-y-3 sm:mt-6 sm:flex sm:items-center sm:gap-3 sm:space-y-0">
-            <div className="inline-grid w-full min-w-0 grid-cols-6 gap-0.5 rounded-[18px] border border-white/[0.10] bg-white/[0.045] p-1 backdrop-blur-2xl sm:inline-flex sm:w-fit sm:max-w-full sm:flex-none sm:items-center sm:gap-0.5">
-              {TAB_CONFIG.map((tab) => {
-                const active = activeTab === tab.key;
-                const Icon = tab.icon;
-                const activeColor = tab.key === 'all' ? 'text-amber-300' : tab.key === 'movies' ? 'text-red-400' : tab.key === 'tv' ? 'text-cyan-400' : tab.key === 'companies' ? 'text-sky-400' : tab.key === 'members' ? 'text-rose-400' : 'text-violet-400';
-                return (
-                  <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} className={`relative flex min-h-11 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[12px] px-0.5 text-[10px] font-black transition sm:min-h-10 sm:shrink-0 sm:gap-1.5 sm:px-3 sm:text-[11px] ${FOCUS_RING}`} aria-pressed={active}>
-                    {active && <motion.span layoutId="search-tab-pill" className="absolute inset-0 rounded-[12px] border border-white/[0.11] bg-gradient-to-b from-white/[0.095] to-white/[0.025] shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_4px_16px_rgba(0,0,0,.18)]" transition={{ type: 'spring', stiffness: 340, damping: 28 }} />}
-                    <Icon className={`relative z-10 hidden h-3.5 w-3.5 shrink-0 sm:block ${active ? activeColor : 'text-zinc-600'}`} />
-                    <span className={`relative z-10 whitespace-nowrap ${active ? 'text-white' : 'text-zinc-500'}`}><span className="hidden sm:inline">{tab.label}</span><span className="sm:hidden">{tab.shortLabel}</span></span>
-                    <span className={`relative z-10 hidden shrink-0 rounded-md px-1.5 py-0.5 text-[8px] leading-none sm:inline ${active ? 'bg-white/[0.08] text-zinc-300' : 'bg-black/25 text-zinc-700'}`}>{tabCounts[tab.key]}</span>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  performSearch(searchDraft);
+                }}
+                role="search"
+                className="mt-6 w-full max-w-2xl sm:mt-8"
+              >
+                <label htmlFor="cinescape-page-search" className="sr-only">Search films, series and talents</label>
+                <div className="group/search relative flex items-center rounded-full border border-white/[0.12] bg-black/40 py-1.5 pl-1.5 pr-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_24px_60px_-24px_rgba(0,0,0,.9)] backdrop-blur-2xl backdrop-saturate-150 transition duration-300 ease-smooth focus-within:border-[hsl(var(--accent)/0.55)] focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_0_0_4px_hsl(var(--accent)/0.12),0_24px_60px_-24px_rgba(0,0,0,.9)] sm:pr-2">
+                  <HiMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-white/40 transition-colors duration-300 group-focus-within/search:text-[hsl(var(--accent))] sm:left-5" />
+                  <input
+                    id="cinescape-page-search"
+                    ref={searchInputRef}
+                    type="search"
+                    value={searchDraft}
+                    onChange={(event) => setSearchDraft(event.target.value)}
+                    placeholder="Search films, series, talents..."
+                    autoComplete="off"
+                    className="h-11 min-w-0 flex-1 appearance-none bg-transparent pl-10 pr-1 text-[15px] font-medium leading-normal text-white outline-none placeholder:text-white/35 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden sm:h-12 sm:pl-11 sm:text-base"
+                  />
+                  {searchDraft && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchDraft('');
+                        searchInputRef.current?.focus();
+                      }}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/45 transition duration-300 ease-smooth hover:bg-white/10 hover:text-white active:scale-90 ${FOCUS_RING}`}
+                      aria-label="Clear search"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={!searchDraft.trim()}
+                    className={`inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-black shadow-[inset_0_1px_0_rgba(255,255,255,.4)] transition duration-300 ease-smooth hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 sm:h-12 sm:px-5 ${FOCUS_RING}`}
+                    style={{ background: 'hsl(var(--accent))' }}
+                  >
+                    <span className="hidden xs:inline">Search</span>
+                    <ArrowUpRight className="h-4 w-4" />
                   </button>
-                );
-              })}
-            </div>
-
-            <div className="flex w-full items-center gap-2 sm:w-auto">
-              <button type="button" onClick={() => setShowFilterSheet(true)} className={`relative flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[14px] border px-3 transition sm:h-10 sm:w-auto sm:flex-none sm:gap-1.5 ${totalFilterCount > 0 ? 'border-amber-400/20 bg-amber-400/10 text-amber-300' : 'border-white/[0.07] bg-black/30 text-zinc-500 hover:text-white'} ${FOCUS_RING}`} aria-label="Filter search results" title="Filters">
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span className="text-[10px] font-bold">Filters</span>
-                {totalFilterCount > 0 && <span className="rounded-md bg-amber-300/10 px-1.5 py-0.5 text-[8px] font-black text-amber-200">{totalFilterCount}</span>}
-              </button>
-
-              {(activeTab === 'movies' || activeTab === 'tv') && (
-                <div className="flex flex-1 rounded-[14px] border border-white/[0.07] bg-black/30 p-1 sm:flex-none">
-                  <button type="button" onClick={() => setViewMode('grid')} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2 text-[10px] font-bold transition sm:w-9 sm:flex-none sm:px-0 ${viewMode === 'grid' ? 'bg-white/[0.09] text-amber-300 shadow-inner' : 'text-zinc-600 hover:text-zinc-300'} ${FOCUS_RING}`} aria-label="Grid view"><Grid3X3 className="h-3.5 w-3.5" /><span className="sm:hidden">Grid</span></button>
-                  <button type="button" onClick={() => setViewMode('list')} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2 text-[10px] font-bold transition sm:w-9 sm:flex-none sm:px-0 ${viewMode === 'list' ? 'bg-white/[0.09] text-cyan-300 shadow-inner' : 'text-zinc-600 hover:text-zinc-300'} ${FOCUS_RING}`} aria-label="List view"><List className="h-3.5 w-3.5" /><span className="sm:hidden">List</span></button>
                 </div>
-              )}
+              </form>
             </div>
           </div>
         </section>
 
+        <div className="mt-4 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto rounded-full border border-white/[0.07] bg-white/[0.035] p-1 backdrop-blur-xl">
+            {TAB_CONFIG.map((tab) => {
+              const active = activeTab === tab.key;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  style={{ '--tab-accent': tab.accent } as React.CSSProperties}
+                  className={`group press-sm relative flex min-h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium transition duration-300 ease-smooth sm:px-3.5 sm:text-[13px] ${active ? 'text-white' : 'text-white/50 hover:text-white/85'} ${FOCUS_RING}`}
+                  aria-pressed={active}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="search-tab-pill"
+                      className="absolute inset-0 rounded-full border border-white/[0.12] bg-gradient-to-b from-white/[0.10] to-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,.2),0_6px_16px_rgba(0,0,0,.35)]"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                  <Icon className={`relative h-4 w-4 shrink-0 text-[hsl(var(--tab-accent))] transition-opacity duration-300 ${active ? 'opacity-100' : 'opacity-65 group-hover:opacity-100'}`} />
+                  <span className="relative">{tab.shortLabel}</span>
+                  <span className={`relative text-[11px] tabular-nums ${active ? 'text-white/75' : 'text-white/40'}`}>{tabCounts[tab.key]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowFilterSheet(true)}
+              className={`press-sm inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-4 text-[13px] font-medium backdrop-blur-xl transition duration-300 ease-smooth ${totalFilterCount > 0 ? 'border-[hsl(var(--accent)/0.45)] bg-[hsl(var(--accent)/0.14)] text-white' : 'border-white/[0.08] bg-white/[0.035] text-white/65 hover:border-white/[0.16] hover:text-white'} ${FOCUS_RING}`}
+              aria-label="Filter search results"
+              title="Filters"
+            >
+              <IconsaxFilter size={16} variant="Bold" color="currentColor" />
+              <span>Filters</span>
+              {totalFilterCount > 0 && (
+                <span className="rounded-full bg-[hsl(var(--accent))] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-black tabular-nums">{totalFilterCount}</span>
+              )}
+            </button>
+
+            {(activeTab === 'movies' || activeTab === 'tv') && (
+              <div className="flex items-center gap-0.5 rounded-full border border-white/[0.08] bg-white/[0.035] p-1 backdrop-blur-xl">
+                <button type="button" onClick={() => setViewMode('grid')} className={`flex h-9 w-9 items-center justify-center rounded-full transition duration-300 ease-smooth active:scale-90 ${viewMode === 'grid' ? 'bg-white/[0.12] text-white' : 'text-white/45 hover:text-white'} ${FOCUS_RING}`} aria-label="Grid view" title="Grid view">
+                  <HiOutlineSquares2X2 className="h-4 w-4" />
+                </button>
+                <button type="button" onClick={() => setViewMode('list')} className={`flex h-9 w-9 items-center justify-center rounded-full transition duration-300 ease-smooth active:scale-90 ${viewMode === 'list' ? 'bg-white/[0.12] text-white' : 'text-white/45 hover:text-white'} ${FOCUS_RING}`} aria-label="List view" title="List view">
+                  <HiOutlineListBullet className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
         {hasBrowseContext && !loading && !error && (
-          <div className="mb-3 mt-6 flex items-end justify-between gap-3 px-1 sm:mb-4 sm:mt-8">
-            <div>
-              <p className="text-[9px] font-black uppercase tracking-[.22em] text-zinc-700">Results</p>
-              <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">{activeTab === 'all' ? 'All matches' : activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'Seriess' : activeTab === 'talents' ? 'Talents' : activeTab === 'companies' ? 'Studios & Companies' : 'Members'} <span className="ml-1 text-zinc-700">{tabCounts[activeTab]}</span></h2>
+          <div className="mt-7 flex items-end justify-between gap-4 px-1 sm:mt-9">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[hsl(var(--accent))]">{query.trim() ? 'Results' : 'Browse'}</p>
+              <h2 className="mt-1.5 text-[22px] font-semibold tracking-[-0.025em] text-white sm:text-[28px]">
+                {activeTab === 'all' ? 'All matches' : activeTab === 'movies' ? 'Films' : activeTab === 'tv' ? 'Series' : activeTab === 'talents' ? 'Talents' : activeTab === 'companies' ? 'Studios' : 'Members'}
+                <span className="ml-2 align-middle text-[15px] font-medium tabular-nums text-white/35">{tabCounts[activeTab]}</span>
+              </h2>
             </div>
-            <div className="text-right">
-              <p className="max-w-[48vw] break-words text-[10px] font-semibold text-zinc-600 sm:max-w-none">{query ? `for “${query}”` : genreLabel ? `for “${genreLabel}”` : hasDiscoverFilters ? 'browse filters' : ''}</p>
-              {totalFilterCount > 0 && <p className="mt-1 text-[8px] font-black uppercase tracking-[.14em] text-amber-400/70">{activeFilterLabel}{activeFilterLabel && discoverFilterCount > 0 ? ' · ' : ''}{discoverFilterCount > 0 ? `${discoverFilterCount} browse filter${discoverFilterCount === 1 ? '' : 's'}` : ''}</p>}
+            <div className="shrink-0 pb-1 text-right">
+              {query ? (
+                <p className="max-w-[46vw] truncate text-[12px] font-medium text-white/45 sm:max-w-xs sm:text-[13px]">for “{query}”</p>
+              ) : genreLabel ? (
+                <p className="max-w-[46vw] truncate text-[12px] font-medium text-white/45 sm:max-w-xs sm:text-[13px]">for “{genreLabel}”</p>
+              ) : hasDiscoverFilters ? (
+                <p className="text-[12px] font-medium text-white/45 sm:text-[13px]">with browse filters</p>
+              ) : null}
+              {totalFilterCount > 0 && (
+                <p className="mt-1 text-[11px] font-medium text-[hsl(var(--accent))]">
+                  {activeFilterLabel}{activeFilterLabel && discoverFilterCount > 0 ? ' · ' : ''}{discoverFilterCount > 0 ? `${discoverFilterCount} browse filter${discoverFilterCount === 1 ? '' : 's'}` : ''}
+                </p>
+              )}
             </div>
           </div>
         )}
 
         <section>
-          {loading && activeTab !== 'members' && <div className="mt-6 sm:mt-8"><SkeletonResults viewMode={viewMode} activeTab={activeTab} /></div>}
+          {loading && activeTab !== 'members' && <div className="mt-7 sm:mt-9"><SkeletonResults viewMode={viewMode} activeTab={activeTab} /></div>}
 
-          {activeTab === 'members' && membersLoading && <div role="status" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="media-skeleton h-20 rounded-2xl" />)}</div>}
-          {activeTab === 'members' && membersError && <EmptyState icon={<AlertCircle className="h-5 w-5" />} title="Member search unavailable" description={membersError} tone="error" className="mt-6 min-h-[240px]" />}
-          {activeTab === 'members' && !membersLoading && !membersError && hasBrowseContext && memberResults.length > 0 && <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{memberResults.map((member) => <Link key={member.ownerUid} to={`/members/${encodeURIComponent(member.ownerUid)}`} className="group flex min-h-20 min-w-0 items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3 transition hover:border-rose-400/25 hover:bg-rose-500/[0.045]"><UserAvatar name={member.displayName || 'Cinescape Member'} photo={member.avatarUrl} mode={member.avatarUrl ? 'google' : 'initial'} className="h-12 w-12 rounded-full text-base" /><span className="min-w-0"><span className="block truncate text-sm font-bold text-zinc-100 group-hover:text-white">{member.displayName}</span><span className="mt-1 block truncate text-xs text-zinc-500">{member.username ? `@${member.username}` : 'Cinescape Member'}{member.memberSinceYear ? ` · Member since ${member.memberSinceYear}` : ''}</span></span></Link>)}</div>}
-          {activeTab === 'members' && !membersLoading && !membersError && query.trim().length >= 2 && memberResults.length === 0 && <EmptyState icon={<Search className="h-5 w-5" />} title="No members found" description="Try another name or username. Members who set their profile to Public appear here." className="mt-6 min-h-[240px]" />}
+          {activeTab === 'members' && membersLoading && (
+            <div role="status" className="mt-7 grid grid-cols-1 gap-2.5 sm:mt-9 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, index) => <div key={index} className="media-skeleton h-[76px] rounded-[22px]" />)}
+            </div>
+          )}
+          {activeTab === 'members' && membersError && <EmptyState icon={<AlertCircle className="h-5 w-5" />} title="Member search unavailable" description={membersError} tone="error" className="mt-7 min-h-[240px] sm:mt-9" />}
+          {activeTab === 'members' && !membersLoading && !membersError && hasBrowseContext && memberResults.length > 0 && (
+            <div className="mt-7 grid grid-cols-1 gap-2.5 sm:mt-9 sm:grid-cols-2 lg:grid-cols-3">
+              {memberResults.map((member) => (
+                <Link
+                  key={member.ownerUid}
+                  to={`/members/${encodeURIComponent(member.ownerUid)}`}
+                  className="group relative flex min-h-[76px] min-w-0 items-center gap-3 overflow-hidden rounded-[22px] border border-white/[0.07] bg-white/[0.028] p-3 backdrop-blur-xl transition duration-500 ease-smooth hover:-translate-y-0.5 hover:border-white/[0.15] hover:bg-white/[0.05]"
+                >
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 ease-smooth group-hover:opacity-100" style={{ background: 'radial-gradient(90% 120% at 0% 50%, hsl(var(--accent) / 0.12), transparent 60%)' }} />
+                  <UserAvatar name={member.displayName || 'Cinescape Member'} photo={member.avatarUrl} mode={member.avatarUrl ? 'google' : 'initial'} className="relative h-12 w-12 rounded-full text-base ring-1 ring-white/10" />
+                  <span className="relative min-w-0">
+                    <span className="block truncate text-[14px] font-semibold text-white/95 group-hover:text-white">{member.displayName}</span>
+                    <span className="mt-1 block truncate text-[12px] text-white/40">{member.username ? `@${member.username}` : 'Cinescape Member'}{member.memberSinceYear ? ` · Member since ${member.memberSinceYear}` : ''}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+          {activeTab === 'members' && !membersLoading && !membersError && query.trim().length >= 2 && memberResults.length === 0 && <EmptyState icon={<Search className="h-5 w-5" />} title="No members found" description="Try another name or username. Members who set their profile to Public appear here." className="mt-7 min-h-[240px] sm:mt-9" />}
 
-          {activeTab === 'companies' && companiesLoading && <div role="status" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="media-skeleton h-[104px] rounded-[24px]" />)}</div>}
-          {activeTab === 'companies' && !companiesLoading && query.trim().length >= 2 && companyResults.length > 0 && <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">{companyResults.map((company) => renderCompanyCard(company))}</div>}
-          {activeTab === 'companies' && !companiesLoading && query.trim().length >= 2 && companyResults.length === 0 && <EmptyState icon={<Building2 className="h-5 w-5" />} title="No studios found" description="Try another company name or check the spelling." className="mt-6 min-h-[240px]" />}
-          {activeTab === 'companies' && query.trim().length < 2 && <EmptyState icon={<Building2 className="h-5 w-5" />} title="Search studios and companies" description="Type a studio name, then open it to see every title it made." className="mt-6 min-h-[240px]" />}
+          {activeTab === 'companies' && companiesLoading && (
+            <div role="status" className="mt-7 grid grid-cols-1 gap-2.5 sm:mt-9 sm:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, index) => <div key={index} className="media-skeleton h-[104px] rounded-[24px]" />)}
+            </div>
+          )}
+          {activeTab === 'companies' && !companiesLoading && query.trim().length >= 2 && companyResults.length > 0 && (
+            <div className="mt-7 grid grid-cols-1 gap-2.5 sm:mt-9 sm:grid-cols-2 sm:gap-4">
+              {companyResults.map((company) => renderCompanyCard(company))}
+            </div>
+          )}
+          {activeTab === 'companies' && !companiesLoading && query.trim().length >= 2 && companyResults.length === 0 && <EmptyState icon={<Building2 className="h-5 w-5" />} title="No studios found" description="Try another company name or check the spelling." className="mt-7 min-h-[240px] sm:mt-9" />}
+          {activeTab === 'companies' && query.trim().length < 2 && <EmptyState icon={<Building2 className="h-5 w-5" />} title="Search studios and companies" description="Type a studio name, then open it to see every title it made." className="mt-7 min-h-[240px] sm:mt-9" />}
 
           {!loading && activeTab !== 'members' && activeTab !== 'companies' && error && (
             <EmptyState
@@ -2025,15 +2346,15 @@ const SearchResults = () => {
               title="Search unavailable"
               description={error}
               tone="error"
-              className="mt-6 min-h-[320px] sm:mt-8"
-              action={<button type="button" onClick={() => void fetchPage(1, false)} className={`focus-ring inline-flex min-h-11 items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.045] px-4 text-[11px] font-bold text-zinc-300 transition hover:bg-white/[0.07] hover:text-white ${FOCUS_RING}`}><RefreshCw className="h-3.5 w-3.5" />Retry</button>}
+              className="mt-7 min-h-[320px] sm:mt-9"
+              action={<button type="button" onClick={() => void fetchPage(1, false)} className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.05] px-4 text-[13px] font-medium text-white/80 transition duration-300 ease-smooth hover:bg-white/[0.08] hover:text-white ${FOCUS_RING}`}><RefreshCw className="h-4 w-4" />Retry</button>}
             />
           )}
 
           {!loading && !error && activeTab === 'all' && hasBrowseContext && tabCounts.all > 0 && (
-            <div className="mt-1">
+            <div className="mt-7 sm:mt-9">
               {renderAllSection('Films', 'movies', movies)}
-              {renderAllSection('Seriess', 'tv', tvShows)}
+              {renderAllSection('Series', 'tv', tvShows)}
               {renderAllSection('Talents', 'talents', talents)}
               {renderAllSection('Studios', 'companies', query.trim().length >= 2 ? companyResults : [])}
             </div>
@@ -2041,7 +2362,13 @@ const SearchResults = () => {
 
           {!loading && !error && activeTab !== 'members' && activeTab !== 'companies' && hasBrowseContext && activeTab !== 'all' && filteredResults.length > 0 && (
             <AnimatePresence mode="wait">
-              <motion.div key={`${activeTab}-${viewMode}-${statusFilters.join('-')}-${decadeFilter}-${ratingFilter}-${moodFilter}-${runtimeFilter}-${languageFilter}-${providerFilter}`} variants={CONTAINER_VARIANTS} initial="hidden" animate="visible" className={activeTab === 'talents' || viewMode === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5' : 'space-y-2.5 sm:space-y-3'}>
+              <motion.div
+                key={`${activeTab}-${viewMode}-${statusFilters.join('-')}-${decadeFilter}-${ratingFilter}-${moodFilter}-${runtimeFilter}-${languageFilter}-${providerFilter}`}
+                variants={CONTAINER_VARIANTS}
+                initial="hidden"
+                animate="visible"
+                className={`mt-7 sm:mt-9 ${activeTab === 'talents' || viewMode === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5' : 'space-y-2.5 sm:space-y-3'}`}
+              >
                 {filteredResults.map((item) => activeTab === 'talents' ? renderTalentCard(item) : viewMode === 'grid' ? renderGridCard(item) : renderListCard(item))}
               </motion.div>
             </AnimatePresence>
@@ -2052,47 +2379,107 @@ const SearchResults = () => {
               icon={<Search className="h-[18px] w-[18px]" />}
               title="No matching results here"
               description="Try another category, remove a library filter, or broaden the query."
-              className="mt-6 min-h-[320px] sm:mt-8"
+              className="mt-7 min-h-[320px] sm:mt-9"
               action={<>
-                {activeTab !== 'all' && results.length > 0 && <button type="button" onClick={() => setActiveTab('all')} className={`focus-ring min-h-11 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 text-[10px] font-black text-zinc-300 hover:text-white ${FOCUS_RING}`}>Search all categories</button>}
-                {totalFilterCount > 0 && <button type="button" onClick={() => { setStatusFilters([]); clearDiscoverFilters(); }} className={`focus-ring min-h-11 rounded-2xl border border-amber-400/15 bg-amber-400/[0.07] px-4 text-[10px] font-black text-amber-300 ${FOCUS_RING}`}>Clear filters</button>}
-                {suggestedCorrection && <button type="button" onClick={() => performSearch(suggestedCorrection)} className={`focus-ring min-h-11 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] px-4 text-[10px] font-black text-cyan-300 ${FOCUS_RING}`}>Did you mean “{suggestedCorrection}”?</button>}
-                {query.split(/\s+/).filter(Boolean).length > 1 && <button type="button" onClick={() => performSearch(query.split(/\s+/)[0])} className={`focus-ring min-h-11 rounded-2xl border border-violet-400/15 bg-violet-400/[0.06] px-4 text-[10px] font-black text-violet-300 ${FOCUS_RING}`}>Browse similar titles</button>}
+                {activeTab !== 'all' && results.length > 0 && <button type="button" onClick={() => setActiveTab('all')} className={`min-h-11 rounded-full border border-white/[0.1] bg-white/[0.05] px-4 text-[13px] font-medium text-white/80 transition duration-300 ease-smooth hover:bg-white/[0.08] hover:text-white ${FOCUS_RING}`}>Search all categories</button>}
+                {totalFilterCount > 0 && <button type="button" onClick={() => { setStatusFilters([]); clearDiscoverFilters(); }} className={`min-h-11 rounded-full border border-white/[0.1] bg-white/[0.05] px-4 text-[13px] font-medium text-white/80 transition duration-300 ease-smooth hover:bg-white/[0.08] hover:text-white ${FOCUS_RING}`}>Clear filters</button>}
+                {suggestedCorrection && <button type="button" onClick={() => performSearch(suggestedCorrection)} className={`min-h-11 rounded-full border border-[hsl(var(--accent)/0.4)] bg-[hsl(var(--accent)/0.14)] px-4 text-[13px] font-medium text-white transition duration-300 ease-smooth hover:bg-[hsl(var(--accent)/0.22)] ${FOCUS_RING}`}>Did you mean “{suggestedCorrection}”?</button>}
+                {query.split(/\s+/).filter(Boolean).length > 1 && <button type="button" onClick={() => performSearch(query.split(/\s+/)[0])} className={`min-h-11 rounded-full border border-white/[0.1] bg-white/[0.05] px-4 text-[13px] font-medium text-white/80 transition duration-300 ease-smooth hover:bg-white/[0.08] hover:text-white ${FOCUS_RING}`}>Browse similar titles</button>}
               </>}
             />
           )}
 
           {!hasBrowseContext && !loading && (
-            <div className="mt-6 space-y-5 sm:mt-8 sm:space-y-6">
+            <div className="mt-7 space-y-3 sm:mt-9 sm:space-y-4">
               {recentSearches.length > 0 && (
-                <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.02] p-4 backdrop-blur-2xl sm:p-5">
-                  <div className="flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-zinc-700">Pick up where you left off</p><h3 className="mt-1 text-sm font-black text-white">Recent searches</h3></div><button type="button" onClick={clearRecentSearches} className={`min-h-11 px-2 text-[9px] font-bold text-zinc-600 hover:text-white ${FOCUS_RING}`}>Clear</button></div>
-                  <div className="mt-3 flex flex-wrap gap-2">{recentSearches.map((entry) => <button key={entry} type="button" onClick={() => performSearch(entry)} className={`min-h-11 rounded-full border border-white/[0.07] bg-white/[0.035] px-3.5 text-[10px] font-bold text-zinc-300 transition hover:border-red-400/20 hover:bg-red-500/[0.06] hover:text-white ${FOCUS_RING}`}>{entry}</button>)}</div>
+                <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.028] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl sm:rounded-[30px] sm:p-6">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[hsl(var(--accent))]">
+                        <ClockCounterClockwiseIcon size={18} weight="duotone" />
+                      </span>
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-white/40">Pick up where you left off</p>
+                        <h3 className="mt-0.5 text-[16px] font-semibold tracking-[-0.015em] text-white sm:text-[18px]">Recent searches</h3>
+                      </div>
+                    </div>
+                    <button type="button" onClick={clearRecentSearches} className={`min-h-11 rounded-full px-3 text-[12px] font-medium text-white/40 transition duration-300 ease-smooth hover:bg-white/[0.05] hover:text-white ${FOCUS_RING}`}>Clear</button>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {recentSearches.map((entry) => (
+                      <button key={entry} type="button" onClick={() => performSearch(entry)} className={`min-h-11 rounded-full border border-white/[0.08] bg-white/[0.035] px-4 text-[13px] font-medium text-white/70 transition duration-300 ease-smooth hover:border-white/[0.16] hover:bg-white/[0.07] hover:text-white active:scale-[0.97] ${FOCUS_RING}`}>{entry}</button>
+                    ))}
+                  </div>
                 </section>
               )}
 
-              <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.02] p-4 backdrop-blur-2xl sm:p-5">
-                <div><p className="text-[9px] font-black uppercase tracking-[.2em] text-zinc-700">Popular right now</p><h3 className="mt-1 text-sm font-black text-white">Trending searches</h3></div>
-                {trendingLoading ? <div className="mt-4 flex h-20 items-center justify-center gap-3 text-xs text-zinc-500"><Loader2 className="h-4 w-4 animate-spin text-red-400 motion-reduce:animate-none" />Finding trending titles</div> : (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {trendingItems.slice(0, 8).map((item) => {
-                      const Icon = item.media_type === 'movie' ? Clapperboard : item.media_type === 'tv' ? Tv : User;
-                      return <button key={`${item.media_type}-${item.id}`} type="button" onClick={() => performSearch(getTitle(item))} className={`flex min-h-11 items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.035] px-3 text-[10px] font-bold text-zinc-300 transition hover:bg-white/[0.06] hover:text-white ${FOCUS_RING}`}><Icon className={`h-3 w-3 ${item.media_type === 'movie' ? 'text-red-400' : item.media_type === 'tv' ? 'text-cyan-400' : 'text-violet-400'}`} />{getTitle(item)}</button>;
-                    })}
+              <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.028] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl sm:rounded-[30px] sm:p-6">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[hsl(var(--accent))]">
+                    <TrendUpIcon size={18} weight="duotone" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-white/40">Popular right now</p>
+                    <h3 className="mt-0.5 text-[16px] font-semibold tracking-[-0.015em] text-white sm:text-[18px]">Trending searches</h3>
+                  </div>
+                </div>
+                {trendingLoading ? (
+                  <div className="mt-4 flex h-20 items-center justify-center gap-2.5 text-[13px] text-white/45">
+                    <Loader2 className="h-4 w-4 animate-spin text-[hsl(var(--accent))] motion-reduce:animate-none" />
+                    Finding trending titles
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {trendingItems.slice(0, 8).map((item, index) => (
+                      <button key={`${item.media_type}-${item.id}`} type="button" onClick={() => performSearch(getTitle(item))} className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.035] px-4 text-[13px] font-medium text-white/70 transition duration-300 ease-smooth hover:border-white/[0.16] hover:bg-white/[0.07] hover:text-white active:scale-[0.97] ${FOCUS_RING}`}>
+                        <span className="text-[11px] font-semibold tabular-nums text-[hsl(var(--accent))]">{String(index + 1).padStart(2, '0')}</span>
+                        <span className="max-w-[52vw] truncate sm:max-w-[220px]">{getTitle(item)}</span>
+                      </button>
+                    ))}
                   </div>
                 )}
               </section>
 
-              <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.02] p-4 backdrop-blur-2xl sm:p-5">
-                <div><p className="text-[9px] font-black uppercase tracking-[.2em] text-zinc-700">Explore</p><h3 className="mt-1 text-sm font-black text-white">Browse by genre</h3></div>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {EXPLORE_GENRES.map((genre, index) => <button key={genre.id} type="button" onClick={() => { setActiveTab('all'); setSearchParams({ genre: String(genre.id), genreLabel: genre.label }); }} className={`min-h-12 rounded-2xl border border-white/[0.07] bg-[linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.015))] px-3 text-left text-[11px] font-black text-zinc-300 transition hover:-translate-y-0.5 hover:border-white/[0.12] hover:text-white ${FOCUS_RING}`}><span className={`${index % 4 === 0 ? 'text-red-400' : index % 4 === 1 ? 'text-cyan-400' : index % 4 === 2 ? 'text-violet-400' : 'text-amber-300'}`}>•</span> {genre.label}</button>)}
+              <section className="rounded-[26px] border border-white/[0.07] bg-white/[0.028] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl sm:rounded-[30px] sm:p-6">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[hsl(var(--accent))]">
+                    <CompassIcon size={18} weight="duotone" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-white/40">Explore</p>
+                    <h3 className="mt-0.5 text-[16px] font-semibold tracking-[-0.015em] text-white sm:text-[18px]">Browse by genre</h3>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-2 xs:grid-cols-2 sm:grid-cols-4">
+                  {EXPLORE_GENRES.map((genre, index) => (
+                    <button
+                      key={genre.id}
+                      type="button"
+                      onClick={() => { setActiveTab('all'); setSearchParams({ genre: String(genre.id), genreLabel: genre.label }); }}
+                      className={`group flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 text-left text-[13px] font-medium text-white/75 transition duration-300 ease-smooth hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.055] hover:text-white ${FOCUS_RING}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className={`h-2 w-2 rounded-full ${GENRE_DOTS[index % GENRE_DOTS.length]}`} />
+                        {genre.label}
+                      </span>
+                      <CaretRightIcon size={13} weight="bold" className="text-white/25 transition duration-300 ease-smooth group-hover:translate-x-0.5 group-hover:text-white" />
+                    </button>
+                  ))}
                 </div>
               </section>
             </div>
           )}
 
-          {hasBrowseContext && page < totalPages && <div ref={loadMoreRef} className="flex min-h-28 items-center justify-center">{loadingMore && <div className="flex items-center gap-2.5 rounded-full border border-white/[0.09] bg-gradient-to-r from-white/[0.065] to-white/[0.025] px-4 py-2.5 text-[10px] font-semibold tracking-wide text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-xl"><Loader2 className="h-3.5 w-3.5 animate-spin text-red-400 motion-reduce:animate-none" />Loading titles</div>}</div>}
+          {hasBrowseContext && page < totalPages && (
+            <div ref={loadMoreRef} className="flex min-h-28 items-center justify-center">
+              {loadingMore && (
+                <div className="inline-flex items-center gap-2.5 rounded-full border border-white/[0.1] bg-white/[0.05] px-4 py-2.5 text-[12px] font-medium text-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,.08),0_14px_40px_rgba(0,0,0,.4)] backdrop-blur-xl">
+                  <Loader2 className="h-4 w-4 animate-spin text-[hsl(var(--accent))] motion-reduce:animate-none" />
+                  Loading titles
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
 
@@ -2100,16 +2487,16 @@ const SearchResults = () => {
 
       {showFilterSheet && createPortal(
         <div className="fixed inset-0 z-[10035] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close filters" onClick={() => setShowFilterSheet(false)} className="absolute inset-0 bg-[#000000]" />
-          <motion.div initial={{ y: 55, opacity: 0, scale: .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[30px] border border-white/[0.12] bg-[#0a0a0d]/90 p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75),inset_0_1px_0_rgba(255,255,255,.09)] backdrop-blur-3xl sm:rounded-[30px] sm:p-5">
+          <button type="button" aria-label="Close filters" onClick={() => setShowFilterSheet(false)} className="absolute inset-0 bg-black/65 backdrop-blur-md" />
+          <motion.div initial={{ y: 55, opacity: 0, scale: .99 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[32px] border border-white/[0.1] bg-[#0b0b0e]/90 p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75),inset_0_1px_0_rgba(255,255,255,.09)] backdrop-blur-3xl sm:rounded-[32px] sm:p-5">
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
-            <div className="flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-amber-400/70">Search filters</p><h3 className="mt-1 text-base font-black text-white">{activeTab === 'talents' || activeTab === 'companies' ? 'Talent status' : 'Filters & status'}</h3></div><button type="button" onClick={() => setShowFilterSheet(false)} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 ${FOCUS_RING}`} aria-label="Close filters"><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between"><div><p className="text-[11px] font-black uppercase tracking-[.18em] text-amber-400/70">Search filters</p><h3 className="mt-1 text-base font-black text-white">{activeTab === 'talents' || activeTab === 'companies' ? 'Talent status' : 'Filters & status'}</h3></div><button type="button" onClick={() => setShowFilterSheet(false)} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-zinc-400 ${FOCUS_RING}`} aria-label="Close filters"><X className="h-4 w-4" /></button></div>
             <div className="mt-4">
               {activeTab !== 'talents' && activeTab !== 'companies' && activeTab !== 'members' && (
                 <div className="mb-4 space-y-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.14em] text-zinc-400"><Compass className="h-3.5 w-3.5 text-cyan-300" /> Discover filters</p>
-                    {discoverFilterCount > 0 && <button type="button" onClick={clearDiscoverFilters} className={`min-h-8 rounded-full border border-white/[0.08] px-2.5 text-[9px] font-bold text-zinc-400 hover:text-white ${FOCUS_RING}`}>Reset</button>}
+                    <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[.14em] text-zinc-400"><Compass className="h-3.5 w-3.5 text-cyan-300" /> Discover filters</p>
+                    {discoverFilterCount > 0 && <button type="button" onClick={clearDiscoverFilters} className={`min-h-8 rounded-full border border-white/[0.08] px-2.5 text-[11px] font-bold text-zinc-400 hover:text-white ${FOCUS_RING}`}>Reset</button>}
                   </div>
                   <FilterPills label="Runtime" icon={<Timer className="h-3 w-3 text-red-300" />} options={RUNTIME_OPTIONS} value={runtimeFilter} onChange={setRuntimeFilter} />
                   <FilterPills label="Decade" icon={<CalendarDays className="h-3 w-3 text-amber-300" />} options={DECADE_OPTIONS} value={decadeFilter} onChange={setDecadeFilter} />
@@ -2120,7 +2507,7 @@ const SearchResults = () => {
                 </div>
               )}
               <div className="mb-3 rounded-2xl border border-white/[0.055] bg-white/[0.025] px-3 py-2.5">
-                <p className="text-[9px] font-semibold leading-relaxed text-zinc-500">{activeTab === 'talents' ? 'Talent supports Favorite filtering.' : activeTab === 'companies' ? 'Studios do not support library filters.' : 'Select multiple statuses to combine them. Tap an active filter again to remove it.'}</p>
+                <p className="text-[11px] font-semibold leading-relaxed text-zinc-400">{activeTab === 'talents' ? 'Talent supports Favorite filtering.' : activeTab === 'companies' ? 'Studios do not support library filters.' : 'Select multiple statuses to combine them. Tap an active filter again to remove it.'}</p>
               </div>
               <div className="space-y-1.5">
                 {availableStatusFilters.map((filter) => {
@@ -2134,8 +2521,8 @@ const SearchResults = () => {
                       aria-pressed={active}
                       className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border px-3 text-left transition ${active ? 'border-white/[0.12] bg-white/[0.065]' : 'border-white/[0.055] bg-white/[0.025] hover:bg-white/[0.045]'} ${FOCUS_RING}`}
                     >
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-black/25 ${active ? filter.activeClass : 'text-zinc-600'}`}><Icon className="h-4 w-4" /></span>
-                      <span className="min-w-0 flex-1"><span className={`block text-xs font-black ${active ? 'text-white' : 'text-zinc-300'}`}>{filter.label}</span><span className="mt-0.5 block text-[9px] text-zinc-600">{filter.hint}</span></span>
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-black/25 ${active ? filter.activeClass : 'text-zinc-400'}`}><Icon className="h-4 w-4" /></span>
+                      <span className="min-w-0 flex-1"><span className={`block text-xs font-black ${active ? 'text-white' : 'text-zinc-200'}`}>{filter.label}</span><span className="mt-0.5 block text-[11px] text-zinc-400">{filter.hint}</span></span>
                       {active && <Check className="h-4 w-4 text-amber-300" />}
                     </button>
                   );
@@ -2143,17 +2530,17 @@ const SearchResults = () => {
               </div>
               {(activeTab === 'all' || activeTab === 'movies' || activeTab === 'tv') && (
                 <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[linear-gradient(145deg,rgba(255,255,255,.05),rgba(255,255,255,.015))] p-3">
-                  <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.14em] text-zinc-400"><BookmarkPlus className="h-3.5 w-3.5 text-amber-300" /> Save as Smart List</p>
-                  <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">This list updates itself when new titles match these filters.</p>
+                  <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[.14em] text-zinc-400"><BookmarkPlus className="h-3.5 w-3.5 text-amber-300" /> Save as Smart List</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">This list updates itself when new titles match these filters.</p>
                   <div className="mt-2.5 flex gap-2">
                     <input
                       value={smartName}
                       onChange={(event) => setSmartName(event.target.value)}
                       maxLength={80}
                       placeholder={genreLabel || query.trim() ? `${genreLabel || query.trim()} picks` : 'Smart List name'}
-                      className="min-h-10 min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-black/35 px-3 text-[11px] font-semibold text-white outline-none placeholder:text-zinc-600 focus:border-amber-300/35"
+                      className="min-h-10 min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-black/35 px-3 text-[11px] font-semibold text-white outline-none placeholder:text-zinc-400 focus:border-amber-300/35"
                     />
-                    <button type="button" onClick={() => void saveAsSmartList()} disabled={savingSmart} className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-amber-300/25 bg-gradient-to-b from-amber-200 to-amber-400 px-3 text-[10px] font-black text-black transition active:scale-[.97] disabled:opacity-50 ${FOCUS_RING}`}>
+                    <button type="button" onClick={() => void saveAsSmartList()} disabled={savingSmart} className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-transparent bg-[hsl(var(--accent))] px-3 text-[11px] font-black text-black transition active:scale-[.97] disabled:opacity-50 ${FOCUS_RING}`}>
                       {savingSmart ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
                       Save
                     </button>
@@ -2161,8 +2548,8 @@ const SearchResults = () => {
                 </div>
               )}
               <div className="mt-4 flex gap-2">
-                <button type="button" disabled={totalFilterCount === 0} onClick={() => { toggleStatusFilter('all'); clearDiscoverFilters(); }} className={`min-h-11 flex-1 rounded-2xl border border-white/[0.07] bg-white/[0.035] px-4 text-[10px] font-black text-zinc-400 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-35 ${FOCUS_RING}`}>Clear</button>
-                <button type="button" onClick={() => setShowFilterSheet(false)} className={`min-h-11 flex-1 rounded-2xl border border-amber-300/20 bg-gradient-to-b from-amber-300 to-amber-500 px-4 text-[10px] font-black text-black shadow-[0_6px_18px_rgba(245,158,11,.18)] active:scale-[.99] ${FOCUS_RING}`}>Done{totalFilterCount ? ` · ${totalFilterCount}` : ''}</button>
+                <button type="button" disabled={totalFilterCount === 0} onClick={() => { toggleStatusFilter('all'); clearDiscoverFilters(); }} className={`min-h-11 flex-1 rounded-2xl border border-white/[0.07] bg-white/[0.035] px-4 text-[11px] font-black text-zinc-200 transition hover:border-white/[0.16] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS_RING}`}>Clear</button>
+                <button type="button" onClick={() => setShowFilterSheet(false)} className={`min-h-11 flex-1 rounded-2xl border border-transparent bg-[hsl(var(--accent))] px-4 text-[11px] font-black text-black shadow-[0_6px_18px_rgba(245,158,11,.18)] active:scale-[.99] ${FOCUS_RING}`}>Done{totalFilterCount ? ` · ${totalFilterCount}` : ''}</button>
               </div>
             </div>
           </motion.div>
@@ -2172,56 +2559,76 @@ const SearchResults = () => {
 
       {actionItem && createPortal(
         <div className="fixed inset-0 z-[2147483000] flex items-end justify-center pointer-events-auto sm:items-center sm:p-5">
-          <button type="button" aria-label="Close actions" onClick={closeActionMenuFromBackdrop} className="absolute inset-0 bg-[#000000]" />
-          <motion.div initial={{ y: 55, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 390, damping: 34 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-[#000000] p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px] sm:p-5">
+          <button type="button" aria-label="Close actions" onClick={closeActionMenuFromBackdrop} className="absolute inset-0 bg-black/65 backdrop-blur-md" />
+          <motion.div initial={{ y: 55, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 390, damping: 34 }} className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[32px] border border-white/[0.1] bg-[#0b0b0e]/92 backdrop-blur-3xl p-4 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px] sm:p-5">
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="flex items-center gap-3">
               <div className={`relative h-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 ${actionItem.media_type === 'person' ? 'w-16' : 'w-14'}`}><ResultImage item={actionItem} /></div>
-              <div className="min-w-0 flex-1"><p className="text-[9px] font-black uppercase tracking-[.17em] text-zinc-600">Quick actions</p><h3 className="mt-1 break-words text-base font-black text-white">{getTitle(actionItem)}</h3><p className="mt-1 text-[10px] font-semibold text-zinc-600">{actionItem.media_type === 'person' ? getDepartment(actionItem).label : actionItem.media_type === 'tv' ? 'Series' : 'Film'}{actionItem.media_type !== 'person' ? ` · ${getYear(actionItem) || 'TBA'}` : ''}</p></div>
-              <button type="button" onClick={() => setActionItem(null)} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 transition hover:text-white ${FOCUS_RING}`} aria-label="Close quick actions"><X className="h-4 w-4" /></button>
+              <div className="min-w-0 flex-1"><p className="text-[11px] font-black uppercase tracking-[.17em] text-zinc-400">Quick actions</p><h3 className="mt-1 break-words text-base font-black text-white">{getTitle(actionItem)}</h3><p className="mt-1 text-[11px] font-semibold text-zinc-400">{actionItem.media_type === 'person' ? getDepartment(actionItem).label : actionItem.media_type === 'tv' ? 'Series' : 'Film'}{actionItem.media_type !== 'person' ? ` · ${getYear(actionItem) || 'TBA'}` : ''}</p></div>
+              <button type="button" onClick={() => setActionItem(null)} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-zinc-400 transition hover:text-white ${FOCUS_RING}`} aria-label="Close quick actions"><X className="h-4 w-4" /></button>
             </div>
 
             {actionItem.media_type === 'person' ? (
-              <div className="mt-5 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => void toggleTalentFavorite(actionItem)} className={`flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 text-[10px] font-bold transition active:scale-[.98] ${favoriteTalentIds.has(String(actionItem.id)) ? 'border-rose-500/20 bg-rose-500/10 text-rose-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}><Heart className={`h-4 w-4 ${favoriteTalentIds.has(String(actionItem.id)) ? 'fill-current' : ''}`} /><span>{favoriteTalentIds.has(String(actionItem.id)) ? 'Unfavorite' : 'Favorite talent'}</span></button>
-                <button type="button" onClick={() => { navigate(getRoute(actionItem)); setActionItem(null); }} className={`flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-2 text-[10px] font-bold text-zinc-300 transition active:scale-[.98] ${FOCUS_RING}`}><ArrowUpRight className="h-4 w-4" /><span>Open profile</span></button>
+              <div className="mt-5 grid grid-cols-2 gap-1.5">
+                <button type="button" onClick={() => void toggleTalentFavorite(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] ${favoriteTalentIds.has(String(actionItem.id)) ? 'border-rose-500/20 bg-rose-500/10 text-rose-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'} ${FOCUS_RING}`}><Heart className={`h-4 w-4 ${favoriteTalentIds.has(String(actionItem.id)) ? 'fill-current' : ''}`} /><span>{favoriteTalentIds.has(String(actionItem.id)) ? 'Unfavorite' : 'Favorite talent'}</span></button>
+                <button type="button" onClick={() => { navigate(getRoute(actionItem)); setActionItem(null); }} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] px-2 py-3 text-[10px] font-bold text-zinc-300 active:scale-[0.98] ${FOCUS_RING}`}><ArrowUpRight className="h-4 w-4" /><span>Open profile</span></button>
               </div>
             ) : (
-              <>
-                <div className="mt-5 grid grid-cols-3 gap-2">
-                  {(() => {
-                    const key = mediaKey(actionItem);
-                    const inWatchlist = watchlistKeys.has(key);
-                    const watched = historyKeys.has(key);
-                    const favorite = favoriteKeys.has(key);
-                    const inMyList = myListKeys.has(key);
-                    const actionBusy = busyAction?.endsWith(key);
-                    return <>
-                      <button disabled={actionBusy} type="button" onClick={() => void openQuickPeek(actionItem)} className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.055] px-2 text-[10px] font-bold text-cyan-300 transition active:scale-[.98] ${FOCUS_RING}`}><Info className="h-4 w-4" /><span>Quick Peek</span></button>
-                      <button disabled={actionBusy} type="button" onClick={() => void toggleWatchlist(actionItem)} className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 text-[10px] font-bold transition active:scale-[.98] ${inWatchlist ? 'border-blue-500/20 bg-blue-500/10 text-blue-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}>{actionBusy && busyAction?.startsWith('watchlist') ? <Loader2 className="h-4 w-4 animate-spin" /> : inWatchlist ? <BookmarkMinus className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}<span>{inWatchlist ? 'Watchlisted' : 'Watchlist'}</span></button>
-                      <button disabled={actionBusy} type="button" onClick={() => openWatchEditor(actionItem, watched ? 'rewatch' : 'mark')} className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 text-[10px] font-bold transition active:scale-[.98] ${watched ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}>{watched ? <RotateCcw className="h-4 w-4" /> : <Check className="h-4 w-4" />}<span>{watched ? 'Add rewatch' : 'Mark watched'}</span></button>
-                      <button disabled={actionBusy} type="button" onClick={() => openMyListPicker(actionItem)} className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 text-[10px] font-bold transition active:scale-[.98] ${inMyList ? 'border-violet-500/20 bg-violet-500/10 text-violet-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}><ListChecks className="h-4 w-4" /><span>Manage List</span></button>
-                      <button disabled={actionBusy} type="button" onClick={() => void toggleFavorite(actionItem)} className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 text-[10px] font-bold transition active:scale-[.98] ${favorite ? 'border-rose-500/20 bg-rose-500/10 text-rose-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}><Heart className={`h-4 w-4 ${favorite ? 'fill-current' : ''}`} /><span>Favorite</span></button>
-                      <button type="button" onClick={() => { navigate(getRoute(actionItem)); setActionItem(null); }} className={`flex min-h-[74px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-2 text-[10px] font-bold text-zinc-300 transition active:scale-[.98] ${FOCUS_RING}`}><ArrowUpRight className="h-4 w-4" /><span>Details</span></button>
-                    </>;
-                  })()}
-                </div>
-                {historyKeys.has(mediaKey(actionItem)) && (
-                  <div className="mt-4 rounded-2xl border border-emerald-500/10 bg-emerald-500/[0.035] p-3">
-                    <div className="flex items-center justify-between gap-2"><div><p className="text-[9px] font-black uppercase tracking-[.14em] text-emerald-400/70">Watch history</p><p className="mt-0.5 text-[10px] text-zinc-500">Edit or delete individual watch dates.</p></div><button type="button" onClick={() => openWatchEditor(actionItem, 'rewatch')} className={`flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/15 bg-emerald-500/[0.07] px-3 text-[9px] font-black text-emerald-300 ${FOCUS_RING}`}><RotateCcw className="h-3.5 w-3.5" />Rewatch</button></div>
-                    <div className="mt-2 space-y-1.5">
-                      {getItemWatchedDates(actionItem).map((date, index) => (
-                        <div key={`${date}-${index}`} className="flex items-center gap-2 rounded-xl border border-white/[0.055] bg-black/20 px-2.5 py-2">
-                          <CalendarDays className="h-3.5 w-3.5 text-emerald-400" />
-                          <span className="min-w-0 flex-1 text-[10px] font-bold text-zinc-300">{new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}{index === getItemWatchedDates(actionItem).length - 1 ? ' · Latest' : ''}</span>
-                          <button type="button" onClick={() => openWatchEditor(actionItem, 'edit', index)} className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-white/[0.05] hover:text-emerald-300" aria-label="Edit watch date"><CalendarDays className="h-3.5 w-3.5" /></button>
-                          <button type="button" onClick={() => void deleteWatchDate(actionItem, index)} className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-rose-500/[0.08] hover:text-rose-300" aria-label="Delete watch date"><Trash2 className="h-3.5 w-3.5" /></button>
+              (() => {
+                const key = mediaKey(actionItem);
+                const inWatchlist = watchlistKeys.has(key);
+                const watched = historyKeys.has(key);
+                const favorite = favoriteKeys.has(key);
+                const inMyList = myListKeys.has(key);
+                const actionBusy = busyAction?.endsWith(key);
+                return (
+                  <div className="mt-5 space-y-5">
+                    <section>
+                      <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Library status</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button disabled={actionBusy} type="button" onClick={() => void toggleWatchlist(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] disabled:opacity-50 ${inWatchlist ? 'border-blue-500/20 bg-blue-500/10 text-blue-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'} ${FOCUS_RING}`}>
+                          {actionBusy && busyAction?.startsWith('watchlist') ? <Loader2 className="h-4 w-4 animate-spin" /> : inWatchlist ? <BookmarkMinus className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+                          <span>{inWatchlist ? 'Remove Watchlist' : 'Add Watchlist'}</span>
+                        </button>
+                        <button disabled={actionBusy} type="button" onClick={() => openWatchEditor(actionItem, watched ? 'rewatch' : 'mark')} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] disabled:opacity-50 ${watched ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'} ${FOCUS_RING}`}>
+                          <CalendarDays className="h-4 w-4" />
+                          <span>{watched ? 'Add Rewatch' : 'Mark Watched'}</span>
+                        </button>
+                        <button disabled={actionBusy} type="button" onClick={() => openMyListPicker(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[10px] font-bold active:scale-[0.98] disabled:opacity-50 ${inMyList ? 'border-violet-500/20 bg-violet-500/10 text-violet-300' : 'border-white/10 bg-white/[0.04] text-zinc-300'} ${FOCUS_RING}`}>
+                          <ListChecks className="h-4 w-4" />
+                          <span>Manage My List</span>
+                        </button>
+                      </div>
+                    </section>
+                    {watched && (
+                      <section>
+                        <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Watch history</p>
+                        <div className="space-y-1.5">
+                          {getItemWatchedDates(actionItem).map((date, index) => (
+                            <div key={`${date}-${index}`} className="flex items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
+                              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                              <span className="min-w-0 flex-1 text-[11px] font-bold text-zinc-300">{new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}{index === getItemWatchedDates(actionItem).length - 1 ? ' · Latest' : ''}</span>
+                              <button type="button" onClick={() => openWatchEditor(actionItem, 'edit', index)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.05] hover:text-emerald-300 ${FOCUS_RING}`} aria-label="Edit watch date"><CalendarDays className="h-3.5 w-3.5" /></button>
+                              <button type="button" onClick={() => void deleteWatchDate(actionItem, index)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/[0.08] hover:text-rose-300 ${FOCUS_RING}`} aria-label="Delete watch date"><Trash2 className="h-3.5 w-3.5" /></button>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
+                      </section>
+                    )}
+                    <section>
+                      <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Actions</p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button disabled={actionBusy} type="button" onClick={() => void openQuickPeek(actionItem)} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] px-2 py-3 text-[10px] font-bold text-zinc-300 active:scale-[0.98] disabled:opacity-50 ${FOCUS_RING}`}><Info className="h-4 w-4" /><span>Quick Peek</span></button>
+                        <button type="button" onClick={() => { navigate(getRoute(actionItem)); setActionItem(null); }} className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] px-2 py-3 text-[10px] font-bold text-zinc-300 active:scale-[0.98] ${FOCUS_RING}`}><ArrowUpRight className="h-4 w-4" /><span>Details</span></button>
+                      </div>
+                    </section>
+                    <button type="button" onClick={() => void toggleFavorite(actionItem)} className={`flex w-full items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-bold active:scale-[0.99] ${favorite ? 'border-rose-500/20 bg-rose-500/10 text-rose-300' : 'border-white/10 bg-white/[0.05] text-white'} ${FOCUS_RING}`}>
+                      <Heart className={`h-4 w-4 ${favorite ? 'fill-current' : ''}`} />
+                      {favorite ? 'Remove Favorite' : 'Favorite'}
+                    </button>
                   </div>
-                )}
-              </>
+                );
+              })()
             )}
           </motion.div>
         </div>,
@@ -2240,7 +2647,7 @@ const SearchResults = () => {
           <motion.div
             initial={{ opacity: 0, y: 40, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            className="relative z-10 flex w-full max-w-[400px] flex-col overflow-hidden rounded-t-[32px] border border-white/10 bg-[#000000] shadow-[0_30px_100px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.1)] sm:rounded-[32px]"
+            className="relative z-10 flex w-full max-w-[400px] flex-col overflow-hidden rounded-t-[32px] border border-white/[0.1] bg-[#0b0b0e]/95 backdrop-blur-3xl shadow-[0_30px_100px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.1)] sm:rounded-[32px]"
           >
             <div className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-white/15 sm:hidden" />
 
@@ -2252,7 +2659,7 @@ const SearchResults = () => {
               </div>
               <div className="relative min-w-0 flex-1">
                 <p className="truncate text-sm font-black tracking-tight text-white">{getTitle(watchEditor.item)}</p>
-                <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                <p className="mt-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                   <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   {watchEditor.item.media_type === 'tv' ? 'Series' : 'Film'}
                   {getYear(watchEditor.item) ? ` · ${getYear(watchEditor.item)}` : ''}
@@ -2271,11 +2678,11 @@ const SearchResults = () => {
               {watchDateStep === 'root' ? (
                 <div>
                   <div className="mb-4 px-1">
-                    <p className="text-[9px] font-black uppercase tracking-[0.16em] text-emerald-400/75">
+                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-emerald-400/75">
                       {watchEditor.mode === 'rewatch' ? 'Add rewatch' : watchEditor.mode === 'edit' ? 'Edit watch date' : 'Mark watched'}
                     </p>
                     <h3 className="mt-1 text-base font-black tracking-tight text-white">When did you watch it?</h3>
-                    <p className="mt-1 text-[11px] font-medium text-zinc-500">Select a quick option or choose a specific date.</p>
+                    <p className="mt-1 text-[11px] font-medium text-zinc-400">Select a quick option or choose a specific date.</p>
                   </div>
 
                   <div className="space-y-2.5">
@@ -2291,10 +2698,10 @@ const SearchResults = () => {
                         </span>
                         <div>
                           <span className="block text-sm font-bold text-white group-hover:text-emerald-50">Just Now</span>
-                          <span className="block text-[10px] font-medium text-zinc-500">{watchEditor.mode === 'rewatch' ? 'Add rewatch for today' : 'Mark as watched today'}</span>
+                          <span className="block text-[11px] font-medium text-zinc-400">{watchEditor.mode === 'rewatch' ? 'Add rewatch for today' : 'Mark as watched today'}</span>
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 text-zinc-600 transition-all group-hover:translate-x-0.5 group-hover:text-emerald-400" />
+                      <ChevronRight className="h-4 w-4 text-zinc-400 transition-all group-hover:translate-x-0.5 group-hover:text-emerald-400" />
                     </button>
 
                     {(() => {
@@ -2316,10 +2723,10 @@ const SearchResults = () => {
                             </span>
                             <div>
                               <span className="block text-sm font-bold text-white group-hover:text-amber-50">Release Date</span>
-                              <span className="block text-[10px] font-medium text-zinc-500">{validRelease ? formatWatchDate(validRelease) : 'Unavailable'}</span>
+                              <span className="block text-[11px] font-medium text-zinc-400">{validRelease ? formatWatchDate(validRelease) : 'Unavailable'}</span>
                             </div>
                           </div>
-                          <ChevronRight className="h-4 w-4 text-zinc-600 transition-all group-hover:translate-x-0.5 group-hover:text-amber-400" />
+                          <ChevronRight className="h-4 w-4 text-zinc-400 transition-all group-hover:translate-x-0.5 group-hover:text-amber-400" />
                         </button>
                       );
                     })()}
@@ -2335,7 +2742,7 @@ const SearchResults = () => {
                         </span>
                         <div>
                           <span className="block text-sm font-bold text-emerald-100">Pick a Date</span>
-                          <span className="block text-[10px] font-medium text-emerald-400/70">Open the calendar</span>
+                          <span className="block text-[11px] font-medium text-emerald-400/70">Open the calendar</span>
                         </div>
                       </div>
                       <ChevronRight className="h-4 w-4 text-emerald-500/50 transition-all group-hover:translate-x-0.5 group-hover:text-emerald-400" />
@@ -2347,7 +2754,7 @@ const SearchResults = () => {
                   <button
                     type="button"
                     onClick={() => { setWatchDateStep('root'); setShowMonthYearPicker(false); }}
-                    className="mb-2 flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-white transition-colors"
+                    className="mb-2 flex items-center gap-1 text-[11px] font-bold text-zinc-400 hover:text-white transition-colors"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />Back
                   </button>
@@ -2457,7 +2864,7 @@ const SearchResults = () => {
 
                       <div className="mb-2 grid grid-cols-7 gap-1 text-center">
                         {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((day, index) => (
-                          <span key={`${day}-${index}`} className="py-1 text-[9px] font-bold uppercase tracking-[0.15em] text-zinc-500">
+                          <span key={`${day}-${index}`} className="py-1 text-[11px] font-bold uppercase tracking-[0.15em] text-zinc-400">
                             {day}
                           </span>
                         ))}
@@ -2482,7 +2889,7 @@ const SearchResults = () => {
                               className={`group relative mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-semibold transition-all duration-300 ${selected
                                 ? 'bg-emerald-500 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.6)] scale-110 z-10 font-black'
                                 : outsideMonth
-                                  ? 'text-zinc-600 hover:bg-white/5'
+                                  ? 'text-zinc-400 hover:bg-white/5'
                                   : 'text-zinc-200 hover:bg-white/10 hover:scale-105'
                                 } disabled:cursor-not-allowed disabled:opacity-20`}
                             >
@@ -2504,7 +2911,7 @@ const SearchResults = () => {
                         className="flex w-full items-center justify-between rounded-2xl bg-zinc-900 border border-white/10 px-4 py-3 transition hover:bg-zinc-800 active:scale-[0.98] group disabled:opacity-50"
                       >
                         <div className="flex flex-col items-start">
-                          <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-500">Selected Date</span>
+                          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400">Selected Date</span>
                           <span className="text-sm font-black text-white">{formatWatchDate(keyToDate(watchDateSelectedKey))}</span>
                         </div>
                         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-black shadow-[0_0_15px_rgba(16,185,129,0.4)] transition-transform group-hover:scale-110 group-active:scale-95">
@@ -2523,8 +2930,8 @@ const SearchResults = () => {
 
       {quickPeekItem && createPortal(
         <div className="fixed inset-0 z-[10055] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close Quick Peek" onClick={() => setQuickPeekItem(null)} className="absolute inset-0 bg-[#000000]" />
-          <motion.div initial={{ y: 60, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[30px] border border-white/[0.1] bg-[#000000] shadow-[0_28px_90px_rgba(0,0,0,.8)] sm:rounded-[30px]">
+          <button type="button" aria-label="Close Quick Peek" onClick={() => setQuickPeekItem(null)} className="absolute inset-0 bg-black/65 backdrop-blur-md" />
+          <motion.div initial={{ y: 60, opacity: 0, scale: .985 }} animate={{ y: 0, opacity: 1, scale: 1 }} className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[32px] border border-white/[0.1] bg-[#0b0b0e]/92 backdrop-blur-3xl shadow-[0_28px_90px_rgba(0,0,0,.8)] sm:rounded-[30px]">
             <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="relative h-44 overflow-hidden sm:h-56">
               {backdropUrl(quickPeekDetails?.backdropPath || quickPeekItem.backdrop_path) ? <img src={backdropUrl(quickPeekDetails?.backdropPath || quickPeekItem.backdrop_path)!} alt="" className="h-full w-full object-cover opacity-55" /> : <div className="h-full w-full bg-gradient-to-br from-zinc-900 to-[#000000]" />}
@@ -2532,7 +2939,7 @@ const SearchResults = () => {
               <button type="button" onClick={() => setQuickPeekItem(null)} className={`absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/55 text-zinc-300 backdrop-blur-xl ${FOCUS_RING}`} aria-label="Close Quick Peek"><X className="h-4 w-4" /></button>
               <div className="absolute inset-x-4 bottom-4 flex items-end gap-3 sm:inset-x-5">
                 <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 shadow-xl"><ResultImage item={quickPeekItem} /></div>
-                <div className="min-w-0 flex-1"><p className="text-[9px] font-black uppercase tracking-[.18em] text-cyan-300/70">Quick Peek</p><h2 className="mt-1 line-clamp-2 text-xl font-black tracking-tight text-white sm:text-2xl">{getTitle(quickPeekItem)}</h2><div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold text-zinc-400"><span>{quickPeekDetails?.year || getYear(quickPeekItem) || 'TBA'}</span><TmdbRatingBadge rating={quickPeekDetails?.rating || quickPeekItem.vote_average} />{userRatings.get(mediaKey(quickPeekItem)) !== undefined && <UserRatingBadge rating={userRatings.get(mediaKey(quickPeekItem))} />}</div></div>
+                <div className="min-w-0 flex-1"><p className="text-[11px] font-black uppercase tracking-[.18em] text-cyan-300/70">Quick Peek</p><h2 className="mt-1 line-clamp-2 text-xl font-black tracking-tight text-white sm:text-2xl">{getTitle(quickPeekItem)}</h2><div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-400"><span>{quickPeekDetails?.year || getYear(quickPeekItem) || 'TBA'}</span><TmdbRatingBadge rating={quickPeekDetails?.rating || quickPeekItem.vote_average} />{userRatings.get(mediaKey(quickPeekItem)) !== undefined && <UserRatingBadge rating={userRatings.get(mediaKey(quickPeekItem))} />}</div></div>
               </div>
             </div>
 
@@ -2540,11 +2947,11 @@ const SearchResults = () => {
               {quickPeekLoading ? <div className="flex h-36 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-cyan-400" /></div> : (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3">
-                    <div className="flex items-center gap-2"><MiniStatusCluster favorite={favoriteKeys.has(mediaKey(quickPeekItem))} watched={historyKeys.has(mediaKey(quickPeekItem))} inMyList={myListKeys.has(mediaKey(quickPeekItem))} inWatchlist={watchlistKeys.has(mediaKey(quickPeekItem))} /><span className="text-[9px] font-black uppercase tracking-[.13em] text-zinc-600">Your library</span></div>
+                    <div className="flex items-center gap-2"><MiniStatusCluster favorite={favoriteKeys.has(mediaKey(quickPeekItem))} watched={historyKeys.has(mediaKey(quickPeekItem))} inMyList={myListKeys.has(mediaKey(quickPeekItem))} inWatchlist={watchlistKeys.has(mediaKey(quickPeekItem))} /><span className="text-[11px] font-black uppercase tracking-[.13em] text-zinc-400">Your library</span></div>
                     <ProviderStrip providers={quickPeekDetails?.providers || providers.get(mediaKey(quickPeekItem)) || []} />
                   </div>
 
-                  <div className="mt-4 flex flex-wrap gap-1.5">{(quickPeekDetails?.genres || getGenres(quickPeekItem, 5)).map((genre) => <span key={genre} className="rounded-full border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-[9px] font-bold text-zinc-400">{genre}</span>)}</div>
+                  <div className="mt-4 flex flex-wrap gap-1.5">{(quickPeekDetails?.genres || getGenres(quickPeekItem, 5)).map((genre) => <span key={genre} className="rounded-full border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-zinc-400">{genre}</span>)}</div>
                   <p className="mt-4 text-[12px] leading-6 text-zinc-400 sm:text-[13px]">{quickPeekDetails?.overview || quickPeekItem.overview || 'No overview available yet.'}</p>
 
                   {showQuickPeekTrailer && quickPeekDetails?.trailerKey && (
@@ -2552,10 +2959,10 @@ const SearchResults = () => {
                   )}
 
                   <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {quickPeekDetails?.trailerKey && <button type="button" onClick={() => setShowQuickPeekTrailer((current) => !current)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] px-3 text-[10px] font-black text-cyan-300 ${FOCUS_RING}`}><Play className="h-4 w-4 fill-current" />{showQuickPeekTrailer ? 'Hide trailer' : 'Trailer'}</button>}
-                    <button type="button" onClick={() => void toggleFavorite(quickPeekItem)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border px-3 text-[10px] font-black ${favoriteKeys.has(mediaKey(quickPeekItem)) ? 'border-rose-400/20 bg-rose-400/10 text-rose-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}><Heart className={`h-4 w-4 ${favoriteKeys.has(mediaKey(quickPeekItem)) ? 'fill-current' : ''}`} />Favorite</button>
-                    <button type="button" onClick={() => openMyListPicker(quickPeekItem)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-violet-400/15 bg-violet-400/[0.055] px-3 text-[10px] font-black text-violet-300 ${FOCUS_RING}`}><ListChecks className="h-4 w-4" />Manage List</button>
-                    <button type="button" onClick={() => { navigate(getRoute(quickPeekItem)); setQuickPeekItem(null); }} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3 text-[10px] font-black text-white ${FOCUS_RING}`}><ArrowUpRight className="h-4 w-4" />Details</button>
+                    {quickPeekDetails?.trailerKey && <button type="button" onClick={() => setShowQuickPeekTrailer((current) => !current)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.06] px-3 text-[11px] font-black text-cyan-300 ${FOCUS_RING}`}><Play className="h-4 w-4 fill-current" />{showQuickPeekTrailer ? 'Hide trailer' : 'Trailer'}</button>}
+                    <button type="button" onClick={() => void toggleFavorite(quickPeekItem)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border px-3 text-[11px] font-black ${favoriteKeys.has(mediaKey(quickPeekItem)) ? 'border-rose-400/20 bg-rose-400/10 text-rose-300' : 'border-white/[0.08] bg-white/[0.035] text-zinc-300'} ${FOCUS_RING}`}><Heart className={`h-4 w-4 ${favoriteKeys.has(mediaKey(quickPeekItem)) ? 'fill-current' : ''}`} />Favorite</button>
+                    <button type="button" onClick={() => openMyListPicker(quickPeekItem)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-violet-400/15 bg-violet-400/[0.055] px-3 text-[11px] font-black text-violet-300 ${FOCUS_RING}`}><ListChecks className="h-4 w-4" />Manage List</button>
+                    <button type="button" onClick={() => { navigate(getRoute(quickPeekItem)); setQuickPeekItem(null); }} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-white/[0.1] bg-white/[0.05] px-3 text-[11px] font-black text-white ${FOCUS_RING}`}><ArrowUpRight className="h-4 w-4" />Details</button>
                   </div>
                 </>
               )}
@@ -2567,12 +2974,12 @@ const SearchResults = () => {
 
       {showFolderPicker && folderPickerItem && createPortal(
         <div className="fixed inset-0 z-[10060] flex items-end justify-center sm:items-center sm:p-5">
-          <button type="button" aria-label="Close My List picker" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className="absolute inset-0 bg-[#000000]" />
-          <motion.div initial={{ y: 55, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative z-10 flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[30px] border border-white/[0.09] bg-[#000000] shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px]">
+          <button type="button" aria-label="Close My List picker" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className="absolute inset-0 bg-black/65 backdrop-blur-md" />
+          <motion.div initial={{ y: 55, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative z-10 flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[32px] border border-white/[0.1] bg-[#0b0b0e]/92 backdrop-blur-3xl shadow-[0_28px_90px_rgba(0,0,0,.75)] sm:rounded-[30px]">
             <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/15 sm:hidden" />
             <div className="flex items-center justify-between border-b border-white/[0.07] p-4 sm:p-5">
-              <div><p className="text-[9px] font-black uppercase tracking-[.18em] text-violet-400/80">My List</p><h3 className="mt-1 text-base font-black text-white">Manage List</h3><p className="mt-0.5 text-[10px] text-zinc-600">Add or remove this title from your collections.</p></div>
-              <button type="button" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-zinc-500 ${FOCUS_RING}`} aria-label="Close Manage List"><X className="h-4 w-4" /></button>
+              <div><p className="text-[11px] font-black uppercase tracking-[.18em] text-violet-400/80">My List</p><h3 className="mt-1 text-base font-black text-white">Manage List</h3><p className="mt-0.5 text-[11px] text-zinc-400">Add or remove this title from your collections.</p></div>
+              <button type="button" onClick={() => { setShowFolderPicker(false); setFolderPickerItem(null); }} className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-zinc-400 ${FOCUS_RING}`} aria-label="Close Manage List"><X className="h-4 w-4" /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
               {myListFolders.length ? (
@@ -2583,15 +2990,15 @@ const SearchResults = () => {
                     const updating = busyAction === `mylist:${key}:${folder.id}`;
                     return (
                       <button key={folder.id} type="button" disabled={folder.smartList || updating} onClick={() => void toggleItemInFolder(folderPickerItem, folder)} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[.99] disabled:cursor-not-allowed ${folder.smartList ? 'border-white/[0.05] bg-white/[0.02] opacity-50' : inFolder ? 'border-violet-400/20 bg-violet-500/10 hover:bg-violet-500/[0.14]' : 'border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.055]'} ${FOCUS_RING}`}>
-                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${folder.smartList ? 'border-violet-400/10 bg-violet-500/[0.05] text-violet-500' : inFolder ? 'border-violet-400/25 bg-violet-500/15 text-violet-200' : 'border-white/[0.07] bg-zinc-900 text-zinc-500'}`}>{updating ? <Loader2 className="h-4 w-4 animate-spin" /> : folder.smartList ? <SlidersHorizontal className="h-4 w-4" /> : inFolder ? <Check className="h-4 w-4 stroke-[3]" /> : <ListChecks className="h-4 w-4" />}</span>
-                        <span className="min-w-0 flex-1"><span className="block break-words text-xs font-bold text-zinc-200">{folder.name}</span><span className="mt-0.5 block text-[9px] text-zinc-600">{folder.smartList ? 'Smart List · rule controlled' : inFolder ? 'In this list' : 'Not in this list'}</span></span>
-                        {!folder.smartList && <span className={`text-[9px] font-black uppercase tracking-[.12em] ${inFolder ? 'text-violet-300' : 'text-zinc-600'}`}>{inFolder ? 'Remove' : 'Add'}</span>}
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${folder.smartList ? 'border-violet-400/10 bg-violet-500/[0.05] text-violet-500' : inFolder ? 'border-violet-400/25 bg-violet-500/15 text-violet-200' : 'border-white/[0.07] bg-zinc-900 text-zinc-400'}`}>{updating ? <Loader2 className="h-4 w-4 animate-spin" /> : folder.smartList ? <SlidersHorizontal className="h-4 w-4" /> : inFolder ? <Check className="h-4 w-4 stroke-[3]" /> : <ListChecks className="h-4 w-4" />}</span>
+                        <span className="min-w-0 flex-1"><span className="block break-words text-xs font-bold text-zinc-200">{folder.name}</span><span className="mt-0.5 block text-[11px] text-zinc-400">{folder.smartList ? 'Smart List · rule controlled' : inFolder ? 'In this list' : 'Not in this list'}</span></span>
+                        {!folder.smartList && <span className={`text-[11px] font-black uppercase tracking-[.12em] ${inFolder ? 'text-violet-300' : 'text-zinc-400'}`}>{inFolder ? 'Remove' : 'Add'}</span>}
                       </button>
                     );
                   })}
                 </div>
               ) : (
-                <div className="py-10 text-center"><ListChecks className="mx-auto h-6 w-6 text-zinc-700" /><p className="mt-3 text-xs font-black text-zinc-300">No collections yet</p><p className="mt-1 text-[10px] text-zinc-600">Create a list from My List first.</p></div>
+                <div className="py-10 text-center"><ListChecks className="mx-auto h-6 w-6 text-zinc-700" /><p className="mt-3 text-xs font-black text-zinc-300">No collections yet</p><p className="mt-1 text-[11px] text-zinc-400">Create a list from My List first.</p></div>
               )}
             </div>
           </motion.div>
